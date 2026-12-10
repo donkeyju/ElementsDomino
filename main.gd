@@ -1383,8 +1383,8 @@ func pixel_font(path: String) -> FontFile:
 	return f
 
 func make_theme() -> Theme:
-	# 글꼴: 갈무리(Galmuri, 한글 도트 글꼴, SIL OFL). 11은 12px, 14는 15px이 원래 크기라 그 배수로만 씀
-	font = pixel_font("res://fonts/Galmuri11.ttf")
+	# 글꼴: 갈무리(Galmuri, 한글 도트 글꼴, SIL OFL). 사용자 선택: 기본 글씨도 갈무리11 굵게(12px). 14는 15px 배수로만 씀
+	font = pixel_font("res://fonts/Galmuri11-Bold.ttf")
 	font_bold = pixel_font("res://fonts/Galmuri11-Bold.ttf")
 	font_big = pixel_font("res://fonts/Galmuri14.ttf")
 	var th := Theme.new()
