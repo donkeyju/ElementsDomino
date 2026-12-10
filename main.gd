@@ -197,7 +197,7 @@ func take_back(d: Dictionary) -> void:
 func set_dir(d: int) -> void:
 	last_dir = d
 	if dir_btn:
-		dir_btn.text = "방향 " + ["→", "↓", "←", "↑"][d]
+		dir_btn.text = "방향 " + ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"][d]
 
 # 칸을 눌렀을 때. dir: null=그냥 누름, 0~3=끈 방향, "rot"=돌리기
 func click_cell(x: int, y: int, dir) -> void:
@@ -209,7 +209,7 @@ func click_cell(x: int, y: int, dir) -> void:
 		return say("회색 도미노는 맵에 처음부터 깔린 도미노예요. 옮기거나 돌릴 수 없어요.")
 	if d:
 		if typeof(dir) == TYPE_STRING:
-			d.dir = (d.dir + 1) % 4
+			d.dir = (d.dir + 1) % 8
 			set_dir(d.dir)
 		elif dir != null:
 			d.dir = dir
@@ -258,8 +258,8 @@ func auto_dir(x: int, y: int):
 				if d.p.k == "split":
 					return d.dir
 				return d.dir
-	for i in 4:
-		var n = dom_at(x - Rules.DIRS[i].x, y - Rules.DIRS[i].y)
+	for i in 8:
+		var n = dom_at(x - Rules.D8[i].x, y - Rules.D8[i].y)
 		if n != null and n.get("fixed", false):
 			return i
 	return null
@@ -583,7 +583,7 @@ func chain_focus(at: float):
 	for f in anim.falls:
 		if at >= f.t - 0.3 and at < f.t + 1.2:
 			var d: Dictionary = map.doms[f.d]
-			var fv: Vector2i = Rules.DIRS[d.dir]
+			var fv: Vector2i = Rules.D8[d.dir]
 			var q := clampf(at - f.t, 0, 1)
 			sum += Vector3(d.x + 0.5 + fv.x * q * 0.6, 0.3, d.y + 0.5 + fv.y * q * 0.6)
 			n += 1
@@ -709,12 +709,11 @@ func cpos(x: float, y: float, z := 0.0) -> Vector2:
 	return board.to_screen(Vector3(x + 0.5, z, y + 0.5))
 
 func targets_of(d: Dictionary) -> Array:
-	var f: Vector2i = Rules.DIRS[d.dir]
-	var s := Vector2i(-f.y, f.x)
+	var f: Vector2i = Rules.D8[d.dir]
 	if d.p.k == "big":
 		return [Vector2i(d.x, d.y) + f * 2]
 	if d.p.k == "split":
-		return [Vector2i(d.x, d.y) + f + s, Vector2i(d.x, d.y) + f - s]
+		return [Vector2i(d.x, d.y) + Rules.D8[(d.dir + 1) % 8], Vector2i(d.x, d.y) + Rules.D8[(d.dir + 7) % 8]]
 	return [Vector2i(d.x, d.y) + f]
 
 func _draw_overlay() -> void:
@@ -758,6 +757,13 @@ func _draw_overlay() -> void:
 				for l in o.lines:
 					var col: Color = Color("#ff4d4d") if (l.k == "rock" or l.k == "out") else (Rules.EL[l.el].c if l.el != "" else Color.WHITE)
 					arrow(cpos(l.x1, l.y1), cpos(l.x2, l.y2), col, 1.0, true)
+				# 옆면을 맞아 안 넘어지는 도미노: 빨간 X
+				for w in o.wobbles:
+					var wd: Dictionary = map.doms[w.d]
+					var c0 := cpos(wd.x, wd.y, 0.7).round()
+					overlay.draw_line(c0 + Vector2(-5, -5), c0 + Vector2(5, 5), Color("#ff4d4d"), 2.0)
+					overlay.draw_line(c0 + Vector2(-5, 5), c0 + Vector2(5, -5), Color("#ff4d4d"), 2.0)
+					text_at(c0 + Vector2(0, -8), "옆면", Color("#ff4d4d"))
 				for h in o.hits:
 					var e: Dictionary = map.enemies[h.e]
 					text_at(cpos(e.x, e.y, 1.15), "면역" if h.dmg == 0 else "-%d" % h.dmg, Color("#9aa3b5") if h.dmg == 0 else Color("#ff4d4d"))
@@ -948,16 +954,16 @@ func _unhandled_input(ev: InputEvent) -> void:
 		var kc: int = ev.keycode
 		match kc:
 			KEY_RIGHT: set_dir(0)
-			KEY_DOWN: set_dir(1)
-			KEY_LEFT: set_dir(2)
-			KEY_UP: set_dir(3)
+			KEY_DOWN: set_dir(2)
+			KEY_LEFT: set_dir(4)
+			KEY_UP: set_dir(6)
 			KEY_SPACE: try_push()
 			KEY_V: toggle_view()
 			KEY_P: toggle_prev()
 			KEY_B: toggle_side()
 			KEY_H: help.visible = true
 			KEY_C: cam_man = null
-			KEY_R: set_dir((last_dir + 1) % 4)
+			KEY_R: set_dir((last_dir + 1) % 8)
 		if kc >= KEY_1 and kc <= KEY_9:
 			var g := groups()
 			var i := kc - KEY_1
@@ -991,8 +997,8 @@ func screen_dir(c: Vector2i, dv: Vector2) -> int:
 	var o := cpos(c.x, c.y)
 	var best := 0
 	var bs := -2.0
-	for i in 4:
-		var v := cpos(c.x + Rules.DIRS[i].x, c.y + Rules.DIRS[i].y) - o
+	for i in 8:
+		var v := cpos(c.x + Rules.D8[i].x, c.y + Rules.D8[i].y) - o
 		var sc := v.normalized().dot(dv.normalized())
 		if sc > bs:
 			bs = sc
@@ -1098,7 +1104,7 @@ func build_ui() -> void:
 	hand_box = HBoxContainer.new()
 	hand_box.add_theme_constant_override("separation", 2)
 	sc.add_child(hand_box)
-	dir_btn = mk_btn("방향 →", func(): set_dir((last_dir + 1) % 4), row)
+	dir_btn = mk_btn("방향 →", func(): set_dir((last_dir + 1) % 8), row)
 	dir_btn.custom_minimum_size = Vector2(58, 0)
 	view_btn = mk_btn("위에서", toggle_view, row)
 	push_btn = mk_btn("밀기!", try_push, row)
@@ -1553,6 +1559,7 @@ const HELP := """[color=#ffd23f]조작법[/color]
 
 [color=#ffd23f]도미노와 속성[/color]
 - 도미노의 점 개수가 크기예요. 색은 속성(흰색 무속성, 주황 불, 파랑 물, 노랑 전기).
+- [b]도미노는 등을 맞아야 넘어져요.[/b] 맞은 방향과 도미노가 보는 방향 차이가 45도 이하여야 해요. 옆면을 맞으면 '툭' 흔들리기만 해요(미리보기에 빨간 X). 90도로 꺾으려면 45도 도미노를 하나 끼우세요.
 - 점 1개: 앞 1칸을 칩니다. 점 2개(긴 도미노): 2칸을 한 번에 쳐서 구멍을 넘어가요(바위엔 막힘).
 - Y자 도미노(갈래): 넘어지면 두 팔이 앞쪽 대각선 두 칸을 칩니다.
 - 구슬: 친 방향으로 굴러가다 처음 부딪힌 것에서 멈춰요.

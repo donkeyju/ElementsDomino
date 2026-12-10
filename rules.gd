@@ -9,6 +9,9 @@ extends RefCounted
 # 방향 번호: 0=오른쪽, 1=아래(화면 앞쪽), 2=왼쪽, 3=위(화면 안쪽)
 const DIRS := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
 const DIAG := [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
+# 도미노 방향 8개 (45도씩, 시계 방향): 0=→ 1=↘ 2=↓ 3=↙ 4=← 5=↖ 6=↑ 7=↗
+# 짝수 번호는 동서남북, 홀수 번호는 대각선이에요.
+const D8 := [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
 
 # 속성 이름과 색
 const EL := {
@@ -20,9 +23,9 @@ const EL := {
 # 도미노 종류: n=1칸, big=2칸, split=갈래. h = 도미노 높이(칸 단위)
 # 높이가 칸 간격보다 커야 넘어질 때 다음 칸의 도미노에 진짜로 닿아요
 const KIND := {
-	"n": {n = "1칸", h = 1.1},
-	"big": {n = "2칸", h = 2.1},
-	"split": {n = "갈래", h = 1.1},
+	"n": {n = "1칸", h = 1.4},
+	"big": {n = "2칸", h = 2.6},
+	"split": {n = "갈래", h = 1.4},
 }
 # 적: hp 체력, imm 면역 속성, weak 약점 속성, lv 등장 스테이지
 const FOES := {
@@ -76,6 +79,11 @@ const RELICS := {
 	coin = {n = "복주머니", d = "판이 끝날 때마다 코인 +1"},
 }
 
+# 두 방향 번호(8방향)의 차이: 0=같음, 1=45도, 2=90도 ...
+static func dir_diff(a: int, b: int) -> int:
+	var x := absi(a - b) % 8
+	return mini(x, 8 - x)
+
 static func R(n: int) -> int:
 	return randi() % n if n > 0 else 0
 
@@ -126,7 +134,7 @@ class Sim:
 	var cnt := {}
 	var zapped := {}
 	var burnt := {}
-	var out := {lines = [], hits = [], fx = [], falls = [], rolls = [], moves = [], maxT = 0.0}
+	var out := {lines = [], hits = [], fx = [], falls = [], rolls = [], moves = [], wobbles = [], maxT = 0.0}
 
 	func _init(map: Dictionary, rel: Dictionary) -> void:
 		m = map
@@ -437,9 +445,21 @@ class Sim:
 			var di: int = it.d
 			if fallen.has(di):
 				continue
-			fallen[di] = true
 			var d: Dictionary = m.doms[di]
 			var t: float = it.t
+			# 등을 맞아야 넘어짐: 맞은 방향과 보는 방향 차이가 45도보다 크면(옆면) 흔들리기만 함
+			# (회색 도미노와 전기로 넘어지는 경우는 예외)
+			var hit_from = it.from
+			var twist := 0
+			if not d.get("fixed", false) and hit_from != null and hit_from != Vector2i.ZERO:
+				var hi := D8.find(Vector2i(signi(hit_from.x), signi(hit_from.y)))
+				if Rules.dir_diff(hi, d.dir) > 1:
+					out.wobbles.append({d = di, t = t})
+					out.fx.append({x = d.x, y = d.y, t = t, txt = "툭"})
+					out.maxT = maxf(out.maxT, t + 1)
+					continue
+				twist = ((hi - d.dir + 12) % 8) - 4  # -1, 0, 1 → 비스듬히 맞은 쪽
+			fallen[di] = true
 			var in_el: String = it.el
 			var el := in_el
 			var own: String = d.p.el
@@ -453,15 +473,17 @@ class Sim:
 						shock = true
 						out.fx.append({x = d.x, y = d.y, t = t, txt = "감전!"})
 					el = own
-			var fall := {d = di, t = t, el = el, dir = d.dir}
+			var fall := {d = di, t = t, el = el, dir = d.dir, twist = twist}
 			out.falls.append(fall)
 			out.maxT = maxf(out.maxT, t + 1)
 			# 회색(중립) 도미노는 맞은 방향 그대로 넘어감
 			var from = it.from
-			if d.get("fixed", false) and from != null and ((from.x != 0) != (from.y != 0)):
-				fall.dir = DIRS.find(from)
-			var f: Vector2i = DIRS[fall.dir]
-			var s := Vector2i(-f.y, f.x)
+			if d.get("fixed", false) and from != null and from != Vector2i.ZERO:
+				fall.dir = D8.find(from)
+			var f: Vector2i = D8[fall.dir]
+			# Y자 도미노: 앞에서 양쪽으로 45도씩 벌어진 두 칸
+			var fl: Vector2i = D8[(fall.dir + 7) % 8]
+			var fr: Vector2i = D8[(fall.dir + 1) % 8]
 			if in_el == "water" or el == "water":
 				wet_at(d.y * W + d.x, t)
 			if shock:
@@ -472,8 +494,8 @@ class Sim:
 				if touch(d.x, d.y, d.x + f.x, d.y + f.y, el, t, 1, false) != "block":
 					touch(d.x, d.y, d.x + 2 * f.x, d.y + 2 * f.y, el, t, 1, false)
 			elif d.p.k == "split":
-				touch(d.x, d.y, d.x + f.x + s.x, d.y + f.y + s.y, el, t, 1, false)
-				touch(d.x, d.y, d.x + f.x - s.x, d.y + f.y - s.y, el, t, 1, false)
+				touch(d.x, d.y, d.x + fr.x, d.y + fr.y, el, t, 1, false)
+				touch(d.x, d.y, d.x + fl.x, d.y + fl.y, el, t, 1, false)
 			else:
 				touch(d.x, d.y, d.x + f.x, d.y + f.y, el, t, 1, false)
 		if apply:
@@ -491,6 +513,12 @@ class Sim:
 				d.fell = true
 				d.fallT = fl.t
 				d.fallEl = fl.el
+				d.twist = fl.get("twist", 0)
+			for w in out.wobbles:
+				var d: Dictionary = m.doms[w.d]
+				if not d.has("wob"):
+					d.wob = []
+				d.wob.append(w.t)
 			for mv in out.moves:
 				var e: Dictionary = m.enemies[mv.e]
 				if not e.has("path"):
@@ -580,7 +608,7 @@ class Gen:
 				ph(n)
 				return "stop"
 			rs(n)
-			return {c = n, d = DIRS.find(s * sg)}
+			return {c = n, d = D8.find(s * sg)}
 		if th == "pond" and randf() < 0.55:
 			# 물에 밀리는 적: 뒤가 물이면 빠뜨리고, 뒤에 도미노가 있으면 그걸 넘어뜨림
 			var z := t + f
@@ -711,24 +739,31 @@ class Gen:
 			rs(sp)
 			cells[key(sp.x, sp.y)].push = true
 			var c := sp
-			var d := Rules.R(4)
+			var d := Rules.R(4) * 2
 			var hit_boss := false
 			var prev_k := ""
 			var cel := ""
 			var turn := []
 			var i := 0
+			var hf := -1   # 이 칸의 도미노가 맞게 될 방향 (-1 = 아무 방향이나: 밀기 칸)
 			while i < steps and not hit_boss:
 				var fx: bool = i > 0 and prev_k != "split" and pre > 0 and randf() < pre
 				if fx:
-					pass
+					if hf >= 0:
+						d = hf
 				elif boss != null:
-					var o := [0, 1, 2, 3]
+					var o := [0, 1, 2, 3, 4, 5, 6, 7]
+					if hf >= 0:
+						o = o.filter(func(a): return Rules.dir_diff(a, hf) <= 1)
 					o.shuffle()
-					var bd := func(a): return absi(c.x + DIRS[a].x - boss.x) + absi(c.y + DIRS[a].y - boss.y)
+					var bd := func(a): return maxi(absi(c.x + D8[a].x - boss.x), absi(c.y + D8[a].y - boss.y))
 					o.sort_custom(func(a, b): return bd.call(a) < bd.call(b))
 					d = o[0] if randf() < 0.8 else o[1]
-				elif i > 0 and randf() < 0.4:
-					d = (d + (1 if randf() < 0.5 else 3)) % 4
+				elif hf >= 0:
+					# 꺾기: 맞는 방향에서 45도까지만 (등을 맞아야 넘어지니까)
+					d = hf
+					if randf() < 0.45:
+						d = (hf + (1 if randf() < 0.5 else 7)) % 8
 				var pi := -1
 				var p: Dictionary = FIXS if randf() < 0.35 else FIXP
 				if not fx:
@@ -740,7 +775,7 @@ class Gen:
 				prev_k = p.k
 				if p.el != "":
 					cel = "" if (cel == "fire" and p.el == "water") or (cel == "water" and p.el == "fire") else p.el
-				var f: Vector2i = DIRS[d]
+				var f: Vector2i = D8[d]
 				var s := Vector2i(-f.y, f.x)
 				var last := i == steps - 1
 				if p.k == "n":
@@ -750,14 +785,16 @@ class Gen:
 						break
 					if not is_free(t):
 						return null
-					if not last and boss == null and cel != "" and THE.get(cfg.th, "") == cel and randf() < cfg.get("sp", 0.0):
+					if not last and boss == null and d % 2 == 0 and cel != "" and THE.get(cfg.th, "") == cel and randf() < cfg.get("sp", 0.0):
 						var r = themed(t, f, s, i, steps)
 						if typeof(r) == TYPE_STRING and r == "stop":
 							break
 						if typeof(r) == TYPE_DICTIONARY:
 							c = r.c
+							hf = d
 							if r.has("d") and r.d >= 0:
 								d = r.d
+								hf = r.d
 							i += 1
 							continue
 					if not last and boss == null and cfg.get("ball", 0.0) > 0 and randf() < cfg.get("ball", 0.0):
@@ -777,6 +814,7 @@ class Gen:
 								break
 							rs(z)
 							c = z
+							hf = d
 							i += 1
 							continue
 					if last:
@@ -789,6 +827,7 @@ class Gen:
 					else:
 						rs(t)
 						c = t
+						hf = d
 				elif p.k == "big":
 					var a := c + f
 					var b := c + f * 2
@@ -821,9 +860,10 @@ class Gen:
 							rs(a)
 						rs(b)
 						c = b
+						hf = d
 				else:
-					var b1 := c + f + s
-					var b2 := c + f - s
+					var b1: Vector2i = c + D8[(d + 1) % 8]
+					var b2: Vector2i = c + D8[(d + 7) % 8]
 					if isb(b1) or isb(b2):
 						var o := b2 if isb(b1) else b1
 						if inb(o.x, o.y):
@@ -850,6 +890,7 @@ class Gen:
 						else:
 							rs(e1)
 						rs(n1)
+						hf = D8.find(n1 - c)
 						c = n1
 				i += 1
 			if boss != null and not hit_boss:
