@@ -82,6 +82,32 @@ func _ready() -> void:
 	fxn = Node3D.new()
 	add_child(fxn)
 
+# 판 바깥 바닥 무늬: 2칸 크기 돌판 + 작은 자갈 점 (16x16 그림을 반복)
+var _ground := {}
+func ground_tex(fl: Array) -> ImageTexture:
+	var key: String = fl[0].to_html()
+	if _ground.has(key):
+		return _ground[key]
+	var a: Color = fl[0].darkened(0.5)
+	var b: Color = fl[1].darkened(0.55)
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	for y in 16:
+		for x in 16:
+			var c := a if ((x >> 3) + (y >> 3)) % 2 == 0 else b
+			if x % 8 == 0 or y % 8 == 0:
+				c = c.darkened(0.18)
+			img.set_pixel(x, y, c)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 6:
+		var px := rng.randi_range(1, 14)
+		var py := rng.randi_range(1, 14)
+		if px % 8 != 0 and py % 8 != 0:
+			img.set_pixel(px, py, img.get_pixel(px, py).lightened(0.12))
+	var t := ImageTexture.create_from_image(img)
+	_ground[key] = t
+	return t
+
 # 같은 색 재질은 한 번만 만들어 돌려 씀
 func mat(c: Color, unshaded := false) -> StandardMaterial3D:
 	var k := c.to_html() + ("u" if unshaded else "")
@@ -170,8 +196,23 @@ func build_terrain(map: Dictionary) -> void:
 	var W: int = m.W
 	var H: int = m.H
 	var fl: Array = FLOOR.get(m.get("theme", "normal"), FLOOR.normal)
-	# 판 몸통
-	box(terrain, Vector3(W + 0.3, 0.6, H + 0.3), Vector3(W / 2.0, -0.42, H / 2.0), Color("#11131a"))
+	# 판 바깥 바닥: 검은 빈 공간 대신 테마 색 바닥이 화면 끝까지 이어지고, 판은 그 위에 올라온 받침처럼 보임
+	var gm := MeshInstance3D.new()
+	var gp := PlaneMesh.new()
+	gp.size = Vector2(160, 160)
+	gm.mesh = gp
+	gm.position = Vector3(W / 2.0, -0.72, H / 2.0)
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_texture = ground_tex(fl)
+	gmat.uv1_scale = Vector3(80, 80, 1)
+	gmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	gmat.roughness = 1.0
+	gm.material_override = gmat
+	gm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terrain.add_child(gm)
+	# 판 몸통 (테두리는 테마 색을 어둡게)
+	box(terrain, Vector3(W + 0.3, 0.6, H + 0.3), Vector3(W / 2.0, -0.42, H / 2.0), fl[0].darkened(0.62))
+	box(terrain, Vector3(W + 0.5, 0.12, H + 0.5), Vector3(W / 2.0, -0.66, H / 2.0), fl[0].darkened(0.75))
 	for y in H:
 		for x in W:
 			var c: Dictionary = m.cells[y * W + x]

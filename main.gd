@@ -113,6 +113,11 @@ func _ready() -> void:
 	if "--demo" in OS.get_cmdline_user_args():
 		new_run()
 		add_child(load("res://tests/demo.gd").new())
+	elif "--shot" in OS.get_cmdline_user_args():
+		# 시험용 화면 찍기: 처음 화면을 건너뛰고 도전 모드로 바로 시작 (--side 를 붙이면 메뉴를 연 채로)
+		new_run()
+		if "--side" in OS.get_cmdline_user_args():
+			toggle_side()
 	else:
 		show_title(false)
 
@@ -276,7 +281,7 @@ func take_back(d: Dictionary) -> void:
 func set_dir(d: int) -> void:
 	last_dir = d
 	if dir_btn:
-		dir_btn.text = "방향 " + ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"][d]
+		dir_btn.text = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"][d]
 
 # 칸을 눌렀을 때. dir: null=그냥 누름, 0~3=끈 방향, "rot"=돌리기
 func click_cell(x: int, y: int, dir) -> void:
@@ -849,10 +854,12 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	hud.modulate.a = lerpf(hud.modulate.a, 0.0 if animating else 1.0, k * 2)
 	side_btn.modulate.a = hud.modulate.a
 	# 안내 글: 도구 줄 바로 위 한 줄. 6초 뒤 흐려짐
-	var ma := 1.0 if (clock - msg_t < 6000.0 and not animating and not res_panel.visible) else 0.0
-	msg.modulate.a = lerpf(msg.modulate.a, ma, k * 2)
-	msg.position = Vector2(4, vp.y - DOCK_H * dock_t - 21)
-	msg.size = Vector2(vp.x - 8 - SIDE_W * side_t, 19)
+	# 안내 글: 위 상태줄 바로 아래 왼쪽에 글 길이만큼만 잠깐 (3.5초) 떴다가 사라짐 → 판을 오래 가리지 않음
+	var ma := 1.0 if (clock - msg_t < 3000.0 and not animating and not res_panel.visible) else 0.0
+	msg.modulate.a = lerpf(msg.modulate.a, ma, k * 3)
+	msg.visible = msg.modulate.a > 0.02
+	msg.position = Vector2(4, 26)
+	msg.size = Vector2(msg.custom_minimum_size.x, 0)
 	res_panel.position = Vector2(6, 24)
 	res_panel.size.x = vp.x - 12
 	cam_btn.visible = cam_man != null and not animating
@@ -1319,9 +1326,10 @@ func build_ui() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(hud)
 	msg = Label.new()
-	msg.clip_text = true
-	msg.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	msg.add_theme_stylebox_override("normal", flat(Color("#14161fd0"), Color(0, 0, 0, 0), 0, Vector2(4, 1)))
+	var mst := flat(Color("#14161fe6"), Color("#ffd23f"), 0, Vector2(6, 2))
+	mst.border_width_left = 2
+	mst.border_width_bottom = 0
+	msg.add_theme_stylebox_override("normal", mst)
 	msg.add_theme_color_override("font_color", Color("#ffd23f"))
 	msg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(msg)
@@ -1332,16 +1340,20 @@ func build_ui() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
 	dock.add_child(row)
+	var tray := PanelContainer.new()
+	tray.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tray.add_theme_stylebox_override("panel", flat(Color("#101219"), Color("#2e3242"), 1, Vector2(2, 1)))
+	row.add_child(tray)
 	var sc := ScrollContainer.new()
-	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	row.add_child(sc)
+	tray.add_child(sc)
 	hand_box = HBoxContainer.new()
 	hand_box.add_theme_constant_override("separation", 2)
 	sc.add_child(hand_box)
-	dir_btn = mk_btn("방향 →", func(): set_dir((last_dir + 1) % 8), row)
-	dir_btn.custom_minimum_size = Vector2(58, 0)
+	dir_btn = mk_btn("→", func(): set_dir((last_dir + 1) % 8), row)
+	dir_btn.custom_minimum_size = Vector2(32, 0)
+	dir_btn.tooltip_text = "세울 방향 (누를 때마다 돌아가요)"
 	view_btn = mk_btn("위에서", toggle_view, row)
 	push_btn = mk_btn("밀기!", try_push, row)
 	push_btn.custom_minimum_size = Vector2(86, 0)
@@ -1402,15 +1414,28 @@ func build_ui() -> void:
 # 카드(묶음) 여러 개: 가방 / 부적 / 설정 / 이번 판 / 개발자
 func card(parent: Node, title: String) -> VBoxContainer:
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", flat(Color("#232634"), Color("#2e3242"), 1, Vector2(6, 4)))
+	pc.add_theme_stylebox_override("panel", flat(Color("#21242f"), Color("#0d0f15"), 1, Vector2(6, 4)))
 	parent.add_child(pc)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 3)
+	v.add_theme_constant_override("separation", 4)
 	pc.add_child(v)
+	# 제목 줄: 노란 네모 + 제목 + 아래 얇은 줄
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	v.add_child(h)
+	var dot := ColorRect.new()
+	dot.color = Color("#ffd23f")
+	dot.custom_minimum_size = Vector2(3, 12)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(dot)
 	var l := Label.new()
 	l.text = title
 	l.add_theme_color_override("font_color", Color("#ffd23f"))
-	v.add_child(l)
+	h.add_child(l)
+	var line := ColorRect.new()
+	line.color = Color("#2e3242")
+	line.custom_minimum_size = Vector2(0, 1)
+	v.add_child(line)
 	return v
 
 func wide_btn(t: String, cb: Callable, parent: Node) -> Button:
@@ -1440,8 +1465,10 @@ func set_pill(b: Button, on: bool) -> void:
 
 func build_side() -> void:
 	side = PanelContainer.new()
-	var st := flat(Color("#15171f"), Color("#ffd23f"), 0, Vector2(6, 4))
+	var st := flat(Color("#171a24"), Color("#ffd23f"), 0, Vector2(6, 5))
 	st.border_width_left = 2
+	st.shadow_color = Color(0, 0, 0, 0.5)
+	st.shadow_size = 6
 	side.add_theme_stylebox_override("panel", st)
 	ui_root.add_child(side)
 	var outer := VBoxContainer.new()
@@ -1449,7 +1476,7 @@ func build_side() -> void:
 	var head := HBoxContainer.new()
 	outer.add_child(head)
 	var tl := Label.new()
-	tl.text = "메뉴"
+	tl.text = "☰ 메뉴"
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tl.add_theme_color_override("font_color", Color("#ffd23f"))
 	head.add_child(tl)
@@ -1464,14 +1491,24 @@ func build_side() -> void:
 	ss.add_child(sv)
 	var c1 := card(sv, "가방")
 	bag_list = GridContainer.new()
-	bag_list.columns = 4
-	bag_list.add_theme_constant_override("h_separation", 6)
+	bag_list.columns = 6
+	bag_list.add_theme_constant_override("h_separation", 2)
+	bag_list.add_theme_constant_override("v_separation", 2)
 	c1.add_child(bag_list)
+	tool_btns.sel_name = small("")
+	tool_btns.sel_name.add_theme_color_override("font_color", Color("#f6f1e7"))
+	c1.add_child(tool_btns.sel_name)
 	bag_sub = small("")
 	c1.add_child(bag_sub)
-	shop_btn = wide_btn("캡슐 뽑기 (코인 %d)" % COST, func():
+	shop_btn = wide_btn("캡슐 뽑기  코인 %d" % COST, func():
 		if phase == "place" and coins >= COST:
 			gacha("shop"), c1)
+	shop_btn.icon = capsule_tex(Color("#ff6b3d"), 14)
+	shop_btn.add_theme_stylebox_override("normal", flat(Color("#ffd23f"), Color("#7a5a00"), 1, Vector2(6, 3)))
+	shop_btn.add_theme_stylebox_override("hover", flat(Color("#ffe066"), Color("#7a5a00"), 1, Vector2(6, 3)))
+	shop_btn.add_theme_stylebox_override("pressed", flat(Color("#e0b020"), Color("#7a5a00"), 1, Vector2(6, 3)))
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		shop_btn.add_theme_color_override(k, Color("#2a1a00"))
 	tool_btns.shop_card = c1
 	var c2 := card(sv, "부적")
 	tool_btns.relic_card = c2
@@ -1575,6 +1612,42 @@ func small(t: String) -> Label:
 	l.add_theme_color_override("font_color", Color("#a9adbb"))
 	return l
 
+# 도미노 한 종류를 보여주는 네모 칸: 가운데 도미노 그림, 오른쪽 아래 개수 딱지 (아래 손패와 오른쪽 가방에서 같이 씀)
+func piece_tile(p: Dictionary, n: int, on: bool) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(30, 34)
+	b.tooltip_text = "%s ×%d" % [Rules.pname(p), n]
+	var bg := Color("#343a52") if on else Color("#1f2230")
+	var bd := Color("#ffd23f") if on else Color("#090a0f")
+	for s in ["normal", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(s, flat(bg, bd, 2 if on else 1, Vector2.ZERO))
+	b.add_theme_stylebox_override("hover", flat(bg.lightened(0.08), bd, 2 if on else 1, Vector2.ZERO))
+	var ic := TextureRect.new()
+	ic.texture = piece_tex(p)
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ic.offset_right = -4
+	ic.offset_bottom = -2
+	b.add_child(ic)
+	var bl := Label.new()
+	bl.text = str(n)
+	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bs := flat(Color("#ffd23f") if on else Color("#e8e3d6"), Color("#090a0f"), 1, Vector2(2, 0))
+	bs.border_width_bottom = 1
+	bs.content_margin_top = -1
+	bs.content_margin_bottom = -1
+	bl.add_theme_stylebox_override("normal", bs)
+	bl.add_theme_color_override("font_color", Color("#1b1d26"))
+	bl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	bl.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	bl.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bl.offset_right = 1
+	bl.offset_bottom = 1
+	b.add_child(bl)
+	return b
+
 func chip(t: String) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1639,6 +1712,11 @@ func result_bar(t: String, btns: Array) -> void:
 func say(t: String) -> void:
 	msg.text = t
 	msg_t = clock
+	var maxw := 300.0
+	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 16
+	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > maxw else TextServer.AUTOWRAP_OFF
+	msg.custom_minimum_size = Vector2(minf(w, maxw), 0)
+	msg.size = Vector2.ZERO
 
 func set_pixel(on: bool) -> void:
 	pixel = on
@@ -1689,11 +1767,10 @@ func piece_tex(p: Dictionary) -> ImageTexture:
 	_tex[k] = t
 	return t
 
-func capsule_tex(c: Color) -> ImageTexture:
-	var k := "c" + c.to_html()
+func capsule_tex(c: Color, n := 28) -> ImageTexture:
+	var k := "c%s%d" % [c.to_html(), n]
 	if _tex.has(k):
 		return _tex[k]
-	var n := 28
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	for y in n:
@@ -1758,15 +1835,7 @@ func ui() -> void:
 		l.text = "가방이 비었어요."
 		hand_box.add_child(l)
 	for x in g:
-		var b := Button.new()
-		b.icon = piece_tex(x.p)
-		b.text = "×%d" % x.n
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(0, 40)
-		b.tooltip_text = Rules.pname(x.p)
-		if x.k == sel_key:
-			b.add_theme_stylebox_override("normal", flat(Color("#3d4360"), Color("#ffd23f"), 2))
-			b.add_theme_stylebox_override("hover", flat(Color("#3d4360"), Color("#ffd23f"), 2))
+		var b := piece_tile(x.p, x.n, x.k == sel_key)
 		var key: String = x.k
 		b.pressed.connect(func():
 			sel_key = key
@@ -1780,21 +1849,20 @@ func ui() -> void:
 	for c in bag_list.get_children():
 		c.queue_free()
 	for x in g:
-		var r := HBoxContainer.new()
-		var ic := TextureRect.new()
-		ic.texture = piece_tex(x.p)
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		r.add_child(ic)
-		r.tooltip_text = Rules.pname(x.p)
-		var n := Label.new()
-		n.text = "×%d" % x.n
-		n.add_theme_color_override("font_color", Color("#ffd23f"))
-		r.add_child(n)
+		var r := piece_tile(x.p, x.n, x.k == sel_key)
+		var key2: String = x.k
+		r.pressed.connect(func():
+			sel_key = key2
+			ui())
 		bag_list.add_child(r)
+	if g.is_empty():
+		bag_list.add_child(small("가방이 비었어요."))
 	var placed := 0
 	if not map.is_empty():
 		placed = map.doms.filter(func(d): return not d.get("fell", false) and not d.get("fixed", false)).size()
-	bag_sub.text = "가방 %d개 · 판 위 %d개" % [hand.size(), placed]
+	bag_sub.text = "가방 %d개 · 판 위 %d개 · 코인 %d" % [hand.size(), placed, coins]
+	var sp = sel_p()
+	tool_btns.sel_name.text = ("고른 도미노: " + Rules.pname(sp)) if sp != null else "" 
 	var rl := []
 	for k in relics:
 		rl.append("%s: %s" % [Rules.RELICS[k].n, Rules.RELICS[k].d])
