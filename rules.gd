@@ -79,6 +79,11 @@ const RELICS := {
 	coin = {n = "복주머니", d = "판이 끝날 때마다 코인 +1"},
 }
 
+# 두 방향 번호(8방향)의 차이: 0=같음, 1=45도, 2=90도 ...
+static func dir_diff(a: int, b: int) -> int:
+	var x := absi(a - b) % 8
+	return mini(x, 8 - x)
+
 static func R(n: int) -> int:
 	return randi() % n if n > 0 else 0
 
@@ -129,7 +134,7 @@ class Sim:
 	var cnt := {}
 	var zapped := {}
 	var burnt := {}
-	var out := {lines = [], hits = [], fx = [], falls = [], rolls = [], moves = [], maxT = 0.0}
+	var out := {lines = [], hits = [], fx = [], falls = [], rolls = [], moves = [], wobbles = [], maxT = 0.0}
 
 	func _init(map: Dictionary, rel: Dictionary) -> void:
 		m = map
@@ -440,9 +445,21 @@ class Sim:
 			var di: int = it.d
 			if fallen.has(di):
 				continue
-			fallen[di] = true
 			var d: Dictionary = m.doms[di]
 			var t: float = it.t
+			# 등을 맞아야 넘어짐: 맞은 방향과 보는 방향 차이가 45도보다 크면(옆면) 흔들리기만 함
+			# (회색 도미노와 전기로 넘어지는 경우는 예외)
+			var hit_from = it.from
+			var twist := 0
+			if not d.get("fixed", false) and hit_from != null and hit_from != Vector2i.ZERO:
+				var hi := D8.find(Vector2i(signi(hit_from.x), signi(hit_from.y)))
+				if Rules.dir_diff(hi, d.dir) > 1:
+					out.wobbles.append({d = di, t = t})
+					out.fx.append({x = d.x, y = d.y, t = t, txt = "툭"})
+					out.maxT = maxf(out.maxT, t + 1)
+					continue
+				twist = ((hi - d.dir + 12) % 8) - 4  # -1, 0, 1 → 비스듬히 맞은 쪽
+			fallen[di] = true
 			var in_el: String = it.el
 			var el := in_el
 			var own: String = d.p.el
@@ -456,7 +473,7 @@ class Sim:
 						shock = true
 						out.fx.append({x = d.x, y = d.y, t = t, txt = "감전!"})
 					el = own
-			var fall := {d = di, t = t, el = el, dir = d.dir}
+			var fall := {d = di, t = t, el = el, dir = d.dir, twist = twist}
 			out.falls.append(fall)
 			out.maxT = maxf(out.maxT, t + 1)
 			# 회색(중립) 도미노는 맞은 방향 그대로 넘어감
@@ -496,6 +513,12 @@ class Sim:
 				d.fell = true
 				d.fallT = fl.t
 				d.fallEl = fl.el
+				d.twist = fl.get("twist", 0)
+			for w in out.wobbles:
+				var d: Dictionary = m.doms[w.d]
+				if not d.has("wob"):
+					d.wob = []
+				d.wob.append(w.t)
 			for mv in out.moves:
 				var e: Dictionary = m.enemies[mv.e]
 				if not e.has("path"):
@@ -722,20 +745,25 @@ class Gen:
 			var cel := ""
 			var turn := []
 			var i := 0
+			var hf := -1   # 이 칸의 도미노가 맞게 될 방향 (-1 = 아무 방향이나: 밀기 칸)
 			while i < steps and not hit_boss:
 				var fx: bool = i > 0 and prev_k != "split" and pre > 0 and randf() < pre
 				if fx:
-					pass
+					if hf >= 0:
+						d = hf
 				elif boss != null:
 					var o := [0, 1, 2, 3, 4, 5, 6, 7]
+					if hf >= 0:
+						o = o.filter(func(a): return Rules.dir_diff(a, hf) <= 1)
 					o.shuffle()
 					var bd := func(a): return maxi(absi(c.x + D8[a].x - boss.x), absi(c.y + D8[a].y - boss.y))
 					o.sort_custom(func(a, b): return bd.call(a) < bd.call(b))
 					d = o[0] if randf() < 0.8 else o[1]
-				elif i > 0 and randf() < 0.45:
-					# 꺾기: 대부분 45도, 가끔 90도
-					var turn_by := 1 if randf() < 0.7 else 2
-					d = (d + (turn_by if randf() < 0.5 else 8 - turn_by)) % 8
+				elif hf >= 0:
+					# 꺾기: 맞는 방향에서 45도까지만 (등을 맞아야 넘어지니까)
+					d = hf
+					if randf() < 0.45:
+						d = (hf + (1 if randf() < 0.5 else 7)) % 8
 				var pi := -1
 				var p: Dictionary = FIXS if randf() < 0.35 else FIXP
 				if not fx:
@@ -763,8 +791,10 @@ class Gen:
 							break
 						if typeof(r) == TYPE_DICTIONARY:
 							c = r.c
+							hf = d
 							if r.has("d") and r.d >= 0:
 								d = r.d
+								hf = r.d
 							i += 1
 							continue
 					if not last and boss == null and cfg.get("ball", 0.0) > 0 and randf() < cfg.get("ball", 0.0):
@@ -784,6 +814,7 @@ class Gen:
 								break
 							rs(z)
 							c = z
+							hf = d
 							i += 1
 							continue
 					if last:
@@ -796,6 +827,7 @@ class Gen:
 					else:
 						rs(t)
 						c = t
+						hf = d
 				elif p.k == "big":
 					var a := c + f
 					var b := c + f * 2
@@ -828,6 +860,7 @@ class Gen:
 							rs(a)
 						rs(b)
 						c = b
+						hf = d
 				else:
 					var b1: Vector2i = c + D8[(d + 1) % 8]
 					var b2: Vector2i = c + D8[(d + 7) % 8]
@@ -857,6 +890,7 @@ class Gen:
 						else:
 							rs(e1)
 						rs(n1)
+						hf = D8.find(n1 - c)
 						c = n1
 				i += 1
 			if boss != null and not hit_boss:

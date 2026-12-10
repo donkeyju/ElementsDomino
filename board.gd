@@ -340,6 +340,18 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		if d.get("fell", false):
 			th = fall_angle(maxf(0, at - d.fallT) if animating else 9.0, Rules.KIND[d.p.k].h, reach_of(d.p.k, d.dir), d.get("lean", false))
 		place_domino(dom_nodes[i], d.x, d.y, d.dir, th)
+		var node: Node3D = dom_nodes[i]
+		# 비스듬히(45도) 맞은 도미노: 넘어지는 동안 맞은 쪽으로 살짝 비틀림
+		if animating and d.get("fell", false) and d.get("twist", 0) != 0:
+			var p := clampf(at - d.fallT, 0.0, 1.3)
+			node.rotation.y -= d.twist * deg_to_rad(45) * 0.3 * sin(PI * minf(p / 1.3, 1.0))
+		# 옆면을 맞은 도미노: 넘어지지 않고 '툭' 흔들림
+		if animating and d.has("wob"):
+			var tl: Node3D = node.get_node("tilt")
+			for wt in d.wob:
+				var q: float = at - wt
+				if q >= 0 and q < 0.8:
+					tl.rotation.x = 0.2 * sin(q * 28.0) * (1.0 - q / 0.8)
 	for i in en_nodes.size():
 		var e: Dictionary = m.enemies[i]
 		var s: Sprite3D = en_nodes[i]

@@ -757,6 +757,13 @@ func _draw_overlay() -> void:
 				for l in o.lines:
 					var col: Color = Color("#ff4d4d") if (l.k == "rock" or l.k == "out") else (Rules.EL[l.el].c if l.el != "" else Color.WHITE)
 					arrow(cpos(l.x1, l.y1), cpos(l.x2, l.y2), col, 1.0, true)
+				# 옆면을 맞아 안 넘어지는 도미노: 빨간 X
+				for w in o.wobbles:
+					var wd: Dictionary = map.doms[w.d]
+					var c0 := cpos(wd.x, wd.y, 0.7).round()
+					overlay.draw_line(c0 + Vector2(-5, -5), c0 + Vector2(5, 5), Color("#ff4d4d"), 2.0)
+					overlay.draw_line(c0 + Vector2(-5, 5), c0 + Vector2(5, -5), Color("#ff4d4d"), 2.0)
+					text_at(c0 + Vector2(0, -8), "옆면", Color("#ff4d4d"))
 				for h in o.hits:
 					var e: Dictionary = map.enemies[h.e]
 					text_at(cpos(e.x, e.y, 1.15), "면역" if h.dmg == 0 else "-%d" % h.dmg, Color("#9aa3b5") if h.dmg == 0 else Color("#ff4d4d"))
@@ -1542,6 +1549,7 @@ const HELP := """[color=#ffd23f]조작법[/color]
 
 [color=#ffd23f]도미노와 속성[/color]
 - 도미노의 점 개수가 크기예요. 색은 속성(흰색 무속성, 주황 불, 파랑 물, 노랑 전기).
+- [b]도미노는 등을 맞아야 넘어져요.[/b] 맞은 방향과 도미노가 보는 방향 차이가 45도 이하여야 해요. 옆면을 맞으면 '툭' 흔들리기만 해요(미리보기에 빨간 X). 90도로 꺾으려면 45도 도미노를 하나 끼우세요.
 - 점 1개: 앞 1칸을 칩니다. 점 2개(긴 도미노): 2칸을 한 번에 쳐서 구멍을 넘어가요(바위엔 막힘).
 - Y자 도미노(갈래): 넘어지면 두 팔이 앞쪽 대각선 두 칸을 칩니다.
 - 구슬: 친 방향으로 굴러가다 처음 부딪힌 것에서 멈춰요.
