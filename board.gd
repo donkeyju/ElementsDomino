@@ -32,6 +32,8 @@ var size := 8.0          # 화면 세로에 보이는 칸 수
 var focus := Vector3.ZERO
 var off := Vector2.ZERO  # 화면 안에서 보드를 옮기는 양 (도구 줄을 피하려고)
 var shake := 0.0
+var yaw := 0.0           # 좌우로 돌린 각도 (라디안)
+var center_now := Vector3.ZERO  # 지금 화면 가운데가 보는 곳
 
 func _ready() -> void:
 	cam = Camera3D.new()
@@ -178,6 +180,26 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 	var col: Color = FIXED_COL if fixed else Rules.EL[p.el].c
 	col.a = ghost_alpha
 	tilt.position = Vector3(T / 2, 0, 0)
+	if p.k == "split":
+		# 갈래 도미노: 진짜 Y자. 아래 기둥 + 위에서 양옆으로 벌어지는 두 팔
+		# 앞으로 넘어지면 두 팔이 앞쪽 대각선 두 칸으로 떨어져요
+		var sh := h * 0.42
+		var arm := h * 0.68
+		var ang := deg_to_rad(38)
+		var parts := [box(tilt, Vector3(T, sh, 0.2), Vector3(-T / 2, sh / 2, 0), col)]
+		for sg in [-1, 1]:
+			var a := box(tilt, Vector3(T, arm, 0.17), Vector3(-T / 2, sh + arm / 2 * cos(ang) - 0.04, sg * arm / 2 * sin(ang)), col)
+			a.rotation = Vector3(sg * ang, 0, 0)
+			parts.append(a)
+			# 팔 끝 점
+			var tip := Vector3(-T / 2, sh + arm * 0.8 * cos(ang) - 0.04, sg * arm * 0.8 * sin(ang))
+			for side in [-1, 1]:
+				box(tilt, Vector3(0.01, 0.08, 0.08), tip + Vector3(side * (T / 2 + 0.003), 0, 0), Color(0.106, 0.114, 0.149, ghost_alpha))
+		if ghost_alpha < 1.0:
+			for pt in parts:
+				pt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(pivot)
+		return pivot
 	var body := box(tilt, Vector3(T, h, Wd), Vector3(-T / 2, h / 2, 0), col)
 	if ghost_alpha < 1.0:
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -330,7 +352,8 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 				if at >= h.t and at < h.t + 0.3 and h.dmg:
 					kx = sin((at - h.t) * 60) * 0.06
 		var sz: float = s.get_meta("sz")
-		s.position = Vector3(ep.x + 0.5 + kx, sz / 2, ep.y + 0.55)
+		var hop := enemy_hop(e, at) if animating else 0.0
+		s.position = Vector3(ep.x + 0.5 + kx, sz / 2 + hop, ep.y + 0.55)
 		(s.get_meta("shadow") as Node3D).position = Vector3(ep.x + 0.5, 0.006, ep.y + 0.55)
 	for i in ball_nodes.size():
 		var b: Dictionary = m.balls[i]
@@ -373,7 +396,8 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		var o: float = fmod(now * (0.4 if st[3] else 0.7) + st[2], 1.0)
 		st[0].position.x = st[1] - 0.3 + 0.6 * o
 
-# 물에 밀린 적: 밀린 때에 맞춰 0.3박자 동안 미끄러지듯 이동
+# 물에 밀린 적: 밀린 때에 맞춰 0.5박자 동안 미끄러지듯 이동 (처음엔 빠르게, 끝엔 천천히)
+const KNOCK_T := 0.5
 func enemy_pos(e: Dictionary, at: float, animating: bool) -> Vector2:
 	if not animating or not e.has("path"):
 		return Vector2(e.x, e.y)
@@ -381,16 +405,26 @@ func enemy_pos(e: Dictionary, at: float, animating: bool) -> Vector2:
 	var ey: float = e.path[0].y
 	for i in range(1, e.path.size()):
 		var a: Dictionary = e.path[i]
-		if at >= a.t + 0.3:
+		if at >= a.t + KNOCK_T:
 			ex = a.x
 			ey = a.y
 		else:
 			if at > a.t:
-				var qq: float = (at - a.t) / 0.3
+				var qq: float = ease((at - a.t) / KNOCK_T, 0.4)
 				ex = lerpf(ex, a.x, qq)
 				ey = lerpf(ey, a.y, qq)
 			break
 	return Vector2(ex, ey)
+
+# 밀릴 때 살짝 뛰어오르는 높이
+func enemy_hop(e: Dictionary, at: float) -> float:
+	if not e.has("path"):
+		return 0.0
+	for i in range(1, e.path.size()):
+		var a: Dictionary = e.path[i]
+		if at > a.t and at < a.t + KNOCK_T:
+			return 0.3 * sin(PI * (at - a.t) / KNOCK_T)
+	return 0.0
 
 # ----- 카메라 -----
 # 판 전체가 화면의 area(도구 줄을 뺀 빈 곳) 안에 꽉 차도록 크기와 위치를 계산
@@ -398,27 +432,29 @@ func fit_params(area: Rect2, vp: Vector2, pit: float) -> Dictionary:
 	var W: float = m.W
 	var H: float = m.H
 	var ph := deg_to_rad(pit)
-	var need_w := W + 0.6
-	var need_h := H * sin(ph) + 1.3 * cos(ph) + 0.5
+	var need_w := W + 0.2
+	var need_h := H * sin(ph) + 1.0 * cos(ph) + 0.2
 	var u := maxf(need_w / area.size.x, need_h / area.size.y)   # 화면 1점 = 몇 칸
 	var c := area.get_center()
 	return {size = u * vp.y, focus = Vector3(W / 2.0, 0.35, H / 2.0), off = Vector2(vp.x / 2 - c.x, c.y - vp.y / 2) * u}
 
 func apply_camera(vp: Vector2) -> void:
 	var ph := deg_to_rad(pitch)
-	var dirv := Vector3(0, sin(ph), cos(ph))
+	# 카메라는 보는 곳(focus)에서 pitch만큼 위로, yaw만큼 옆으로 돌아간 자리에 있음
+	var dirv := Vector3(sin(yaw) * cos(ph), sin(ph), cos(yaw) * cos(ph))
 	cam.size = size
+	cam.position = focus + dirv * 40
+	if pitch > 89.5:
+		cam.look_at(focus, Vector3(-sin(yaw), 0, -cos(yaw)))
+	else:
+		cam.look_at(focus, Vector3.UP)
 	var u := size / vp.y
-	var right := Vector3.RIGHT
-	var up := Vector3(0, cos(ph), -sin(ph))
 	var sx := (randf() - 0.5) * 2 * shake * u
 	var sy := (randf() - 0.5) * 2 * shake * u
-	var center := focus + right * (off.x + sx) + up * (off.y + sy)
-	cam.position = center + dirv * 40
-	if pitch > 89.5:
-		cam.look_at(center, Vector3(0, 0, -1))
-	else:
-		cam.look_at(center, Vector3.UP)
+	var bx := cam.basis.x
+	var by := cam.basis.y
+	cam.position += bx * (off.x + sx) + by * (off.y + sy)
+	center_now = focus + bx * off.x + by * off.y
 
 # 화면 위치 → 판의 칸 (바닥 평면과 만나는 점)
 func cell_at(screen: Vector2):

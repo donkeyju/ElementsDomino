@@ -6,13 +6,13 @@ extends Node
 
 const STEP := 560.0    # 연쇄 1박자 = 0.56초
 const COST := 4        # 블럭 더 뽑기 값
-const DOCK_H := 48     # 아래 도구 줄 높이(도트)
-const SIDE_W := 236    # 오른쪽 블럭 현황 패널 너비
+const DOCK_H := 44     # 아래 도구 줄 높이(도트)
+const SIDE_W := 220    # 오른쪽 메뉴 패널 너비
 const CHAIN_SIZE := 4.2  # 연쇄 따라가기 때 화면 세로에 보이는 칸 수 (작을수록 크게 보임)
 
 # ----- 게임 상태 -----
-var hp := 12
-var max_hp := 12
+var hp := 5
+var max_hp := 5
 var coins := 0
 var stage := 1
 var hand := []           # 가방(손패) 도미노들 {k, el, id}
@@ -39,6 +39,13 @@ var dock_t := 1.0
 var coins_fly := []
 var cap_th := "normal"
 var clock := 0.0         # 게임 시계(밀리초). 프레임마다 흐른 시간을 더함
+var msg_t := 0.0         # 안내 글이 나온 때 (몇 초 뒤 흐려짐)
+# 직접 움직인 카메라 {focus 보는 곳, size 확대, yaw 좌우 회전, pitch 내려다보는 각도}. null이면 자동 카메라
+var cam_man = null
+var touches := {}        # 화면에 닿은 손가락들 (번호 → 위치)
+var gesture = null       # 두 손가락 제스처 직전 상태
+var gesture_lock := false
+var rdrag = null         # 한 손가락/오른쪽 버튼으로 카메라 돌리는 중
 
 # ----- 노드 -----
 var board: Board
@@ -54,7 +61,8 @@ var view_btn: Button
 var push_btn: Button
 var side: PanelContainer
 var side_btn: Button
-var bag_list: VBoxContainer
+var cam_btn: Button
+var bag_list: GridContainer
 var bag_sub: Label
 var relic_lbl: Label
 var shop_btn: Button
@@ -94,8 +102,8 @@ func sort_hand() -> void:
 	hand.sort_custom(func(a, b): return a.id < b.id)
 
 func new_run() -> void:
-	hp = 12
-	max_hp = 12
+	hp = 5
+	max_hp = 5
 	coins = 0
 	stage = 1
 	hand = []
@@ -129,6 +137,7 @@ func start_stage() -> void:
 		note += " %s 테마라 %s 도미노 1개를 받았어요." % [Rules.TNAME[th], Rules.EL[te].n]
 	sort_hand()
 	map = Rules.gen(stage, hand, relics)
+	cam_man = null
 	kills = 0
 	phase = "place"
 	show_sol = false
@@ -276,13 +285,15 @@ func run_chain(ds: Array, slow: bool) -> void:
 	var delay := 0.45
 	var kill_fx := []
 	var last_kill = null
+	var last_kill_pos := Vector3.ZERO
 	var all_dead = map.enemies.all(func(e): return e.get("dead", false))
 	for h in o.hits:
 		var e: Dictionary = map.enemies[h.e]
 		if e.get("dead", false) and e.deadT == h.t:
 			kill_fx.append({x = e.x, y = e.y, t = h.t, txt = "쾅!"})
-			if all_dead:
-				last_kill = h.t if last_kill == null else maxf(last_kill, h.t)
+			if all_dead and (last_kill == null or h.t >= last_kill):
+				last_kill = h.t
+				last_kill_pos = Vector3(e.x + 0.5, 0.4, e.y + 0.55)
 	var ev := []
 	for i in o.falls.size():
 		var f: Dictionary = o.falls[i]
@@ -296,7 +307,7 @@ func run_chain(ds: Array, slow: bool) -> void:
 	ev.sort_custom(func(a, b): return a.t < b.t)
 	var now := clock
 	anim = {at = -delay * 1000.0 / step, last = now, stop = 0.0, ev = ev, ei = 0, combo = [], flash = 0.0, banner = 0.0,
-		last_kill = last_kill, end = o.maxT + (4.2 if last_kill != null else 3.5), maxT = o.maxT,
+		last_kill = last_kill, last_kill_pos = last_kill_pos, end = o.maxT + (4.2 if last_kill != null else 3.5), maxT = o.maxT,
 		fx = o.fx + kill_fx, hits = o.hits, falls = o.falls, rolls = o.rolls, step = step, focus = null}
 	var tr := []
 	for f in o.falls:
@@ -442,7 +453,7 @@ func gacha(mode: String) -> void:
 	modal_box.add_child(row)
 	for o in opts:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(124, 120)
+		b.custom_minimum_size = Vector2(118, 96)
 		b.icon = capsule_tex(o.cc)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -483,7 +494,6 @@ func gacha(mode: String) -> void:
 		add_text("이번 캡슐은 %s 테마라 %s 도미노가 잘 나와요." % [Rules.TNAME[cap_th], Rules.EL[Rules.THE[cap_th]].n], true)
 	elif cap_th == "normal":
 		add_text("노말 테마 캡슐은 무속성 도미노만 나와요.", true)
-	add_text("확률: 1칸 꾸러미 40% · 2칸 25% · 갈래 15% · 부적 12% · 회복 8%", true)
 	add_text("가방 %d개 · 체력 %d/%d · 코인 %d" % [hand.size(), hp, max_hp, coins], true)
 	modal.visible = true
 	sfx.beep(392, 0.08, "square", 0.05)
@@ -559,51 +569,89 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var k := 1.0 - exp(-delta * 5.0)
 	# 연출 중에는 도구 줄을 내려 숨기고 화면 전체로 보여줌
-	var cine := animating and follow
 	dock_t = lerpf(dock_t, 0.0 if animating else 1.0, 1.0 - exp(-delta * 10.0))
 	side_t = lerpf(side_t, 1.0 if side_open and not animating else 0.0, 1.0 - exp(-delta * 12.0))
 	dock.position = Vector2(0, vp.y - DOCK_H * dock_t)
 	dock.size = Vector2(vp.x, DOCK_H)
-	side.position = Vector2(vp.x - SIDE_W * side_t, 0)
-	side.size = Vector2(SIDE_W, vp.y - DOCK_H)
+	side.position = Vector2(vp.x - (SIDE_W + 4) * side_t, 0)
+	side.size = Vector2(SIDE_W, vp.y - DOCK_H * dock_t)
 	side.visible = side_t > 0.01
-	side_btn.position = Vector2(vp.x - SIDE_W * side_t - side_btn.size.x - 4, 4)
-	hud.modulate.a = lerpf(hud.modulate.a, 0.0 if cine else 1.0, k * 2)
-	msg.modulate.a = hud.modulate.a
+	side_btn.position = Vector2(vp.x - side_btn.size.x - 4, 4)
+	side_btn.visible = side_t < 0.5
+	hud.modulate.a = lerpf(hud.modulate.a, 0.0 if animating else 1.0, k * 2)
 	side_btn.modulate.a = hud.modulate.a
-	msg.size = Vector2(vp.x * 0.6, 0)
-	res_panel.position = Vector2(8, vp.y - DOCK_H - res_panel.size.y - 6)
-	res_panel.size.x = vp.x - 16 - SIDE_W * side_t
-	# 카메라 목표
-	var top := 60.0 if msg.text.length() > 40 else 44.0
-	var area := Rect2(6, top, vp.x - 12 - SIDE_W * side_t, vp.y - top - DOCK_H * dock_t - 6)
+	# 안내 글: 도구 줄 바로 위 한 줄. 6초 뒤 흐려짐
+	var ma := 1.0 if (clock - msg_t < 6000.0 and not animating and not res_panel.visible) else 0.0
+	msg.modulate.a = lerpf(msg.modulate.a, ma, k * 2)
+	msg.position = Vector2(4, vp.y - DOCK_H * dock_t - 21)
+	msg.size = Vector2(vp.x - 8 - SIDE_W * side_t, 19)
+	res_panel.position = Vector2(6, 24)
+	res_panel.size.x = vp.x - 12
+	cam_btn.visible = cam_man != null and not animating
+	# 카메라 목표: 기본은 판 전체가 화면에 꽉 차게
+	var area := Rect2(2, 22, vp.x - 4, vp.y - 22 - DOCK_H * dock_t - 2)
 	var pit := 52.0 if view == 1 else 89.9
 	var tgt = board.fit_params(area, vp, pit)
-	if cine:
+	var yaw := 0.0
+	if animating and follow and cam_man == null:
 		var fc = chain_focus(at)
 		if fc != null:
 			anim.focus = fc if anim.focus == null else anim.focus.lerp(fc, 1.0 - exp(-delta * 3.0))
-		var done: bool = (anim.last_kill != null and at > anim.last_kill + 1.3) or (anim.last_kill == null and at > anim.maxT + 0.2)
-		if anim.focus != null and not done:
+		if anim.last_kill != null and at > anim.last_kill - 0.05:
+			# 전멸: 마지막으로 쓰러뜨린 적을 화면 가운데로
+			tgt = {size = CHAIN_SIZE * 1.15, focus = anim.last_kill_pos, off = Vector2.ZERO}
+			pit = 42.0
+		elif anim.last_kill == null and at > anim.maxT + 0.2:
+			tgt = board.fit_params(Rect2(0, 10, vp.x, vp.y - 20), vp, 48.0)
+			pit = 48.0
+		elif anim.focus != null:
 			var full = board.fit_params(Rect2(Vector2.ZERO, vp), vp, 42.0)
 			tgt = {size = minf(CHAIN_SIZE, full.size), focus = anim.focus, off = Vector2.ZERO}
 			pit = 42.0
-		elif done:
-			tgt = board.fit_params(Rect2(0, 10, vp.x, vp.y - 20), vp, 48.0)
-			pit = 48.0
-	board.size = lerpf(board.size, tgt.size, k)
-	board.focus = board.focus.lerp(tgt.focus, k)
-	board.off = board.off.lerp(tgt.off, k)
-	board.pitch = lerpf(board.pitch, pit, k)
+	if cam_man != null:
+		tgt = {size = cam_man.size, focus = cam_man.focus, off = Vector2.ZERO}
+		pit = cam_man.pitch
+		yaw = cam_man.yaw
+	var kk := k if cam_man == null else 1.0 - exp(-delta * 18.0)
+	board.size = lerpf(board.size, tgt.size, kk)
+	board.focus = board.focus.lerp(tgt.focus, kk)
+	board.off = board.off.lerp(tgt.off, kk)
+	board.pitch = lerpf(board.pitch, pit, kk)
+	board.yaw = lerp_angle(board.yaw, yaw, kk)
 	board.apply_camera(vp)
 
 func snap_camera() -> void:
 	var vp := get_viewport().get_visible_rect().size
-	var tgt = board.fit_params(Rect2(6, 40, vp.x - 12, vp.y - 40 - DOCK_H - 6), vp, 52.0 if view == 1 else 89.9)
+	var tgt = board.fit_params(Rect2(2, 22, vp.x - 4, vp.y - 22 - DOCK_H - 2), vp, 52.0 if view == 1 else 89.9)
 	board.size = tgt.size
 	board.focus = tgt.focus
 	board.off = tgt.off
 	board.pitch = 52.0 if view == 1 else 89.9
+	board.yaw = 0.0
+
+# 카메라를 손으로 움직이기 시작: 지금 보이는 그대로에서 출발
+func ensure_manual() -> void:
+	if cam_man == null:
+		cam_man = {focus = board.center_now, size = board.size, yaw = board.yaw, pitch = board.pitch}
+		board.focus = board.center_now
+		board.off = Vector2.ZERO
+
+func cam_rotate(rel: Vector2) -> void:
+	ensure_manual()
+	cam_man.yaw -= rel.x * 0.012
+	cam_man.pitch = clampf(cam_man.pitch + rel.y * 0.35, 18.0, 89.0)
+
+func cam_pan(rel: Vector2) -> void:
+	ensure_manual()
+	var vp := get_viewport().get_visible_rect().size
+	var u: float = cam_man.size / vp.y
+	var bx := board.cam.basis.x
+	var fwd := Vector3(-sin(cam_man.yaw), 0, -cos(cam_man.yaw))
+	cam_man.focus += -bx * rel.x * u + fwd * rel.y * u / maxf(0.35, sin(deg_to_rad(cam_man.pitch)))
+
+func cam_zoom(f: float) -> void:
+	ensure_manual()
+	cam_man.size = clampf(cam_man.size * f, 2.2, 22.0)
 
 # =====================================================================
 # 2D로 겹쳐 그리는 것 (화살표, 글씨, 체력, 효과)
@@ -705,13 +753,34 @@ func _draw_overlay() -> void:
 			overlay.draw_rect(r.grow(1), Color("#14161f"))
 			overlay.draw_rect(r, Color("#ff4d6d") if i < hp_show else Color("#3a3d4a"))
 	if animating:
+		# 물에 밀린 적: 지나간 자리에 물줄기와 물방울
+		for e in map.enemies:
+			if not e.has("path"):
+				continue
+			for i in range(1, e.path.size()):
+				var a: Dictionary = e.path[i]
+				var q: float = (at - a.t) / 0.5
+				if q < 0 or q > 1.6:
+					continue
+				var p0: Dictionary = e.path[i - 1]
+				var pc := board.enemy_pos(e, at, true)
+				var s0 := cpos(p0.x, p0.y, 0.05)
+				var s1 := cpos(pc.x, pc.y, 0.05) if q <= 1 else cpos(a.x, a.y, 0.05)
+				var al := clampf(1.6 - q, 0, 1)
+				overlay.draw_line(s0.round(), s1.round(), Color(0.23, 0.63, 1.0, 0.8 * al), 5.0)
+				overlay.draw_line(s0.round(), s1.round(), Color(0.85, 0.95, 1.0, 0.9 * al), 1.0)
+				for j in 4:
+					var dp := s0.lerp(s1, j / 4.0) + Vector2(sin(j * 2.3 + at * 9) * 4, -absf(cos(j * 1.7 + at * 7)) * 6 * al)
+					overlay.draw_rect(Rect2(dp.round(), Vector2(2, 2)), Color(0.85, 0.95, 1.0, al))
 		# 효과 글씨 (첨벙!, 감전!, 쾅! ...)
 		for f in anim.fx:
 			if at < f.t or at > f.t + 1.6:
 				continue
 			var r: float = at - f.t
 			var c := Color("#e6f2ff")
-			if f.txt == "감전!" or f.txt == "찌릿!":
+			if f.txt == "철썩!" or f.txt == "첨벙!" or f.txt == "퐁당!":
+				c = Color("#7fd0ff")
+			elif f.txt == "감전!" or f.txt == "찌릿!":
 				c = Color("#ffd23f")
 			elif f.txt == "쾅!":
 				c = Color("#ff4d6d")
@@ -735,8 +804,8 @@ func _draw_overlay() -> void:
 			overlay.draw_rect(Rect2(Vector2.ZERO, vp), Color(1, 1, 1, 0.6 * (1 - q)))
 	if animating and anim.banner > 0:
 		var q: float = (now - anim.banner) / 1000.0
-		var sz := 96 if q < 0.08 else (64 if q < 0.16 else 48)
-		text_at(Vector2(vp.x / 2, vp.y * 0.42), "전멸!", Color("#ffd23f"), sz)
+		var sz := 80 if q < 0.08 else (64 if q < 0.16 else 48)
+		text_at(Vector2(vp.x / 2, vp.y * 0.2), "전멸!", Color("#ffd23f"), sz)
 	# 날아가는 코인
 	var tg := coin_chip.get_global_rect().get_center()
 	var keep := []
@@ -764,32 +833,90 @@ func _draw_overlay() -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if map.is_empty() or modal.visible or help.visible:
 		return
+	# --- 두 손가락: 옮기기(이동), 벌리기(확대), 비틀기(회전)
+	if ev is InputEventScreenTouch:
+		if ev.pressed:
+			touches[ev.index] = ev.position
+		else:
+			touches.erase(ev.index)
+		if touches.size() >= 2:
+			gesture_lock = true
+			down = null
+			rdrag = null
+			hover = null
+			board.set_ghost(null, 0, null)
+			gesture = gesture_state()
+		else:
+			gesture = null
+		return
+	if ev is InputEventScreenDrag:
+		touches[ev.index] = ev.position
+		if touches.size() >= 2:
+			var g := gesture_state()
+			if gesture != null:
+				cam_pan(g.c - gesture.c)
+				if g.d > 1 and gesture.d > 1:
+					cam_zoom(gesture.d / g.d)
+				cam_man.yaw -= wrapf(g.a - gesture.a, -PI, PI)
+			gesture = g
+		return
 	if ev is InputEventMouseButton:
-		if ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.button_index == MOUSE_BUTTON_WHEEL_UP and ev.pressed:
+			cam_zoom(0.9)
+		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN and ev.pressed:
+			cam_zoom(1.1)
+		elif ev.button_index == MOUSE_BUTTON_LEFT:
 			if ev.pressed:
-				down = {c = board.cell_at(ev.position), p = ev.position}
-				drag_dir = null
-				hover = down.c
-				update_ghost()
-			elif down != null:
-				var c = down.c
-				var dir = drag_dir
-				down = null
-				drag_dir = null
-				hover = null
-				board.set_ghost(null, 0, null)
-				if c != null:
-					click_cell(c.x, c.y, dir)
-		elif ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed:
-			var c = board.cell_at(ev.position)
-			if c != null:
-				click_cell(c.x, c.y, "rot")
-	elif ev is InputEventMouseMotion and down != null:
-		var dv: Vector2 = ev.position - down.p
-		if dv.length() > 10:
-			# 화면에서 끈 방향을 판의 방향으로 (위에서 볼 때 화면 오른쪽 = 판 오른쪽)
-			drag_dir = (0 if dv.x > 0 else 2) if absf(dv.x) > absf(dv.y) else (1 if dv.y > 0 else 3)
-		update_ghost()
+				if touches.size() <= 1:
+					gesture_lock = false
+				if gesture_lock:
+					return
+				if phase == "place":
+					down = {c = board.cell_at(ev.position), p = ev.position}
+					drag_dir = null
+					hover = down.c
+					update_ghost()
+				else:
+					# 연출 중·결과 화면: 한 손가락으로 끌면 카메라가 돌아감
+					rdrag = {p = ev.position, moved = false, btn = 1}
+			else:
+				if rdrag != null and rdrag.btn == 1:
+					rdrag = null
+				elif down != null:
+					var c = down.c
+					var dir = drag_dir
+					down = null
+					drag_dir = null
+					hover = null
+					board.set_ghost(null, 0, null)
+					if c != null and not gesture_lock:
+						click_cell(c.x, c.y, dir)
+		elif ev.button_index == MOUSE_BUTTON_RIGHT or ev.button_index == MOUSE_BUTTON_MIDDLE:
+			if ev.pressed:
+				rdrag = {p = ev.position, moved = false, btn = 2 if ev.button_index == MOUSE_BUTTON_RIGHT else 3}
+			elif rdrag != null:
+				# 오른쪽 버튼을 끌지 않고 떼면: 도미노 돌리기
+				if rdrag.btn == 2 and not rdrag.moved:
+					var c = board.cell_at(ev.position)
+					if c != null:
+						click_cell(c.x, c.y, "rot")
+				rdrag = null
+	elif ev is InputEventMouseMotion:
+		if gesture_lock:
+			return
+		if rdrag != null:
+			if (ev.position - rdrag.p).length() > 4:
+				rdrag.moved = true
+			if rdrag.moved:
+				if rdrag.btn == 3 or (ev.shift_pressed and rdrag.btn == 2):
+					cam_pan(ev.relative)
+				else:
+					cam_rotate(ev.relative)
+		elif down != null:
+			var dv: Vector2 = ev.position - down.p
+			if dv.length() > 10 and down.c != null:
+				drag_dir = screen_dir(down.c, dv)
+			update_ghost()
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		var kc: int = ev.keycode
 		match kc:
@@ -802,6 +929,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_P: toggle_prev()
 			KEY_B: toggle_side()
 			KEY_H: help.visible = true
+			KEY_C: cam_man = null
 			KEY_R: set_dir((last_dir + 1) % 4)
 		if kc >= KEY_1 and kc <= KEY_9:
 			var g := groups()
@@ -809,6 +937,25 @@ func _unhandled_input(ev: InputEvent) -> void:
 			if i < g.size():
 				sel_key = g[i].k
 				ui()
+
+func gesture_state() -> Dictionary:
+	var ps := touches.values()
+	var a: Vector2 = ps[0]
+	var b: Vector2 = ps[1]
+	return {c = (a + b) / 2, d = a.distance_to(b), a = (b - a).angle()}
+
+# 화면에서 끈 방향 → 판의 방향 (카메라를 돌려도 맞게, 이웃 칸이 화면에서 어느 쪽인지 보고 고름)
+func screen_dir(c: Vector2i, dv: Vector2) -> int:
+	var o := cpos(c.x, c.y)
+	var best := 0
+	var bs := -2.0
+	for i in 4:
+		var v := cpos(c.x + Rules.DIRS[i].x, c.y + Rules.DIRS[i].y) - o
+		var sc := v.normalized().dot(dv.normalized())
+		if sc > bs:
+			bs = sc
+			best = i
+	return best
 
 # 끄는 동안 반투명 도미노로 미리 보여줌
 func update_ghost() -> void:
@@ -887,9 +1034,9 @@ func build_ui() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(hud)
 	msg = Label.new()
-	msg.position = Vector2(6, 26)
-	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	msg.add_theme_constant_override("outline_size", 4)
+	msg.clip_text = true
+	msg.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	msg.add_theme_stylebox_override("normal", flat(Color("#14161fd0"), Color(0, 0, 0, 0), 0, Vector2(4, 1)))
 	msg.add_theme_color_override("font_color", Color("#ffd23f"))
 	msg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(msg)
@@ -909,8 +1056,8 @@ func build_ui() -> void:
 	hand_box.add_theme_constant_override("separation", 2)
 	sc.add_child(hand_box)
 	dir_btn = mk_btn("방향 →", func(): set_dir((last_dir + 1) % 4), row)
-	dir_btn.custom_minimum_size = Vector2(70, 0)
-	view_btn = mk_btn("위에서 보기", toggle_view, row)
+	dir_btn.custom_minimum_size = Vector2(58, 0)
+	view_btn = mk_btn("위에서", toggle_view, row)
 	push_btn = mk_btn("밀기!", try_push, row)
 	push_btn.custom_minimum_size = Vector2(86, 0)
 	push_btn.add_theme_stylebox_override("normal", flat(Color("#ffd23f"), Color("#7a5a00"), 1))
@@ -924,7 +1071,7 @@ func build_ui() -> void:
 	res_panel.visible = false
 	ui_root.add_child(res_panel)
 	# 오른쪽: 블럭 현황 패널
-	side_btn = mk_btn("블럭", toggle_side, ui_root)
+	side_btn = mk_btn("☰ 메뉴", toggle_side, ui_root)
 	side_btn.add_theme_color_override("font_color", Color("#ffd23f"))
 	var help_btn := mk_btn("?", func(): help.visible = true, hud)
 	help_btn.custom_minimum_size = Vector2(22, 0)
@@ -933,81 +1080,14 @@ func build_ui() -> void:
 		var w := DisplayServer.window_get_mode()
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if w == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN), hud)
 	full_btn.custom_minimum_size = Vector2(22, 0)
-	side = PanelContainer.new()
-	side.add_theme_stylebox_override("panel", flat(Color("#1f222d"), Color.BLACK, 1, Vector2(6, 6)))
-	ui_root.add_child(side)
-	var ss := ScrollContainer.new()
-	ss.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	side.add_child(ss)
-	var sv := VBoxContainer.new()
-	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sv.add_theme_constant_override("separation", 3)
-	ss.add_child(sv)
-	sv.add_child(yellow("블럭 현황"))
-	bag_list = VBoxContainer.new()
-	sv.add_child(bag_list)
-	bag_sub = small("")
-	sv.add_child(bag_sub)
-	shop_btn = mk_btn("블럭 더 뽑기 (%d코인)" % COST, func():
-		if phase == "place" and coins >= COST:
-			gacha("shop"), sv)
-	sv.add_child(yellow("부적"))
-	relic_lbl = small("")
-	sv.add_child(relic_lbl)
-	sv.add_child(yellow("도구"))
-	tool_btns.prev = mk_btn("", toggle_prev, sv)
-	tool_btns.follow = mk_btn("", func():
-		follow = not follow
-		ui(), sv)
-	tool_btns.mute = mk_btn("", func():
-		sfx.mute = not sfx.mute
-		ui(), sv)
-	mk_btn("다시 하기 (체력 -1)", func():
-		if phase != "place":
-			return
-		if not map.doms.any(func(d): return not d.get("fixed", false)):
-			say("아직 아무것도 하지 않았어요.")
-			return
-		if hp <= 1:
-			say("체력이 1이라 다시 할 수 없어요.")
-			return
-		hp -= 1
-		reset_stage(), sv)
-	mk_btn("밀지 않고 끝내기", func():
-		if phase == "place":
-			end_stage(), sv)
-	tool_btns.sol = mk_btn("", func():
-		if phase != "place":
-			return
-		show_sol = not show_sol
-		board.show_solution(show_sol)
-		if show_sol:
-			say("반투명 도미노가 정답 예시예요. 줄1, 줄2는 서로 다른 밀기 칸에서 시작하는 연쇄예요.")
-		ui(), sv)
-	sv.add_child(yellow("개발자 (테스트용)"))
-	var dv := HBoxContainer.new()
-	sv.add_child(dv)
-	var opt := OptionButton.new()
-	for i in range(1, 10):
-		opt.add_item("보스" if i == 9 else "%d스테이지" % i, i)
-	dv.add_child(opt)
-	mk_btn("이동", func():
-		close_modal()
-		anim = null
-		stage = opt.get_selected_id()
-		if hand.size() < 12:
-			dev_fill()
-		start_stage()
-		say("개발자 모드: %s로 이동했어요." % ("보스" if stage == 9 else "%d스테이지" % stage)), dv)
-	mk_btn("도미노 +10, 코인 +20", func():
-		dev_fill()
-		coins += 20
-		ui(), sv)
+	cam_btn = mk_btn("시점 초기화", func(): cam_man = null, hud)
+	cam_btn.visible = false
+	build_side()
 	# 가운데 창 (캡슐, 게임 오버)
 	modal = dim_layer()
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", flat(Color("#1b1d26"), Color("#ffd23f"), 2, Vector2(10, 8)))
-	pc.custom_minimum_size = Vector2(440, 0)
+	pc.custom_minimum_size = Vector2(420, 0)
 	modal.get_child(1).add_child(pc)
 	modal_box = VBoxContainer.new()
 	modal_box.add_theme_constant_override("separation", 6)
@@ -1016,7 +1096,7 @@ func build_ui() -> void:
 	help = dim_layer()
 	var hp_ := PanelContainer.new()
 	hp_.add_theme_stylebox_override("panel", flat(Color("#1b1d26"), Color("#ffd23f"), 2, Vector2(10, 8)))
-	hp_.custom_minimum_size = Vector2(600, 320)
+	hp_.custom_minimum_size = Vector2(450, 250)
 	help.get_child(1).add_child(hp_)
 	var hv := VBoxContainer.new()
 	hp_.add_child(hv)
@@ -1031,6 +1111,141 @@ func build_ui() -> void:
 	rt.text = HELP
 	hs.add_child(rt)
 	mk_btn("닫기", func(): help.visible = false, hv)
+
+# ----- 오른쪽 메뉴 -----
+# 카드(묶음) 여러 개: 가방 / 부적 / 설정 / 이번 판 / 개발자
+func card(parent: Node, title: String) -> VBoxContainer:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", flat(Color("#232634"), Color("#2e3242"), 1, Vector2(6, 4)))
+	parent.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	pc.add_child(v)
+	var l := Label.new()
+	l.text = title
+	l.add_theme_color_override("font_color", Color("#ffd23f"))
+	v.add_child(l)
+	return v
+
+func wide_btn(t: String, cb: Callable, parent: Node) -> Button:
+	var b := mk_btn(t, cb, parent)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	return b
+
+# 켜짐/꺼짐 줄: 이름 + 오른쪽 알약 버튼
+func toggle_row(parent: Node, t: String, cb: Callable) -> Button:
+	var r := HBoxContainer.new()
+	parent.add_child(r)
+	var l := Label.new()
+	l.text = t
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_child(l)
+	var b := mk_btn("", cb, r)
+	b.custom_minimum_size = Vector2(46, 0)
+	return b
+
+func set_pill(b: Button, on: bool) -> void:
+	b.text = "켜짐" if on else "꺼짐"
+	var st := flat(Color("#3f8f4a") if on else Color("#3a3d4a"), Color.BLACK, 1, Vector2(4, 1))
+	b.add_theme_stylebox_override("normal", st)
+	b.add_theme_stylebox_override("hover", st)
+	b.add_theme_stylebox_override("pressed", st)
+
+func build_side() -> void:
+	side = PanelContainer.new()
+	var st := flat(Color("#15171f"), Color("#ffd23f"), 0, Vector2(6, 4))
+	st.border_width_left = 2
+	side.add_theme_stylebox_override("panel", st)
+	ui_root.add_child(side)
+	var outer := VBoxContainer.new()
+	side.add_child(outer)
+	var head := HBoxContainer.new()
+	outer.add_child(head)
+	var tl := Label.new()
+	tl.text = "메뉴"
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tl.add_theme_color_override("font_color", Color("#ffd23f"))
+	head.add_child(tl)
+	mk_btn("✕", toggle_side, head).custom_minimum_size = Vector2(24, 0)
+	var ss := ScrollContainer.new()
+	ss.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ss.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(ss)
+	var sv := VBoxContainer.new()
+	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sv.add_theme_constant_override("separation", 5)
+	ss.add_child(sv)
+	var c1 := card(sv, "가방")
+	bag_list = GridContainer.new()
+	bag_list.columns = 4
+	bag_list.add_theme_constant_override("h_separation", 6)
+	c1.add_child(bag_list)
+	bag_sub = small("")
+	c1.add_child(bag_sub)
+	shop_btn = wide_btn("캡슐 뽑기 (코인 %d)" % COST, func():
+		if phase == "place" and coins >= COST:
+			gacha("shop"), c1)
+	var c2 := card(sv, "부적")
+	relic_lbl = small("")
+	c2.add_child(relic_lbl)
+	var c3 := card(sv, "설정")
+	tool_btns.prev = toggle_row(c3, "경로 미리보기", toggle_prev)
+	tool_btns.follow = toggle_row(c3, "연쇄 따라가기", func():
+		follow = not follow
+		ui())
+	tool_btns.mute = toggle_row(c3, "소리", func():
+		sfx.mute = not sfx.mute
+		ui())
+	var tip := small("연쇄 중 한 손가락으로 끌면 돌리기, 두 손가락으로 옮기기·확대.")
+	c3.add_child(tip)
+	var c4 := card(sv, "이번 판")
+	wide_btn("다시 하기 (체력 -1)", func():
+		if phase != "place":
+			return
+		if not map.doms.any(func(d): return not d.get("fixed", false)):
+			say("아직 아무것도 하지 않았어요.")
+			return
+		if hp <= 1:
+			say("체력이 1이라 다시 할 수 없어요.")
+			return
+		hp -= 1
+		reset_stage(), c4)
+	wide_btn("밀지 않고 끝내기", func():
+		if phase == "place":
+			end_stage(), c4)
+	tool_btns.sol = wide_btn("", func():
+		if phase != "place":
+			return
+		show_sol = not show_sol
+		board.show_solution(show_sol)
+		if show_sol:
+			say("반투명 도미노가 정답 예시예요.")
+		ui(), c4)
+	var dev := VBoxContainer.new()
+	dev.visible = false
+	var dt := wide_btn("개발자 도구 ▼", func(): dev.visible = not dev.visible, sv)
+	dt.add_theme_color_override("font_color", Color("#a9adbb"))
+	sv.add_child(dev)
+	var dv := HBoxContainer.new()
+	dev.add_child(dv)
+	var opt := OptionButton.new()
+	for i in range(1, 10):
+		opt.add_item("보스" if i == 9 else "%d스테이지" % i, i)
+	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dv.add_child(opt)
+	mk_btn("이동", func():
+		close_modal()
+		anim = null
+		stage = opt.get_selected_id()
+		if hand.size() < 12:
+			dev_fill()
+		start_stage()
+		say("개발자 모드: %s로 이동했어요." % ("보스" if stage == 9 else "%d스테이지" % stage)), dv)
+	wide_btn("도미노 +10, 코인 +20", func():
+		dev_fill()
+		coins += 20
+		ui(), dev)
 
 func dim_layer() -> Control:
 	var c := Control.new()
@@ -1064,7 +1279,7 @@ func small(t: String) -> Label:
 	var l := Label.new()
 	l.text = t
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(SIDE_W - 20, 0)
+	l.custom_minimum_size = Vector2(SIDE_W - 30, 0)
 	l.add_theme_color_override("font_color", Color("#a9adbb"))
 	return l
 
@@ -1082,14 +1297,14 @@ func clear_modal(title: String) -> void:
 	var l := Label.new()
 	l.text = title
 	l.add_theme_color_override("font_color", Color("#ffd23f"))
-	l.add_theme_font_size_override("font_size", 32)
+	l.add_theme_font_size_override("font_size", 16)
 	modal_box.add_child(l)
 
 func add_text(t: String, dim := false) -> void:
 	var l := Label.new()
 	l.text = t
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(420, 0)
+	l.custom_minimum_size = Vector2(400, 0)
 	if dim:
 		l.add_theme_color_override("font_color", Color("#a9adbb"))
 	modal_box.add_child(l)
@@ -1131,6 +1346,7 @@ func result_bar(t: String, btns: Array) -> void:
 
 func say(t: String) -> void:
 	msg.text = t
+	msg_t = clock
 
 func toggle_view() -> void:
 	view = 1 - view
@@ -1248,10 +1464,10 @@ func ui() -> void:
 			say(Rules.pname(x.p) + "를 골랐어요. 빈 칸을 누르거나, 누른 채 끌어서 방향을 정해 세워요.")
 			ui())
 		hand_box.add_child(b)
-	view_btn.text = "위에서 보기" if view == 1 else "3/4 시점"
+	view_btn.text = "위에서" if view == 1 else "비스듬히"
 	push_btn.disabled = phase != "place"
-	side_btn.text = "닫기 ▶" if side_open else "◀ 블럭"
-	# 블럭 현황
+	side_btn.text = "☰ 메뉴"
+	# 오른쪽 메뉴: 가방 목록
 	for c in bag_list.get_children():
 		c.queue_free()
 	for x in g:
@@ -1260,22 +1476,24 @@ func ui() -> void:
 		ic.texture = piece_tex(x.p)
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		r.add_child(ic)
-		var l := Label.new()
-		l.text = "%s ×%d" % [Rules.pname(x.p), x.n]
-		r.add_child(l)
+		r.tooltip_text = Rules.pname(x.p)
+		var n := Label.new()
+		n.text = "×%d" % x.n
+		n.add_theme_color_override("font_color", Color("#ffd23f"))
+		r.add_child(n)
 		bag_list.add_child(r)
 	var placed := 0
 	if not map.is_empty():
 		placed = map.doms.filter(func(d): return not d.get("fell", false) and not d.get("fixed", false)).size()
-	bag_sub.text = "가방 %d개 · 판에 세운 것 %d개 · 코인 %d" % [hand.size(), placed, coins]
+	bag_sub.text = "가방 %d개 · 판 위 %d개" % [hand.size(), placed]
 	var rl := []
 	for k in relics:
 		rl.append("%s: %s" % [Rules.RELICS[k].n, Rules.RELICS[k].d])
-	relic_lbl.text = "\n".join(rl) if rl.size() > 0 else "아직 없어요."
+	relic_lbl.text = "\n".join(rl) if rl.size() > 0 else "아직 없어요. 캡슐에서 나와요."
 	shop_btn.disabled = phase != "place" or coins < COST
-	tool_btns.prev.text = "경로 미리보기 " + ("켜짐" if prev else "꺼짐")
-	tool_btns.follow.text = "연쇄 따라가기 카메라 " + ("켜짐" if follow else "꺼짐")
-	tool_btns.mute.text = "소리 " + ("꺼짐" if sfx.mute else "켜짐")
+	set_pill(tool_btns.prev, prev)
+	set_pill(tool_btns.follow, follow)
+	set_pill(tool_btns.mute, not sfx.mute)
 	tool_btns.sol.text = "정답 숨기기" if show_sol else "정답 보기 (테스트용)"
 
 const HELP := """[color=#ffd23f]조작법[/color]
@@ -1285,13 +1503,15 @@ const HELP := """[color=#ffd23f]조작법[/color]
 4. 노란 줄무늬 [b]밀기 칸[/b]에 도미노를 세우고 [밀기!]를 누르면, 도미노가 선 밀기 칸이 모두 한꺼번에 밀려요. 밀기는 판마다 한 번.
 5. 쓰러진 도미노는 사라지고, 쓰지 않은 도미노는 다음 판으로 가져가요.
 6. [b]회색 도미노[/b]는 맵에 처음부터 깔린 줄이에요. 줄 사이 빈틈을 내 도미노로 메워 이어 주세요.
-7. 판을 깨면 캡슐 3개 중 하나를 골라요. 오른쪽 [블럭] 패널에서 코인으로 더 뽑을 수도 있어요.
-8. 밀면 카메라가 연쇄를 따라가요. [블럭] 패널에서 끌 수 있어요.
+7. 판을 깨면 캡슐 3개 중 하나를 골라요. 오른쪽 [메뉴]에서 코인으로 더 뽑을 수도 있어요.
+8. 밀면 카메라가 연쇄를 따라가요. [메뉴]에서 끌 수 있어요.
+9. 카메라 직접 조작: 연쇄 중 한 손가락으로 끌면 돌리기. 언제든 두 손가락으로 옮기기·벌려서 확대·비틀어 돌리기. [시점 초기화]로 되돌려요.
+   (컴퓨터: 오른쪽 버튼 끌기 = 돌리기, 가운데 버튼 끌기 = 옮기기, 휠 = 확대, C = 초기화)
 
 [color=#ffd23f]도미노와 속성[/color]
 - 도미노의 점 개수가 크기예요. 색은 속성(흰색 무속성, 주황 불, 파랑 물, 노랑 전기).
-- 점 1개: 앞 1칸을 칩니다. 점 2개: 2칸을 한 번에 쳐서 구멍을 넘어가요(바위엔 막힘).
-- Y 모양(갈래): 앞쪽 대각선 두 칸으로 퍼집니다.
+- 점 1개: 앞 1칸을 칩니다. 점 2개(긴 도미노): 2칸을 한 번에 쳐서 구멍을 넘어가요(바위엔 막힘).
+- Y자 도미노(갈래): 넘어지면 두 팔이 앞쪽 대각선 두 칸을 칩니다.
 - 구슬: 친 방향으로 굴러가다 처음 부딪힌 것에서 멈춰요.
 - 속성은 연쇄를 따라 이어져요. 무속성 도미노는 앞에서 온 속성을 그대로 전해요.
 - [color=#3aa0ff]물[/color]에 맞은 적은 쓰러지든 버티든 1칸 밀려나요. 구멍·물·용암으로 밀리면 빠져요.

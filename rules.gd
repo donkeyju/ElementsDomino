@@ -187,6 +187,7 @@ class Sim:
 		var c: Dictionary = m.cells[nk]
 		if c.t == "rock" or c.t == "wood":
 			return
+		out.fx.append({x = p.x, y = p.y, t = t, txt = "철썩!"})
 		var o: int = en_at.get(nk, -1)
 		if o >= 0 and hp[o] > 0:
 			line(p.x, p.y, nx, ny, "water", "go", t)

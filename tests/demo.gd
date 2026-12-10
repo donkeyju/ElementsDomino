@@ -15,6 +15,8 @@ func _ready() -> void:
 
 func _process(_d: float) -> void:
 	t += 1
+	if t == 5 and "--side" in OS.get_cmdline_user_args():
+		main.toggle_side()
 	if t == 20:
 		main.get_viewport().get_texture().get_image().save_png("/tmp/shot_empty.png")
 	if t == 21:
@@ -49,6 +51,13 @@ func _process(_d: float) -> void:
 		main.get_viewport().get_texture().get_image().save_png("/tmp/shot_place.png")
 	if t == 50:
 		main.try_push()
+	# 카메라 직접 조작 시험: 연출 중 끌어서 돌리기·두 손가락 확대
+	if "--cam" in OS.get_cmdline_user_args() and t > 60 and t < 100:
+		main.cam_rotate(Vector2(4, -1))
+		if t == 70:
+			main.cam_zoom(0.7)
+	if t == 100 and "--cam" in OS.get_cmdline_user_args():
+		main.get_viewport().get_texture().get_image().save_png("/tmp/shot_cam.png")
 	if t > 50 and main.phase == "result" and not has_meta("r"):
 		set_meta("r", t)
 	if has_meta("r") and t == get_meta("r") + 15:
