@@ -78,6 +78,7 @@ var cam_btn: Button
 var bag_list: GridContainer
 var bag_sub: Label
 var relic_lbl: Label
+var relic_tip := ""   # 메뉴에서 마지막으로 누른 부적 (설명 유지용)
 var relic_row: HBoxContainer   # 메뉴의 부적 아이콘 6칸
 var shop_btn: Button
 var tool_btns := {}
@@ -126,6 +127,9 @@ func _ready() -> void:
 			ui()
 		if "--side" in OS.get_cmdline_user_args():
 			toggle_side()
+			if "--relics" in OS.get_cmdline_user_args():
+				relic_tip = "fire"
+				ui()
 	else:
 		show_title(false)
 
@@ -1627,12 +1631,17 @@ func build_side() -> void:
 		else:
 			say("캡슐을 뽑으려면 코인 %d개가 필요해요. 지금 %d개 있어요." % [COST, coins]))
 	var cost := HBoxContainer.new()   # 오른쪽 아래 딱지: 동전 + 값
-	cost.add_theme_constant_override("separation", 1)
+	cost.add_theme_constant_override("separation", 2)
 	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ci := TextureRect.new()
 	ci.texture = icon_tex("coin")
 	ci.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	ci.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pl := Label.new()
+	pl.text = "뽑기"
+	pl.add_theme_color_override("font_color", INK)
+	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost.add_child(pl)
 	cost.add_child(ci)
 	var cl := Label.new()
 	cl.text = str(COST)
@@ -1652,10 +1661,16 @@ func build_side() -> void:
 	row.add_child(bar)
 	relic_row = HBoxContainer.new()
 	relic_row.add_theme_constant_override("separation", 2)
-	relic_row.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	row.add_child(relic_row)
-	bag_sub = small("")
-	c1.add_child(bag_sub)
+	var rcol := VBoxContainer.new()   # 부적 칸 + 바로 밑 설명
+	rcol.add_theme_constant_override("separation", 2)
+	rcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(rcol)
+	rcol.add_child(relic_row)
+	bag_sub = Label.new()
+	bag_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bag_sub.custom_minimum_size = Vector2(120, 0)
+	bag_sub.add_theme_color_override("font_color", Color("#6b5135"))
+	rcol.add_child(bag_sub)
 	tool_btns.shop_card = c1
 	tool_btns.relic_card = c1
 	relic_lbl = small("")
@@ -1897,6 +1912,7 @@ func toggle_prev() -> void:
 
 func toggle_side() -> void:
 	side_open = not side_open
+	relic_tip = ""
 	ui()
 
 func dev_fill() -> void:
@@ -2023,7 +2039,12 @@ func ui() -> void:
 	var placed := 0
 	if not map.is_empty():
 		placed = map.doms.filter(func(d): return not d.get("fell", false) and not d.get("fixed", false)).size()
-	bag_sub.text = "부적을 누르면 설명이 떠요"
+	if Rules.RELICS.has(relic_tip):
+		bag_sub.text = "%s: %s" % [Rules.RELICS[relic_tip].n, Rules.RELICS[relic_tip].d]
+	elif relic_tip == "-":
+		bag_sub.text = "빈 칸이에요. 캡슐에서 부적이 나오면 들어가요."
+	else:
+		bag_sub.text = "부적을 누르면 설명이 나와요"
 	var sp = sel_p()
 	tool_btns.sel_name.text = ("고른 도미노: " + Rules.pname(sp)) if sp != null else "" 
 	var rl := []
@@ -2045,7 +2066,7 @@ func ui() -> void:
 	for i in Rules.RELICS.size():
 		var rb := Button.new()
 		rb.focus_mode = Control.FOCUS_NONE
-		rb.custom_minimum_size = Vector2(22, 22)
+		rb.custom_minimum_size = Vector2(20, 20)
 		if i < owned.size():
 			var rk: String = owned[i]
 			rb.icon = icon_tex("r_" + rk)
@@ -2054,12 +2075,16 @@ func ui() -> void:
 			for st in ["normal", "pressed"]:
 				rb.add_theme_stylebox_override(st, pix_box(PAPER2, Vector2.ZERO))
 			rb.add_theme_stylebox_override("hover", pix_box(GOLD_H, Vector2.ZERO))
-			rb.pressed.connect(func(): say("%s: %s" % [Rules.RELICS[rk].n, Rules.RELICS[rk].d]))
+			rb.pressed.connect(func():
+				relic_tip = rk
+				bag_sub.text = "%s: %s" % [Rules.RELICS[rk].n, Rules.RELICS[rk].d])
 		else:
 			rb.tooltip_text = "빈 부적 칸"
 			for st in ["normal", "pressed", "hover"]:
 				rb.add_theme_stylebox_override(st, pix_box(TRAY, Vector2.ZERO))
-			rb.pressed.connect(func(): say("빈 부적 칸이에요. 캡슐에서 부적이 나오면 여기 들어가요."))
+			rb.pressed.connect(func():
+				relic_tip = "-"
+				bag_sub.text = "빈 칸이에요. 캡슐에서 부적이 나오면 들어가요.")
 		relic_row.add_child(rb)
 	set_pill(tool_btns.prev, prev)
 	set_pill(tool_btns.follow, follow)
