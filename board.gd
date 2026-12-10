@@ -22,9 +22,14 @@ var en_nodes := []       # m.enemies와 같은 순서의 적 그림
 var ball_nodes := []
 var trail_nodes := []    # [노드, 나타나는 때]
 var liquid_strips := []  # 물·용암 위에서 흘러가는 밝은 줄
+var door_nodes := []     # 문 (스위치가 눌리면 바닥으로 내려감)
+var sw_nodes := []       # 스위치 버튼
 var ghost: Node3D = null
 var sol_nodes := []
 var _mats := {}
+var _outl := {}
+var pixel := true        # 도트 느낌: 계단 명암(툰) + 어두운 외곽선
+var shrink := 2          # 3D를 몇 배 작게 그려서 키우는지 (화면 좌표 바꿀 때 씀)
 
 # 카메라 상태 (지금 값과 목표 값 사이를 부드럽게 따라감)
 var pitch := 50.0        # 내려다보는 각도 (90 = 바로 위)
@@ -75,6 +80,10 @@ func mat(c: Color, unshaded := false) -> StandardMaterial3D:
 	mt.metallic_specular = 0.0
 	if unshaded:
 		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	elif pixel:
+		# 계단 명암: 빛을 부드럽게 섞지 않고 밝음/어두움 단계로만 칠함
+		mt.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		mt.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	if c.a < 1.0:
 		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mats[k] = mt
@@ -104,6 +113,37 @@ func disc(parent: Node3D, r: float, h: float, p: Vector3, c: Color) -> MeshInsta
 	parent.add_child(mi)
 	return mi
 
+func set_style(on: bool, sh: int) -> void:
+	pixel = on
+	shrink = sh
+	_mats.clear()
+
+# 외곽선: 물체를 살짝 키운 뒤 뒷면만 어둡게 그리는 방법 (도트 게임의 1도트 테두리처럼 보임)
+func outline_mat(base: Material) -> Material:
+	if _outl.has(base):
+		return _outl[base]
+	var mt: StandardMaterial3D = (base as StandardMaterial3D).duplicate()
+	var o := StandardMaterial3D.new()
+	o.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	o.albedo_color = Color("#0d0e14")
+	o.cull_mode = BaseMaterial3D.CULL_FRONT
+	o.grow = true
+	o.grow_amount = 0.035 * shrink
+	mt.next_pass = o
+	_outl[base] = mt
+	return mt
+
+func add_outline(n: Node) -> void:
+	if not pixel:
+		return
+	for c in n.get_children():
+		add_outline(c)
+	if n is MeshInstance3D and n.material_override is StandardMaterial3D:
+		var mo: StandardMaterial3D = n.material_override
+		var thin: bool = n.mesh is BoxMesh and minf(n.mesh.size.x, minf(n.mesh.size.y, n.mesh.size.z)) < 0.05
+		if not thin and mo.albedo_color.a >= 1.0 and mo.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+			n.material_override = outline_mat(mo)
+
 static func clear(n: Node) -> void:
 	for c in n.get_children():
 		c.queue_free()
@@ -112,7 +152,10 @@ static func clear(n: Node) -> void:
 func build_terrain(map: Dictionary) -> void:
 	m = map
 	clear(terrain)
+	_outl.clear()
 	liquid_strips.clear()
+	door_nodes.clear()
+	sw_nodes.clear()
 	var W: int = m.W
 	var H: int = m.H
 	var fl: Array = FLOOR.get(m.get("theme", "normal"), FLOOR.normal)
@@ -159,6 +202,32 @@ func build_terrain(map: Dictionary) -> void:
 					if isw.call(x + dv.x, y + dv.y):
 						box(terrain, Vector3(0.5 if dv.x != 0 else 0.1, 0.04, 0.5 if dv.y != 0 else 0.1), p + Vector3(dv.x * 0.25, 0.02, dv.y * 0.25), Color("#d9b23a"))
 				box(terrain, Vector3(0.2, 0.08, 0.2), p + Vector3(0, 0.04, 0), Color("#8a6f20"))
+			elif t == "mir":
+				# 반사벽: 대각선으로 놓인 은빛 벽 (m=0 "/", m=1 "\")
+				var mt: int = c.get("m", 0)
+				var wall := Node3D.new()
+				wall.position = p
+				wall.rotation.y = deg_to_rad(45 if mt == 0 else -45)
+				terrain.add_child(wall)
+				box(wall, Vector3(1.25, 0.08, 0.3), Vector3(0, 0.04, 0), Color("#3b4a5c"))
+				box(wall, Vector3(1.2, 0.72, 0.1), Vector3(0, 0.4, 0), Color("#a8e6ff"))
+				box(wall, Vector3(1.2, 0.06, 0.12), Vector3(0, 0.78, 0), Color("#e8fbff"))
+			elif t == "door":
+				# 문: 보라색 두꺼운 문. 스위치가 눌리면 바닥으로 내려감
+				var dn := Node3D.new()
+				dn.position = p
+				terrain.add_child(dn)
+				box(dn, Vector3(0.92, 0.95, 0.92), Vector3(0, 0.47, 0), Color("#6b4fc4"))
+				box(dn, Vector3(0.96, 0.08, 0.96), Vector3(0, 0.95, 0), Color("#b39dff"))
+				for sg in [-1, 1]:
+					box(dn, Vector3(0.94, 0.1, 0.1), Vector3(0, 0.5, sg * 0.42), Color("#4a3590"))
+					box(dn, Vector3(0.1, 0.1, 0.94), Vector3(sg * 0.42, 0.5, 0), Color("#4a3590"))
+				door_nodes.append(dn)
+			elif t == "sw":
+				# 스위치: 보라 테두리 바닥판 + 가운데 버튼
+				box(terrain, Vector3(0.84, 0.03, 0.84), p + Vector3(0, 0.015, 0), Color("#4a3590"))
+				var bt := disc(terrain, 0.22, 0.1, p + Vector3(0, 0.05, 0), Color("#b39dff"))
+				sw_nodes.append(bt)
 			elif t == "rock":
 				box(terrain, Vector3(0.7, 0.4, 0.74), p + Vector3(0, 0.2, 0), Color("#8d8f99"))
 				box(terrain, Vector3(0.32, 0.62, 0.36), p + Vector3(-0.08, 0.31, -0.1), Color("#a2a4ad"))
@@ -166,6 +235,12 @@ func build_terrain(map: Dictionary) -> void:
 				box(terrain, Vector3(0.8, 0.22, 0.22), p + Vector3(0, 0.11, 0.2), Color("#8a5a2b"))
 				box(terrain, Vector3(0.8, 0.22, 0.22), p + Vector3(0, 0.11, -0.2), Color("#8a5a2b"))
 				box(terrain, Vector3(0.22, 0.22, 0.8), p + Vector3(0, 0.33, 0), Color("#a8713a"))
+	# 바닥 위로 솟은 것(바위, 나무, 벽, 문)에 외곽선
+	for n in terrain.get_children():
+		if n is MeshInstance3D and n.mesh is BoxMesh and n.mesh.size.y >= 0.2:
+			add_outline(n)
+		elif not (n is MeshInstance3D):
+			add_outline(n)
 
 # ----- 도미노 하나 만들기 -----
 #  pivot(칸 가운데, 방향으로 돌림) → tilt(앞쪽 아래 모서리, 넘어질 때 이 축으로 기울어짐) → 몸통
@@ -275,6 +350,8 @@ func build_dynamic() -> void:
 		sh.top_level = true
 		s.set_meta("shadow", sh)
 		en_nodes.append(s)
+	for n in dom_nodes:
+		add_outline(n)
 	for b in m.balls:
 		var mi := MeshInstance3D.new()
 		var sp := SphereMesh.new()
@@ -286,6 +363,7 @@ func build_dynamic() -> void:
 		mi.material_override = mat(Color("#7fd0f5"))
 		dyn.add_child(mi)
 		ball_nodes.append(mi)
+		add_outline(mi)
 
 func set_ghost(cell, dir: int, p) -> void:
 	if ghost:
@@ -419,6 +497,23 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		var k := clampf((at - tn[1]) * 2, 0, 1) if animating or at > 1e8 else 0.0
 		var mt: StandardMaterial3D = tn[0].material_override
 		mt.albedo_color.a = 0.35 * k
+	# 문과 스위치: 눌린 때(press_t)부터 버튼이 들어가고 문이 내려감
+	var pt: float = m.get("press_t", -1.0)
+	var open_k := 0.0
+	var btn_k := 0.0
+	if pt >= 0:
+		if animating:
+			open_k = clampf((at - pt - Rules.DOOR_T) / 0.4, 0.0, 1.0)
+			btn_k = clampf((at - pt) / 0.15, 0.0, 1.0)
+		elif at > 1e8:
+			open_k = 1.0
+			btn_k = 1.0
+	for dn in door_nodes:
+		dn.position.y = -0.98 * ease(open_k, 0.5)
+		dn.visible = open_k < 1.0
+	for bt in sw_nodes:
+		bt.position.y = 0.05 - 0.04 * btn_k
+		bt.material_override = mat(Color("#7fe08a") if btn_k >= 1.0 else Color("#b39dff"))
 	for st in liquid_strips:
 		var o: float = fmod(now * (0.4 if st[3] else 0.7) + st[2], 1.0)
 		st[0].position.x = st[1] - 0.3 + 0.6 * o
@@ -487,8 +582,8 @@ func apply_camera(vp: Vector2) -> void:
 func cell_at(screen: Vector2):
 	if m.is_empty():
 		return null
-	var o := cam.project_ray_origin(screen)
-	var n := cam.project_ray_normal(screen)
+	var o := cam.project_ray_origin(screen / shrink)
+	var n := cam.project_ray_normal(screen / shrink)
 	if absf(n.y) < 0.0001:
 		return null
 	var t := -o.y / n.y
@@ -500,4 +595,4 @@ func cell_at(screen: Vector2):
 	return null
 
 func to_screen(p: Vector3) -> Vector2:
-	return cam.unproject_position(p)
+	return cam.unproject_position(p) * shrink

@@ -42,15 +42,33 @@ const FOES := {
 # ch=밀기 칸(연쇄 줄) 수, len=정답 길이, pre=회색 도미노 비율, ball=구슬 확률, th=테마, sp=테마 지형 확률
 const STAGES := [
 	{W = 7, H = 5, ch = 1, len = [3, 4], rocks = 1, holes = 0, pre = 0.3, th = "normal"},
-	{W = 8, H = 6, ch = 1, len = [5, 7], rocks = 2, holes = 1, pre = 0.5, ball = 0.35, th = "normal"},
-	{W = 9, H = 6, ch = 1, len = [6, 8], rocks = 3, holes = 1, pre = 0.5, ball = 0.25, th = "pond", sp = 0.6},
-	{W = 9, H = 7, ch = 2, len = [4, 6], rocks = 3, holes = 2, pre = 0.45, ball = 0.25, th = "pond", sp = 0.6},
-	{W = 10, H = 7, ch = 1, len = [8, 11], rocks = 4, holes = 2, pre = 0.5, ball = 0.25, th = "elec", sp = 0.6},
-	{W = 10, H = 8, ch = 2, len = [5, 8], rocks = 5, holes = 2, pre = 0.5, ball = 0.25, th = "elec", sp = 0.6},
-	{W = 11, H = 8, ch = 2, len = [6, 9], rocks = 5, holes = 3, pre = 0.5, ball = 0.3, th = "lava", sp = 0.6},
-	{W = 11, H = 9, ch = 2, len = [7, 10], rocks = 6, holes = 3, pre = 0.5, ball = 0.3, th = "lava", sp = 0.6},
+	{W = 8, H = 6, ch = 1, len = [5, 7], rocks = 2, holes = 1, pre = 0.5, ball = 0.35, th = "normal", mir = 0.1},
+	{W = 9, H = 6, ch = 1, len = [6, 8], rocks = 3, holes = 1, pre = 0.5, ball = 0.25, th = "pond", sp = 0.6, mir = 0.1},
+	{W = 9, H = 7, ch = 2, len = [4, 6], rocks = 3, holes = 2, pre = 0.45, ball = 0.25, th = "pond", sp = 0.6, mir = 0.1, door = 0.2},
+	{W = 10, H = 7, ch = 1, len = [8, 11], rocks = 4, holes = 2, pre = 0.5, ball = 0.25, th = "elec", sp = 0.6, mir = 0.1, door = 0.25},
+	{W = 10, H = 8, ch = 2, len = [5, 8], rocks = 5, holes = 2, pre = 0.5, ball = 0.25, th = "elec", sp = 0.6, mir = 0.1, door = 0.25},
+	{W = 11, H = 8, ch = 2, len = [6, 9], rocks = 5, holes = 3, pre = 0.5, ball = 0.3, th = "lava", sp = 0.6, mir = 0.1, door = 0.25},
+	{W = 11, H = 9, ch = 2, len = [7, 10], rocks = 6, holes = 3, pre = 0.5, ball = 0.3, th = "lava", sp = 0.6, mir = 0.1, door = 0.25},
 	{W = 11, H = 9, ch = 3, len = [4, 7], rocks = 5, holes = 2, pre = 0.45, boss = true, th = "boss"},
 ]
+
+# ===== 스테이지 모드: 정해진 맵(씨앗 번호로 항상 같은 맵)과 정해진 가방 =====
+# n=이름, hand=가방("n"=1칸 "big"=2칸 "split"=갈래, ":"뒤는 속성), lv=나오는 적 수준, tip=처음 안내
+const LEVELS := [
+	{n = "첫 연쇄", W = 7, H = 5, ch = 1, len = [3, 4], rocks = 1, holes = 0, pre = 0.0, th = "normal", lv = 1, hand = ["n", "n", "n", "n"], tip = "밀기 칸에서 적까지 도미노를 줄 세워요."},
+	{n = "비스듬히", W = 8, H = 5, ch = 1, len = [4, 5], rocks = 2, holes = 0, pre = 0.35, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n"], tip = "45도씩 꺾을 수 있어요. 도미노는 등을 맞아야 넘어져요."},
+	{n = "긴 도미노와 Y자", W = 8, H = 6, ch = 1, len = [4, 6], rocks = 2, holes = 1, pre = 0.3, ball = 0.3, th = "normal", lv = 2, hand = ["n", "n", "n", "big", "split"], tip = "긴 도미노는 구멍을 넘고, Y자는 두 칸을 쳐요."},
+	{n = "반사벽", W = 8, H = 6, ch = 1, len = [4, 6], rocks = 2, holes = 0, pre = 0.2, th = "normal", lv = 2, mir = 0.6, need_mir = 1, hand = ["n", "n", "n", "n", "n"], tip = "비스듬한 반사벽에 똑바로 부딪히면 연쇄가 90도 꺾여요."},
+	{n = "두 번 꺾기", W = 9, H = 6, ch = 1, len = [5, 7], rocks = 3, holes = 1, pre = 0.3, ball = 0.2, th = "normal", lv = 2, mir = 0.6, need_mir = 2, hand = ["n", "n", "n", "n", "n", "big"], tip = "반사벽 두 개를 지나야 해요. 구슬도 반사벽에서 튕겨요."},
+	{n = "스위치와 문", W = 9, H = 6, ch = 1, len = [6, 8], rocks = 2, holes = 1, pre = 0.3, th = "normal", lv = 3, door = 1.0, need_door = 1, hand = ["n", "n", "n", "n", "n", "n", "split"], tip = "스위치 위의 도미노가 넘어지면 문이 열려요. 문이 열린 뒤에 지나가야 해요."},
+	{n = "연못", W = 9, H = 6, ch = 1, len = [5, 7], rocks = 2, holes = 1, pre = 0.4, th = "pond", sp = 0.7, lv = 3, hand = ["n", "n", "n", "n:water", "n:water", "n:fire"], tip = "물 연쇄만 물을 건너요. 물에 맞은 적은 1칸 밀려나요."},
+	{n = "연못의 거울", W = 9, H = 7, ch = 1, len = [6, 8], rocks = 3, holes = 1, pre = 0.4, th = "pond", sp = 0.6, lv = 3, mir = 0.5, need_mir = 1, hand = ["n", "n", "n", "n", "n:water", "n:water", "big"], tip = "반사벽과 물길을 함께 써요."},
+	{n = "전기공사", W = 10, H = 7, ch = 1, len = [7, 9], rocks = 3, holes = 2, pre = 0.45, th = "elec", sp = 0.7, lv = 6, hand = ["n", "n", "n", "n", "n:elec", "n:elec", "n:water"], tip = "전기가 전선에 닿으면 이어진 전선 끝까지 한 번에 가요."},
+	{n = "잠긴 공사장", W = 10, H = 7, ch = 1, len = [7, 9], rocks = 3, holes = 1, pre = 0.4, th = "elec", sp = 0.5, lv = 6, door = 1.0, need_door = 1, mir = 0.3, hand = ["n", "n", "n", "n", "n", "n:elec", "n:elec", "split"], tip = "스위치, 문, 전선을 차례로 지나가요."},
+	{n = "용암", W = 11, H = 8, ch = 2, len = [5, 7], rocks = 4, holes = 2, pre = 0.45, ball = 0.2, th = "lava", sp = 0.7, lv = 8, hand = ["n", "n", "n", "n", "n:fire", "n:fire", "big", "split"], tip = "불은 나무를 타고 번지고, 용암은 불만 건너요."},
+	{n = "종합 시험", W = 11, H = 8, ch = 2, len = [6, 8], rocks = 4, holes = 2, pre = 0.45, ball = 0.2, th = "lava", sp = 0.5, lv = 8, mir = 0.4, need_mir = 1, door = 1.0, need_door = 1, hand = ["n", "n", "n", "n", "n", "n:fire", "n:fire", "n:water", "big", "split"], tip = "지금까지 나온 걸 모두 써요."},
+]
+
 const TNAME := {normal = "노말", pond = "연못", elec = "전기공사", lava = "용암", boss = "보스"}
 const THE := {pond = "water", elec = "elec", lava = "fire"}     # 테마 속성
 const TFOE := {pond = "flame", elec = "iron", lava = "ice"}     # 테마 적
@@ -61,8 +79,18 @@ const DECOR := {
 	lava = [["lava", 4], ["wood", 2]],
 	boss = [["water", 3], ["lava", 3], ["wire", 3]],
 }
+const DOOR_T := 0.3   # 스위치가 눌리고 문이 열리기까지 걸리는 박자
 const LIQ := {water = "water", lava = "fire"}  # 액체 칸: 이 속성 연쇄만 건너감
-const NOSTAND := {hole = 1, rock = 1, water = 1, lava = 1, wood = 1}  # 세울 수 없는 칸
+const NOSTAND := {hole = 1, rock = 1, water = 1, lava = 1, wood = 1, mir = 1, door = 1}  # 세울 수 없는 칸
+# 막는 칸 (구슬, 밀려나는 적이 못 지나감)
+const WALL := {rock = 1, wood = 1, mir = 1, door = 1}
+
+# 반사벽: m=0 은 "/" 모양, m=1 은 "\" 모양. 똑바로(동서남북) 들어온 연쇄를 90도 꺾어요.
+#  대각선으로 들어오면 벽면과 나란하거나 정면이라 꺾이지 않고 막혀요.
+static func reflect(v: Vector2i, mt: int):
+	if v.x != 0 and v.y != 0:
+		return null
+	return Vector2i(-v.y, -v.x) if mt == 0 else Vector2i(v.y, v.x)
 const THINT := {
 	normal = "밀기 칸에 도미노를 세우고 한 번에 밀어요.",
 	pond = "물칸엔 못 세워요. 물 연쇄만 물을 건너가요. 물에 맞은 적은 1칸 밀려나요.",
@@ -134,7 +162,9 @@ class Sim:
 	var cnt := {}
 	var zapped := {}
 	var burnt := {}
-	var out := {lines = [], hits = [], fx = [], falls = [], rolls = [], moves = [], wobbles = [], maxT = 0.0}
+	var mirs := {}          # 반사벽에서 같은 방향으로 두 번 꺾이지 않게 (끝없이 도는 것 방지)
+	var press_t := -1.0     # 스위치가 눌린 때 (-1 = 안 눌림)
+	var out := {lines = [], hits = [], fx = [], falls = [], rolls = [], moves = [], wobbles = [], maxT = 0.0, press = -1.0}
 
 	func _init(map: Dictionary, rel: Dictionary) -> void:
 		m = map
@@ -159,6 +189,21 @@ class Sim:
 
 	func inb(x: int, y: int) -> bool:
 		return x >= 0 and y >= 0 and x < W and y < H
+
+	# 스위치 누르기: 판의 모든 문이 0.3박자 뒤에 열려요
+	func press(k: int, t: float) -> void:
+		if press_t >= 0 and press_t <= t:
+			return
+		press_t = t
+		out.press = t
+		out.fx.append({x = k % W, y = k / W, t = t, txt = "딸깍!"})
+		for i in m.cells.size():
+			if m.cells[i].t == "door":
+				out.fx.append({x = i % W, y = i / W, t = t + DOOR_T, txt = "덜컹"})
+		out.maxT = maxf(out.maxT, t + 1)
+
+	func door_open(t: float) -> bool:
+		return press_t >= 0 and press_t + DOOR_T <= t
 
 	func line(x1, y1, x2, y2, el, k, t) -> void:
 		out.lines.append({x1 = x1, y1 = y1, x2 = x2, y2 = y2, el = el, k = k, t = t})
@@ -194,7 +239,7 @@ class Sim:
 			return
 		var nk := ny * W + nx
 		var c: Dictionary = m.cells[nk]
-		if c.t == "rock" or c.t == "wood":
+		if WALL.has(c.t):
 			return
 		out.fx.append({x = p.x, y = p.y, t = t, txt = "철썩!"})
 		var o: int = en_at.get(nk, -1)
@@ -217,6 +262,8 @@ class Sim:
 			en_at.erase(p.y * W + p.x)
 		pos[e] = Vector2i(nx, ny)
 		out.moves.append({e = e, t = t, x = nx, y = ny})
+		if c.t == "sw":
+			press(nk, t + 0.4)
 		if c.t == "hole" or LIQ.has(c.t):
 			out.fx.append({x = nx, y = ny, t = t + 0.3, txt = "치익!" if c.t == "lava" else "퐁당!"})
 			hit(e, "fall", t + 0.3)
@@ -277,8 +324,32 @@ class Sim:
 				break
 			var k := ny * W + nx
 			var c: Dictionary = m.cells[k]
-			if c.t == "rock" or c.t == "wood":
+			if c.t == "mir":
+				# 반사벽: 벽 칸으로 들어가서 꺾인 방향으로 계속 굴러감
+				var nv = Rules.reflect(Vector2i(vx, vy), c.get("m", 0))
+				if nv == null or mirs.has(k * 8 + D8.find(nv)):
+					break
+				mirs[k * 8 + D8.find(nv)] = true
+				line(x, y, nx, ny, el, "go", t)
+				out.fx.append({x = nx, y = ny, t = t + 0.5, txt = "팅!"})
+				x = nx
+				y = ny
+				t += 0.5
+				path.append({x = x, y = y, t = t})
+				vx = nv.x
+				vy = nv.y
+				continue
+			if c.t == "door" and door_open(t + 0.5):
+				line(x, y, nx, ny, el, "go", t)
+				x = nx
+				y = ny
+				t += 0.5
+				path.append({x = x, y = y, t = t})
+				continue
+			if WALL.has(c.t):
 				break
+			if c.t == "sw":
+				press(k, t + 0.5)
 			if c.t == "hole" or LIQ.has(c.t):
 				line(x, y, nx, ny, el, "go", t)
 				x = nx
@@ -384,6 +455,27 @@ class Sim:
 			if not soft:
 				line(x0, y0, x, y, el, "rock", t)
 			return "block"
+		if c.t == "mir":
+			# 반사벽: 맞은 연쇄가 90도 꺾여서 다음 칸을 침
+			var nv = Rules.reflect(Vector2i(vx, vy), c.get("m", 0))
+			if soft or nv == null or mirs.has(k * 8 + D8.find(nv)):
+				if not soft:
+					line(x0, y0, x, y, el, "rock", t)
+				return "block"
+			mirs[k * 8 + D8.find(nv)] = true
+			line(x0, y0, x, y, el, "go", t)
+			out.fx.append({x = x, y = y, t = t + dt * 0.6, txt = "팅!"})
+			touch(x, y, x + nv.x, y + nv.y, el, t + dt * 0.6, dt, false)
+			return "block"
+		if c.t == "door":
+			# 문: 닫혀 있으면 막고, 열려 있으면 연쇄가 문을 지나 건너편을 침
+			if soft or not door_open(t + dt):
+				if not soft:
+					line(x0, y0, x, y, el, "rock", t)
+				return "block"
+			line(x0, y0, x, y, el, "go", t)
+			touch(x, y, x + vx, y + vy, el, t + dt * 0.5, dt, false)
+			return "block"
 		if c.t == "wood":
 			if el == "fire":
 				line(x0, y0, x, y, el, "go", t)
@@ -416,6 +508,9 @@ class Sim:
 			line(x0, y0, x, y, el, "go", t)
 		if el == "water":
 			wet_at(k, t + dt)
+		# 빈 스위치 칸에 도미노가 쓰러지면 스위치가 눌림
+		if c.t == "sw" and not (dd >= 0 and not fallen.has(dd)) and not (e >= 0 and hp[e] > 0):
+			press(k, t + dt)
 		var zp := false
 		if el == "elec":
 			var a := zap(k, t + dt)
@@ -475,6 +570,9 @@ class Sim:
 					el = own
 			var fall := {d = di, t = t, el = el, dir = d.dir, twist = twist}
 			out.falls.append(fall)
+			# 스위치 위에 선 도미노가 넘어지면 스위치가 눌림
+			if m.cells[d.y * W + d.x].t == "sw":
+				press(d.y * W + d.x, t + 0.5)
 			out.maxT = maxf(out.maxT, t + 1)
 			# 회색(중립) 도미노는 맞은 방향 그대로 넘어감
 			var from = it.from
@@ -499,6 +597,8 @@ class Sim:
 			else:
 				touch(d.x, d.y, d.x + f.x, d.y + f.y, el, t, 1, false)
 		if apply:
+			if press_t >= 0:
+				m.press_t = press_t
 			for r in out.rolls:
 				var L: Dictionary = r.path[-1]
 				var b: Dictionary = m.balls[r.b]
@@ -565,6 +665,9 @@ class Gen:
 	var res := {}
 	var phs := []
 	var boss = null
+	var n_mir := 0      # 정답 길에 넣은 반사벽 수
+	var sw_line := -1   # 스위치를 넣은 줄 번호
+	var n_door := 0
 
 	func key(x: int, y: int) -> int:
 		return y * W + x
@@ -772,6 +875,10 @@ class Gen:
 					pi = avail.pop_back()
 					p = hand[pi]
 				turn.append({x = c.x, y = c.y, pi = pi, dir = d, fixed = fx, fp = p})
+				# 스위치: 이 도미노가 선 칸을 스위치로 (넘어지면 문이 열림)
+				if sw_line < 0 and i >= 1 and i <= steps - 3 and boss == null and not cells[key(c.x, c.y)].push and randf() < cfg.get("door", 0.0):
+					cells[key(c.x, c.y)].t = "sw"
+					sw_line = ti
 				prev_k = p.k
 				if p.el != "":
 					cel = "" if (cel == "fire" and p.el == "water") or (cel == "water" and p.el == "fire") else p.el
@@ -785,6 +892,40 @@ class Gen:
 						break
 					if not is_free(t):
 						return null
+					# 문: 스위치를 지난 뒤에만 열려 있으니, 스위치 다음에 문을 지나가게
+					if not last and boss == null and d % 2 == 0 and sw_line == ti and n_door == 0 and cells[key(c.x, c.y)].t != "sw" and randf() < 0.7:
+						var z := t + f
+						if is_free(z):
+							setc(t, "door")
+							rs(t)
+							n_door += 1
+							if i >= steps - 2:
+								ph(z)
+								break
+							rs(z)
+							c = z
+							hf = d
+							i += 1
+							continue
+					# 반사벽: 앞 칸에 비스듬한 벽을 두고 연쇄를 90도 꺾음
+					if not last and boss == null and d % 2 == 0 and randf() < cfg.get("mir", 0.0):
+						var sg := 1 if randf() < 0.5 else -1
+						var nv := s * sg
+						var n := t + nv
+						if is_free(n):
+							setc(t, "mir")
+							cells[key(t.x, t.y)].m = 0 if Rules.reflect(f, 0) == nv else 1
+							rs(t)
+							n_mir += 1
+							if i >= steps - 2 and randf() < 0.5:
+								ph(n)
+								break
+							rs(n)
+							c = n
+							hf = D8.find(nv)
+							d = hf
+							i += 1
+							continue
 					if not last and boss == null and d % 2 == 0 and cel != "" and THE.get(cfg.th, "") == cel and randf() < cfg.get("sp", 0.0):
 						var r = themed(t, f, s, i, steps)
 						if typeof(r) == TYPE_STRING and r == "stop":
@@ -896,6 +1037,22 @@ class Gen:
 			if boss != null and not hit_boss:
 				return null
 			sol.append(turn)
+		# 스위치만 있고 문이 없으면 스위치를 보통 칸으로 되돌림
+		if sw_line >= 0 and n_door == 0:
+			for c in cells:
+				if c.t == "sw":
+					c.t = "f"
+		if n_mir < cfg.get("need_mir", 0) or n_door < cfg.get("need_door", 0):
+			return null
+		# 스테이지 모드: 가방의 도미노를 거의 다 써야 하는 맵만 (가방 수 - 1개 이상)
+		if cfg.has("need_mir") or cfg.has("need_door") or cfg.has("tip"):
+			var used := 0
+			for t in sol:
+				for x in t:
+					if not x.fixed:
+						used += 1
+			if used < hand.size() - 1:
+				return null
 		var nsol := 0
 		for t in sol:
 			nsol += t.size()
@@ -944,7 +1101,7 @@ class Gen:
 		# 적 종류 정하기: 정답 연쇄로 쓰러지는 적만 고름
 		var pool := []
 		for k in FOES:
-			if k != "boss" and FOES[k].lv <= st + 1:
+			if k != "boss" and FOES[k].lv <= cfg.get("lv", st + 1):
 				pool.append(k)
 		var real := []
 		for e in ens:
@@ -1024,6 +1181,29 @@ static func try_gen(st: int, cfg: Dictionary, hand: Array, strict: bool, relics:
 	g.relics = relics
 	return g.try_gen(strict)
 
+
+# 스테이지 모드 맵: 같은 번호면 항상 같은 맵 (씨앗 번호를 정해 두고 만듦)
+static func level_hand(i: int) -> Array:
+	var h := []
+	var n := 0
+	for s in LEVELS[i].hand:
+		var a: PackedStringArray = s.split(":")
+		h.append({k = a[0], el = a[1] if a.size() > 1 else "", id = n})
+		n += 1
+	return h
+
+static func gen_level(i: int) -> Dictionary:
+	var cfg: Dictionary = LEVELS[i].duplicate(true)
+	var hand := level_hand(i)
+	seed(7919 * (i + 1) + 13)
+	var r = {}
+	for a in 12000:
+		var g = try_gen(i + 1, cfg, hand, true, {})
+		if g != null:
+			r = g
+			break
+	randomize()
+	return r
 
 static func gen(st: int, hand: Array, relics: Dictionary) -> Dictionary:
 	var cfg: Dictionary = STAGES[st - 1].duplicate(true)

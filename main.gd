@@ -46,9 +46,22 @@ var touches := {}        # 화면에 닿은 손가락들 (번호 → 위치)
 var gesture = null       # 두 손가락 제스처 직전 상태
 var gesture_lock := false
 var rdrag = null         # 한 손가락/오른쪽 버튼으로 카메라 돌리는 중
+# 게임 모드: "stage" = 스테이지 모드(정해진 맵, 별 3개), "challenge" = 도전 모드(로그라이크)
+var mode := "challenge"
+var level := 0           # 스테이지 모드에서 지금 판 번호 (0부터)
+var tries := 0           # 이번 스테이지에서 다시 한 횟수
+var stars := {}          # 스테이지별로 얻은 별 (비트: 1=전멸, 2=한 번에, 4=도미노 목표)
+var level_cache := {}    # 한 번 만든 스테이지 맵 (같은 번호는 항상 같은 맵)
+var title: Control       # 처음 화면
+var title_main: VBoxContainer
+var title_sel: VBoxContainer
+var title_grid: GridContainer
+var title_info: Label
 
 # ----- 노드 -----
 var board: Board
+var view3d: SubViewportContainer
+var pixel := true        # 도트 느낌 (3D를 절반 해상도로 + 계단 명암 + 외곽선)
 var sfx: Sfx
 var ui_root: Control
 var overlay: Control
@@ -77,16 +90,31 @@ var _tex := {}
 
 func _ready() -> void:
 	randomize()
+	# 3D 판은 작은 화면(SubViewport)에 그려서 키워 보여줌 → 도트가 더 커 보임
+	#  글씨·화살표·버튼은 원래 해상도 그대로라 또렷해요
+	view3d = SubViewportContainer.new()
+	view3d.stretch = true
+	view3d.stretch_shrink = 2
+	view3d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view3d.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(view3d)
+	var sv := SubViewport.new()
+	sv.msaa_3d = Viewport.MSAA_DISABLED
+	sv.handle_input_locally = false
+	view3d.add_child(sv)
 	board = Board.new()
-	add_child(board)
+	sv.add_child(board)
 	sfx = Sfx.new()
 	add_child(sfx)
 	build_ui()
 	set_dir(0)
-	new_run()
+	load_save()
 	# 시험용: 실행할 때 -- --demo 를 붙이면 정답을 놓고 자동으로 밀어 봄
 	if "--demo" in OS.get_cmdline_user_args():
+		new_run()
 		add_child(load("res://tests/demo.gd").new())
+	else:
+		show_title(false)
 
 # =====================================================================
 # 판 진행
@@ -102,6 +130,8 @@ func sort_hand() -> void:
 	hand.sort_custom(func(a, b): return a.id < b.id)
 
 func new_run() -> void:
+	mode = "challenge"
+	title.visible = false
 	hp = 5
 	max_hp = 5
 	coins = 0
@@ -137,6 +167,46 @@ func start_stage() -> void:
 		note += " %s 테마라 %s 도미노 1개를 받았어요." % [Rules.TNAME[th], Rules.EL[te].n]
 	sort_hand()
 	map = Rules.gen(stage, hand, relics)
+	var bs = null
+	for e in map.enemies:
+		if e.type == "boss":
+			bs = e
+	if bs:
+		var names := []
+		for x in bs.cyc:
+			names.append(Rules.EL[x].n)
+		begin_map("보스 등장! 왕 큐브 체력 %d. 약점이 맞을 때마다 %s 순서로 바뀌어요.%s" % [bs.hp, "→".join(names), note])
+	else:
+		begin_map("스테이지 %d · %s. %s%s" % [stage, Rules.TNAME[th], Rules.THINT[th], note])
+
+# 스테이지 모드: 정해진 맵과 정해진 가방으로 시작
+func start_level(i: int) -> void:
+	mode = "stage"
+	level = i
+	tries = 0
+	title.visible = false
+	close_modal()
+	relics = {}
+	hand = Rules.level_hand(i)
+	uid = hand.size()
+	if not level_cache.has(i):
+		level_cache[i] = Rules.gen_level(i)
+	map = level_cache[i].duplicate(true)
+	for t in map.sol:
+		for x in t:
+			x.p = hand[x.pi]
+	var L: Dictionary = Rules.LEVELS[i]
+	begin_map("스테이지 %d · %s. %s" % [i + 1, L.n, L.tip])
+
+# 정답에 쓰인 내 도미노 수 (별 목표)
+func par() -> int:
+	var n := 0
+	for t in map.get("sol", []):
+		n += t.size()
+	return n
+
+# 맵을 화면에 올리고 배치를 시작
+func begin_map(text: String) -> void:
 	cam_man = null
 	kills = 0
 	phase = "place"
@@ -149,17 +219,7 @@ func start_stage() -> void:
 	board.build_trail([])
 	board.show_solution(false)
 	snap_camera()
-	var bs = null
-	for e in map.enemies:
-		if e.type == "boss":
-			bs = e
-	if bs:
-		var names := []
-		for x in bs.cyc:
-			names.append(Rules.EL[x].n)
-		say("보스 등장! 왕 큐브 체력 %d. 약점이 맞을 때마다 %s 순서로 바뀌어요.%s" % [bs.hp, "→".join(names), note])
-	else:
-		say("스테이지 %d · %s. %s%s" % [stage, Rules.TNAME[th], Rules.THINT[th], note])
+	say(text)
 	ui()
 
 func reset_stage() -> void:
@@ -176,8 +236,20 @@ func reset_stage() -> void:
 	board.build_terrain(map)
 	board.build_dynamic()
 	board.build_trail([])
-	say("처음 상태로 되돌렸어요. 체력 -1. (이번 판에 뽑은 캡슐과 코인도 판 시작 때로 돌아가요)")
+	if mode == "stage":
+		say("처음 상태로 되돌렸어요.")
+	else:
+		say("처음 상태로 되돌렸어요. 체력 -1. (이번 판에 뽑은 캡슐과 코인도 판 시작 때로 돌아가요)")
 	ui()
+
+# 다시 하기 (스테이지 모드는 공짜, 도전 모드는 체력 -1)
+func retry() -> void:
+	if mode == "stage":
+		tries += 1
+		reset_stage()
+		return
+	hp -= 1
+	reset_stage()
 
 func dom_at(x: int, y: int):
 	for d in map.doms:
@@ -227,6 +299,8 @@ func click_cell(x: int, y: int, dir) -> void:
 		"water": return say("물칸에는 세울 수 없어요. 초록 연잎에는 세울 수 있어요.")
 		"lava": return say("용암칸에 세우면 녹아요. 불 연쇄만 건너가요.")
 		"wood": return say("나무더미에는 세울 수 없어요. 불이 닿으면 타면서 번져요.")
+		"mir": return say("반사벽에는 세울 수 없어요. 똑바로 부딪힌 연쇄가 90도 꺾여요.")
+		"door": return say("닫힌 문이에요. 스위치(보라 버튼)를 누르면 열리고, 연쇄가 문을 지나가요.")
 	for e in map.enemies:
 		if not e.get("dead", false) and e.x == x and e.y == y:
 			return say("적이 있는 칸이에요.")
@@ -372,7 +446,8 @@ func fire_event(e: Dictionary, now: float) -> void:
 			sfx.beep(523, 0.15, "square", 0.07, 0.1)
 			sfx.beep(659, 0.15, "square", 0.07, 0.22)
 			sfx.beep(784, 0.4, "square", 0.08, 0.34)
-			coin_burst(now)
+			if mode == "challenge":
+				coin_burst(now)
 
 func coin_burst(now: float) -> void:
 	var i := 0
@@ -384,6 +459,8 @@ func coin_burst(now: float) -> void:
 			i += 1
 
 func end_stage() -> void:
+	if mode == "stage":
+		return end_level()
 	var alive = map.enemies.filter(func(e): return not e.get("dead", false))
 	kills = map.enemies.size() - alive.size()
 	var left := 0
@@ -398,9 +475,7 @@ func end_stage() -> void:
 		say("적이 %d 남았어요." % alive.size())
 		var btns := [["결과 받기 (체력 -%d)" % left, func(): settle(left, gain)]]
 		if hp > 1:
-			btns.append(["다시 하기 (체력 -1)", func():
-				hp -= 1
-				reset_stage()])
+			btns.append(["다시 하기 (체력 -1)", retry])
 		btns.append(["다시보기", replay])
 		result_bar("적 %d 남음. %s 결과를 받으면 체력 -%d, 코인 +%d. (지금 체력 %d)" % [alive.size(), info, left, gain, hp], btns)
 		return
@@ -434,6 +509,158 @@ func settle(left: int, gain: int) -> void:
 	if stage == 9:
 		return show_modal("보스가 버텼어요", "체력 -%d. 남은 체력 %d. 캡슐을 하나 받고 보스판에 다시 도전해요." % [left, hp], [["계속", func(): gacha("free")]])
 	gacha("free")
+
+# ----- 스테이지 모드 결과: 별 3개 -----
+#  ★ 전멸  ★ 한 번에(다시 하기 없이) 전멸  ★ 도미노 목표 개수 이하로 전멸
+func end_level() -> void:
+	phase = "result"
+	ui()
+	var alive = map.enemies.filter(func(e): return not e.get("dead", false))
+	var used = map.doms.filter(func(d): return not d.get("fixed", false)).size()
+	var pr := par()
+	var btn_list := []
+	if alive.size() > 0:
+		say("적이 %d 남았어요." % alive.size())
+		result_bar("적 %d 남음. 다시 해 보세요. (다시 하기는 공짜예요)" % alive.size(),
+			[["다시 하기", retry], ["다시보기", replay], ["스테이지 목록", func(): show_title(true)]])
+		return
+	var got := 1
+	if tries == 0:
+		got |= 2
+	if used <= pr:
+		got |= 4
+	var before: int = stars.get(level, 0)
+	stars[level] = before | got
+	write_save()
+	ui()
+	var line := "%s 전멸  %s 한 번에  %s 도미노 %d개 이하 (이번 %d개)" % [star(got, 1), star(got, 2), star(got, 4), pr, used]
+	say("전멸! 별 %d개" % star_n(got))
+	if level + 1 < Rules.LEVELS.size():
+		btn_list.append(["다음 스테이지", func(): start_level(level + 1)])
+	else:
+		btn_list.append(["스테이지 목록", func(): show_title(true)])
+	btn_list.append(["다시 하기", retry])
+	btn_list.append(["다시보기", replay])
+	if level + 1 < Rules.LEVELS.size():
+		btn_list.append(["목록", func(): show_title(true)])
+	result_bar("전멸! " + line + ("\n새로 얻은 별이 있어요!" if (got & ~before) != 0 and before != 0 else ""), btn_list)
+
+func star(mask: int, bit: int) -> String:
+	return "★" if mask & bit else "☆"
+
+func star_n(mask: int) -> int:
+	return (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1)
+
+# ----- 저장 (기기 안에 별 기록을 남김. 웹에서는 브라우저 저장소) -----
+const SAVE_PATH := "user://save.cfg"
+func load_save() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SAVE_PATH) != OK:
+		return
+	for k in cf.get_section_keys("stars") if cf.has_section("stars") else []:
+		stars[int(k)] = int(cf.get_value("stars", k, 0))
+
+func write_save() -> void:
+	var cf := ConfigFile.new()
+	for k in stars:
+		cf.set_value("stars", str(k), stars[k])
+	cf.save(SAVE_PATH)
+
+func unlocked(i: int) -> bool:
+	return i == 0 or (int(stars.get(i - 1, 0)) & 1) != 0
+
+# ----- 처음 화면: 모드 고르기, 스테이지 고르기 -----
+func show_title(select: bool) -> void:
+	anim = null
+	close_modal()
+	res_panel.visible = false
+	side_open = false
+	title.visible = true
+	title_main.visible = not select
+	title_sel.visible = select
+	if select:
+		refresh_levels()
+
+func refresh_levels() -> void:
+	for c in title_grid.get_children():
+		c.queue_free()
+	var total := 0
+	for i in Rules.LEVELS.size():
+		var m: int = stars.get(i, 0)
+		total += star_n(m)
+		var ok := unlocked(i)
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(70, 46)
+		b.text = "%d\n%s" % [i + 1, (star(m, 1) + star(m, 2) + star(m, 4)) if ok else "잠김"]
+		b.disabled = not ok
+		if m != 0 and star_n(m) == 3:
+			b.add_theme_color_override("font_color", Color("#ffd23f"))
+		var idx := i
+		b.pressed.connect(func(): start_level(idx))
+		b.mouse_entered.connect(func(): title_info.text = "%d. %s · %s" % [idx + 1, Rules.LEVELS[idx].n, Rules.TNAME[Rules.LEVELS[idx].th]])
+		title_grid.add_child(b)
+	title_info.text = "모은 별 %d/%d · 별: 전멸, 한 번에, 목표 개수 이하" % [total, Rules.LEVELS.size() * 3]
+
+func build_title() -> void:
+	title = Control.new()
+	title.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title.mouse_filter = Control.MOUSE_FILTER_STOP
+	ui_root.add_child(title)
+	var bg := ColorRect.new()
+	bg.color = Color("#141620")
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title.add_child(bg)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title.add_child(cc)
+	var stack := Control.new()
+	cc.add_child(stack)
+	# 모드 고르기
+	title_main = VBoxContainer.new()
+	title_main.add_theme_constant_override("separation", 8)
+	title_main.alignment = BoxContainer.ALIGNMENT_CENTER
+	cc.add_child(title_main)
+	var t := yellow("원소 도미노")
+	t.add_theme_font_size_override("font_size", 32)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_main.add_child(t)
+	var sub := Label.new()
+	sub.text = "도미노를 세우고, 한 번에 밀어서 적을 모두 쓰러뜨려요"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_color_override("font_color", Color("#a9adbb"))
+	title_main.add_child(sub)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	title_main.add_child(row)
+	var b1 := mk_btn("스테이지 모드\n정해진 퍼즐 · 별 3개", func(): show_title(true), row)
+	b1.custom_minimum_size = Vector2(170, 56)
+	b1.add_theme_stylebox_override("normal", flat(Color("#ffd23f"), Color("#7a5a00"), 1))
+	b1.add_theme_stylebox_override("hover", flat(Color("#ffe066"), Color("#7a5a00"), 1))
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b1.add_theme_color_override(k, Color("#2a1a00"))
+	var b2 := mk_btn("도전 모드\n무작위 맵 · 체력 · 캡슐", new_run, row)
+	b2.custom_minimum_size = Vector2(170, 56)
+	# 스테이지 고르기
+	title_sel = VBoxContainer.new()
+	title_sel.add_theme_constant_override("separation", 6)
+	cc.add_child(title_sel)
+	var hd := HBoxContainer.new()
+	title_sel.add_child(hd)
+	var ht := yellow("스테이지 고르기")
+	ht.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hd.add_child(ht)
+	mk_btn("← 처음으로", func(): show_title(false), hd)
+	title_grid = GridContainer.new()
+	title_grid.columns = 6
+	title_grid.add_theme_constant_override("h_separation", 4)
+	title_grid.add_theme_constant_override("v_separation", 4)
+	title_sel.add_child(title_grid)
+	title_info = Label.new()
+	title_info.add_theme_color_override("font_color", Color("#a9adbb"))
+	title_sel.add_child(title_info)
+	stack.queue_free()
 
 # =====================================================================
 # 캡슐 기계 뽑기
@@ -1160,6 +1387,7 @@ func build_ui() -> void:
 	rt.text = HELP
 	hs.add_child(rt)
 	mk_btn("닫기", func(): help.visible = false, hv)
+	build_title()
 
 # ----- 오른쪽 메뉴 -----
 # 카드(묶음) 여러 개: 가방 / 부적 / 설정 / 이번 판 / 개발자
@@ -1235,7 +1463,9 @@ func build_side() -> void:
 	shop_btn = wide_btn("캡슐 뽑기 (코인 %d)" % COST, func():
 		if phase == "place" and coins >= COST:
 			gacha("shop"), c1)
+	tool_btns.shop_card = c1
 	var c2 := card(sv, "부적")
+	tool_btns.relic_card = c2
 	relic_lbl = small("")
 	c2.add_child(relic_lbl)
 	var c3 := card(sv, "설정")
@@ -1243,23 +1473,25 @@ func build_side() -> void:
 	tool_btns.follow = toggle_row(c3, "연쇄 따라가기", func():
 		follow = not follow
 		ui())
+	tool_btns.pixel = toggle_row(c3, "도트 느낌", func():
+		set_pixel(not pixel)
+		ui())
 	tool_btns.mute = toggle_row(c3, "소리", func():
 		sfx.mute = not sfx.mute
 		ui())
 	var tip := small("연쇄 중 한 손가락으로 끌면 돌리기, 두 손가락으로 옮기기·확대.")
 	c3.add_child(tip)
 	var c4 := card(sv, "이번 판")
-	wide_btn("다시 하기 (체력 -1)", func():
+	tool_btns.retry = wide_btn("다시 하기 (체력 -1)", func():
 		if phase != "place":
 			return
 		if not map.doms.any(func(d): return not d.get("fixed", false)):
 			say("아직 아무것도 하지 않았어요.")
 			return
-		if hp <= 1:
+		if mode == "challenge" and hp <= 1:
 			say("체력이 1이라 다시 할 수 없어요.")
 			return
-		hp -= 1
-		reset_stage(), c4)
+		retry(), c4)
 	wide_btn("밀지 않고 끝내기", func():
 		if phase == "place":
 			end_stage(), c4)
@@ -1271,6 +1503,7 @@ func build_side() -> void:
 		if show_sol:
 			say("반투명 도미노가 정답 예시예요.")
 		ui(), c4)
+	wide_btn("처음 화면으로", func(): show_title(mode == "stage"), c4)
 	var dev := VBoxContainer.new()
 	dev.visible = false
 	var dt := wide_btn("개발자 도구 ▼", func(): dev.visible = not dev.visible, sv)
@@ -1286,6 +1519,7 @@ func build_side() -> void:
 	mk_btn("이동", func():
 		close_modal()
 		anim = null
+		mode = "challenge"
 		stage = opt.get_selected_id()
 		if hand.size() < 12:
 			dev_fill()
@@ -1397,6 +1631,15 @@ func say(t: String) -> void:
 	msg.text = t
 	msg_t = clock
 
+func set_pixel(on: bool) -> void:
+	pixel = on
+	view3d.stretch_shrink = 2 if on else 1
+	board.set_style(on, 2 if on else 1)
+	if not map.is_empty():
+		board.build_terrain(map)
+		board.build_dynamic()
+		board.show_solution(show_sol)
+
 func toggle_view() -> void:
 	view = 1 - view
 	ui()
@@ -1480,12 +1723,21 @@ func ui() -> void:
 		"가방 %d" % hand.size(),
 		"남은 적 %s" % ("…" if phase == "anim" else str(alive)),
 	]
+	if mode == "stage":
+		var m: int = stars.get(level, 0)
+		chips = [
+			"%d. %s" % [level + 1, Rules.LEVELS[level].n],
+			star(m, 1) + star(m, 2) + star(m, 4),
+			"목표 %d개" % par(),
+			"가방 %d" % hand.size(),
+			"남은 적 %s" % ("…" if phase == "anim" else str(alive)),
+		]
 	for i in chips.size():
 		var cp := chip(chips[i])
 		hud.add_child(cp)
 		hud.move_child(cp, i)
 		if i == 1:
-			cp.get_child(0).add_theme_color_override("font_color", Color("#ff4d6d"))
+			cp.get_child(0).add_theme_color_override("font_color", Color("#ffd23f") if mode == "stage" else Color("#ff4d6d"))
 		if i == 2:
 			coin_chip = cp
 	var g := groups()
@@ -1543,7 +1795,11 @@ func ui() -> void:
 	set_pill(tool_btns.prev, prev)
 	set_pill(tool_btns.follow, follow)
 	set_pill(tool_btns.mute, not sfx.mute)
+	set_pill(tool_btns.pixel, pixel)
 	tool_btns.sol.text = "정답 숨기기" if show_sol else "정답 보기 (테스트용)"
+	tool_btns.retry.text = "다시 하기" if mode == "stage" else "다시 하기 (체력 -1)"
+	tool_btns.shop_card.get_parent().visible = mode == "challenge"
+	tool_btns.relic_card.get_parent().visible = mode == "challenge"
 
 const HELP := """[color=#ffd23f]조작법[/color]
 1. 아래 손패에서 도미노를 고릅니다.
@@ -1576,5 +1832,11 @@ const HELP := """[color=#ffd23f]조작법[/color]
 - 물웅덩이: 전기가 닿으면 이어진 웅덩이 위 적이 모두 감전돼요.
 - 나무더미: 불이 닿으면 이어진 나무를 타고 옆으로 번져요. 용암칸은 불만 건너요.
 - 보스: 맞을 때마다 약점이 정해진 순서로 바뀌어요.
+- [color=#a8e6ff]반사벽[/color]: 비스듬한 은빛 벽. 똑바로(동서남북) 부딪힌 연쇄는 90도 꺾여 옆 칸을 쳐요. 구슬도 튕겨요. 대각선으로 맞으면 막혀요.
+- [color=#b39dff]스위치와 문[/color]: 스위치 위의 도미노가 넘어지거나 스위치 칸에 도미노가 쓰러지면 문이 모두 열려요. 닫힌 문은 막고, 열린 문은 연쇄가 지나가 건너편을 쳐요. 스위치를 먼저 지나가야 해요.
+
+[color=#ffd23f]두 가지 모드[/color]
+- 스테이지 모드: 정해진 퍼즐 12개. 별 3개 = 전멸, 다시 하기 없이 한 번에 전멸, 목표 개수 이하의 도미노로 전멸. 다시 하기는 공짜예요.
+- 도전 모드: 무작위 맵 8판 + 보스. 체력, 코인, 캡슐 뽑기가 있어요.
 
 모든 맵은 지금 가방의 도미노로 정답 배치를 먼저 깔고 만들어서, 모든 적을 한 번에 잡는 방법이 항상 있어요."""

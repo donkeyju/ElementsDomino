@@ -12,11 +12,23 @@ func _ready() -> void:
 			main.stage = int(a.split("=")[1])
 			main.dev_fill()
 			main.start_stage()
+		if a.begins_with("--level="):
+			main.start_level(int(a.split("=")[1]) - 1)
+		if a == "--title":
+			main.show_title(true)
 
 func _process(_d: float) -> void:
 	t += 1
 	if t == 5 and "--side" in OS.get_cmdline_user_args():
 		main.toggle_side()
+	if "--title" in OS.get_cmdline_user_args():
+		if t == 10:
+			main.get_viewport().get_texture().get_image().save_png("/tmp/shot_title_sel.png")
+			main.show_title(false)
+		if t == 14:
+			main.get_viewport().get_texture().get_image().save_png("/tmp/shot_title.png")
+			get_tree().quit()
+		return
 	if t == 20:
 		main.get_viewport().get_texture().get_image().save_png("/tmp/shot_empty.png")
 	if t == 21:
