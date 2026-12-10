@@ -1,0 +1,1305 @@
+# ===== 게임 본체 =====
+# 판 진행(스테이지, 체력, 코인, 캡슐 뽑기), 화면 버튼, 터치 입력, 넘어짐 연출 시계를 맡아요.
+#  - 규칙 계산은 rules.gd, 3D 그림은 board.gd, 소리는 sfx.gd에 있어요.
+#  - 화면 버튼은 모두 코드로 만들어요(아래 build_ui). 그래서 main.tscn은 거의 비어 있어요.
+extends Node
+
+const STEP := 560.0    # 연쇄 1박자 = 0.56초
+const COST := 4        # 블럭 더 뽑기 값
+const DOCK_H := 48     # 아래 도구 줄 높이(도트)
+const SIDE_W := 236    # 오른쪽 블럭 현황 패널 너비
+const CHAIN_SIZE := 4.2  # 연쇄 따라가기 때 화면 세로에 보이는 칸 수 (작을수록 크게 보임)
+
+# ----- 게임 상태 -----
+var hp := 12
+var max_hp := 12
+var coins := 0
+var stage := 1
+var hand := []           # 가방(손패) 도미노들 {k, el, id}
+var relics := {}         # 가진 부적
+var uid := 0
+var map := {}            # 지금 판의 맵
+var kills := 0
+var phase := "place"     # place 배치 중 / anim 연출 중 / result 결과
+var sel_key := ""        # 고른 도미노 종류 ("n|fire" 같은 글자)
+var show_sol := false
+var snap := {}
+var pre_push := {}
+var anim = null          # 연출 정보 (연출 중이 아니면 null)
+var last_dir := 0
+var view := 1            # 1 = 3/4 시점, 0 = 위에서 보기
+var prev := true         # 경로 미리보기
+var follow := true       # 연쇄 따라가기 카메라
+var down = null          # 손가락을 댄 곳
+var drag_dir = null
+var hover = null
+var side_open := false
+var side_t := 0.0
+var dock_t := 1.0
+var coins_fly := []
+var cap_th := "normal"
+var clock := 0.0         # 게임 시계(밀리초). 프레임마다 흐른 시간을 더함
+
+# ----- 노드 -----
+var board: Board
+var sfx: Sfx
+var ui_root: Control
+var overlay: Control
+var hud: HBoxContainer
+var msg: Label
+var dock: PanelContainer
+var hand_box: HBoxContainer
+var dir_btn: Button
+var view_btn: Button
+var push_btn: Button
+var side: PanelContainer
+var side_btn: Button
+var bag_list: VBoxContainer
+var bag_sub: Label
+var relic_lbl: Label
+var shop_btn: Button
+var tool_btns := {}
+var res_panel: PanelContainer
+var modal: Control
+var modal_box: VBoxContainer
+var help: Control
+var font: FontFile
+var coin_chip: Control
+var _tex := {}
+
+func _ready() -> void:
+	randomize()
+	board = Board.new()
+	add_child(board)
+	sfx = Sfx.new()
+	add_child(sfx)
+	build_ui()
+	set_dir(0)
+	new_run()
+	# 시험용: 실행할 때 -- --demo 를 붙이면 정답을 놓고 자동으로 밀어 봄
+	if "--demo" in OS.get_cmdline_user_args():
+		add_child(load("res://tests/demo.gd").new())
+
+# =====================================================================
+# 판 진행
+# =====================================================================
+func pk(p: Dictionary) -> String:
+	return p.k + "|" + p.el
+
+func add_piece(k: String, el: String) -> void:
+	hand.append({k = k, el = el, id = uid})
+	uid += 1
+
+func sort_hand() -> void:
+	hand.sort_custom(func(a, b): return a.id < b.id)
+
+func new_run() -> void:
+	hp = 12
+	max_hp = 12
+	coins = 0
+	stage = 1
+	hand = []
+	relics = {}
+	uid = 0
+	for p in [["n", ""], ["n", ""], ["n", ""], ["n", ""], ["n", "fire"], ["n", "water"], ["n", "elec"], ["big", ""], ["split", ""]]:
+		add_piece(p[0], p[1])
+	start_stage()
+
+func sel_p():
+	for p in hand:
+		if pk(p) == sel_key:
+			return p
+	return null
+
+func start_stage() -> void:
+	var note := ""
+	if hand.size() < 2:
+		add_piece("n", "")
+		add_piece("n", "")
+		note = " 도미노가 모자라서 기본 도미노 2개를 지원받았어요."
+	if stage == 9 and hand.size() < 8:
+		while hand.size() < 8:
+			add_piece("n", "")
+		note += " 보스전이라 기본 도미노를 8개까지 채워 줬어요."
+	# 테마 판에는 테마 속성 도미노를 최소 1개 보장
+	var th: String = Rules.STAGES[stage - 1].th
+	var te: String = Rules.THE.get(th, "")
+	if te != "" and not hand.any(func(p): return p.el == te):
+		add_piece("n", te)
+		note += " %s 테마라 %s 도미노 1개를 받았어요." % [Rules.TNAME[th], Rules.EL[te].n]
+	sort_hand()
+	map = Rules.gen(stage, hand, relics)
+	kills = 0
+	phase = "place"
+	show_sol = false
+	anim = null
+	res_panel.visible = false
+	snap = {map = map.duplicate(true), hand = hand.duplicate(true), coins = coins}
+	board.build_terrain(map)
+	board.build_dynamic()
+	board.build_trail([])
+	board.show_solution(false)
+	snap_camera()
+	var bs = null
+	for e in map.enemies:
+		if e.type == "boss":
+			bs = e
+	if bs:
+		var names := []
+		for x in bs.cyc:
+			names.append(Rules.EL[x].n)
+		say("보스 등장! 왕 큐브 체력 %d. 약점이 맞을 때마다 %s 순서로 바뀌어요.%s" % [bs.hp, "→".join(names), note])
+	else:
+		say("스테이지 %d · %s. %s%s" % [stage, Rules.TNAME[th], Rules.THINT[th], note])
+	ui()
+
+func reset_stage() -> void:
+	map = snap.map.duplicate(true)
+	hand = snap.hand.duplicate(true)
+	coins = snap.coins
+	for t in map.sol:
+		for x in t:
+			x.p = hand[x.pi]
+	kills = 0
+	phase = "place"
+	anim = null
+	res_panel.visible = false
+	board.build_terrain(map)
+	board.build_dynamic()
+	board.build_trail([])
+	say("처음 상태로 되돌렸어요. 체력 -1. (이번 판에 뽑은 캡슐과 코인도 판 시작 때로 돌아가요)")
+	ui()
+
+func dom_at(x: int, y: int):
+	for d in map.doms:
+		if not d.get("fell", false) and d.x == x and d.y == y:
+			return d
+	return null
+
+func take_back(d: Dictionary) -> void:
+	map.doms.erase(d)
+	hand.append(d.p)
+	sort_hand()
+	sel_key = pk(d.p)
+	say(Rules.pname(d.p) + "를 손패로 되돌렸어요.")
+	board.build_dynamic()
+	ui()
+
+func set_dir(d: int) -> void:
+	last_dir = d
+	if dir_btn:
+		dir_btn.text = "방향 " + ["→", "↓", "←", "↑"][d]
+
+# 칸을 눌렀을 때. dir: null=그냥 누름, 0~3=끈 방향, "rot"=돌리기
+func click_cell(x: int, y: int, dir) -> void:
+	if phase != "place":
+		return
+	var c: Dictionary = map.cells[y * map.W + x]
+	var d = dom_at(x, y)
+	if d and d.get("fixed", false):
+		return say("회색 도미노는 맵에 처음부터 깔린 도미노예요. 옮기거나 돌릴 수 없어요.")
+	if d:
+		if typeof(dir) == TYPE_STRING:
+			d.dir = (d.dir + 1) % 4
+			set_dir(d.dir)
+		elif dir != null:
+			d.dir = dir
+			set_dir(dir)
+		else:
+			take_back(d)
+		return
+	if typeof(dir) == TYPE_STRING:
+		return
+	if dir != null:
+		set_dir(dir)
+	match c.t:
+		"hole": return say("구멍에는 세울 수 없어요. 2칸 도미노로 넘어가 보세요.")
+		"rock": return say("바위 위에는 세울 수 없어요.")
+		"water": return say("물칸에는 세울 수 없어요. 초록 연잎에는 세울 수 있어요.")
+		"lava": return say("용암칸에 세우면 녹아요. 불 연쇄만 건너가요.")
+		"wood": return say("나무더미에는 세울 수 없어요. 불이 닿으면 타면서 번져요.")
+	for e in map.enemies:
+		if not e.get("dead", false) and e.x == x and e.y == y:
+			return say("적이 있는 칸이에요.")
+	for b in map.balls:
+		if not b.get("gone", false) and b.x == x and b.y == y:
+			return say("구슬이 있는 칸이에요.")
+	var p = sel_p()
+	if p == null:
+		return say("가방에 남은 도미노가 없어요. [블럭] 패널에서 더 뽑을 수 있어요.")
+	map.doms.append({x = x, y = y, dir = last_dir, p = p})
+	hand.erase(p)
+	say(Rules.pname(p) + "를 세웠어요. 한 번 더 누르면 손패로 돌아와요.")
+	sfx.beep(520, 0.05, "square", 0.04)
+	board.build_dynamic()
+	ui()
+
+func push_starts() -> Array:
+	var a := []
+	for i in map.doms.size():
+		var d: Dictionary = map.doms[i]
+		if not d.get("fell", false) and map.cells[d.y * map.W + d.x].push:
+			a.append(i)
+	return a
+
+func try_push() -> void:
+	if phase != "place":
+		return
+	var ds := push_starts()
+	if ds.is_empty():
+		return say("노란 줄무늬 밀기 칸에 도미노를 먼저 세워 주세요.")
+	pre_push = map.duplicate(true)
+	phase = "anim"
+	show_sol = false
+	board.show_solution(false)
+	run_chain(ds, false)
+	say("밀기 칸 %d곳을 한꺼번에 밀었어요!" % ds.size() if ds.size() > 1 else "밀었어요!")
+	ui()
+
+func replay() -> void:
+	if pre_push.is_empty():
+		return
+	map = pre_push.duplicate(true)
+	phase = "anim"
+	res_panel.visible = false
+	board.m = map
+	board.build_dynamic()
+	run_chain(push_starts(), true)
+	say("느리게 다시보기")
+	ui()
+
+# 연쇄를 계산하고, 그 결과를 시간 순서대로 보여줄 연출 정보를 만듦
+func run_chain(ds: Array, slow: bool) -> void:
+	var o := Rules.simulate(map, ds, true, relics)
+	board.build_dynamic()
+	var step := STEP * (1.7 if slow else 1.0)
+	var delay := 0.45
+	var kill_fx := []
+	var last_kill = null
+	var all_dead = map.enemies.all(func(e): return e.get("dead", false))
+	for h in o.hits:
+		var e: Dictionary = map.enemies[h.e]
+		if e.get("dead", false) and e.deadT == h.t:
+			kill_fx.append({x = e.x, y = e.y, t = h.t, txt = "쾅!"})
+			if all_dead:
+				last_kill = h.t if last_kill == null else maxf(last_kill, h.t)
+	var ev := []
+	for i in o.falls.size():
+		var f: Dictionary = o.falls[i]
+		ev.append({t = f.t, k = "fall", f = f, n = i + 1})
+		ev.append({t = f.t + 1, k = "land", f = f, n = i + 1})
+	for h in o.hits:
+		var e: Dictionary = map.enemies[h.e]
+		ev.append({t = h.t, k = "hit", h = h, kill = e.get("dead", false) and e.deadT == h.t})
+	if last_kill != null:
+		ev.append({t = last_kill + 0.02, k = "final"})
+	ev.sort_custom(func(a, b): return a.t < b.t)
+	var now := clock
+	anim = {at = -delay * 1000.0 / step, last = now, stop = 0.0, ev = ev, ei = 0, combo = [], flash = 0.0, banner = 0.0,
+		last_kill = last_kill, end = o.maxT + (4.2 if last_kill != null else 3.5), maxT = o.maxT,
+		fx = o.fx + kill_fx, hits = o.hits, falls = o.falls, rolls = o.rolls, step = step, focus = null}
+	var tr := []
+	for f in o.falls:
+		if f.el != "":
+			var d: Dictionary = map.doms[f.d]
+			tr.append({x = d.x, y = d.y, el = f.el, t = f.t})
+	for l in o.lines:
+		if l.el != "" and l.k != "rock" and l.k != "out":
+			tr.append({x = l.x2, y = l.y2, el = l.el, t = l.t + 0.6})
+	board.build_trail(tr)
+	board.set_ghost(null, 0, null)
+
+# 연출 사건 하나가 일어날 때 (소리, 콤보 숫자, 히트스톱, 전멸 연출)
+func fire_event(e: Dictionary, now: float) -> void:
+	match e.k:
+		"fall":
+			var d: Dictionary = map.doms[e.f.d]
+			anim.combo.append({x = d.x, y = d.y, t = e.t, n = e.n})
+		"land":
+			sfx.beep(260 + mini(e.n, 16) * 35, 0.07, "square", 0.05 + mini(e.n, 12) * 0.004)
+		"hit":
+			sfx.beep(110 if e.h.dmg else 70, 0.25, "triangle", 0.25)
+			if e.h.dmg:
+				anim.stop = now + (140 if e.kill else 80)   # 히트스톱: 맞는 순간 잠깐 멈춤
+			if e.kill:
+				sfx.beep(660, 0.18, "square", 0.06, 0.08)
+		"final":
+			anim.flash = now
+			anim.banner = now
+			sfx.beep(523, 0.15, "square", 0.07, 0.1)
+			sfx.beep(659, 0.15, "square", 0.07, 0.22)
+			sfx.beep(784, 0.4, "square", 0.08, 0.34)
+			coin_burst(now)
+
+func coin_burst(now: float) -> void:
+	var i := 0
+	for e in map.enemies:
+		if e.get("dead", false):
+			var from = board.to_screen(Vector3(e.x + 0.5, 0.6, e.y + 0.5))
+			for j in (5 if e.type == "boss" else 2):
+				coins_fly.append({from = from, jx = randf_range(-35, 35), t0 = now + 600 + i * 90 + j * 60})
+			i += 1
+
+func end_stage() -> void:
+	var alive = map.enemies.filter(func(e): return not e.get("dead", false))
+	kills = map.enemies.size() - alive.size()
+	var left := 0
+	for e in alive:
+		left += 3 if e.type == "boss" else 1
+	phase = "result"
+	ui()
+	var used = map.doms.filter(func(d): return d.get("fell", false)).size()
+	var gain := kills + (0 if left else 2) + (1 if relics.has("coin") else 0)
+	var info := "쓰러진 도미노 %d개는 사라지고, 안 쓰러진 도미노는 가방으로 돌아가요. 처치 %d." % [used, kills]
+	if left:
+		say("적이 %d 남았어요." % alive.size())
+		var btns := [["결과 받기 (체력 -%d)" % left, func(): settle(left, gain)]]
+		if hp > 1:
+			btns.append(["다시 하기 (체력 -1)", func():
+				hp -= 1
+				reset_stage()])
+		btns.append(["다시보기", replay])
+		result_bar("적 %d 남음. %s 결과를 받으면 체력 -%d, 코인 +%d. (지금 체력 %d)" % [alive.size(), info, left, gain, hp], btns)
+		return
+	say("적 전멸!")
+	result_bar("전멸! %s 코인 +%d (전멸 보너스 2 포함)." % [info, gain],
+		[["결과 보기" if stage == 9 else "다음 스테이지로 (캡슐 받기)", func(): settle(0, gain)], ["다시보기", replay]])
+
+func settle(left: int, gain: int) -> void:
+	var fell = map.doms.filter(func(d): return d.get("fell", false))
+	hp -= left
+	coins += gain
+	for d in map.doms:
+		if not d.get("fell", false) and not d.get("fixed", false):
+			hand.append(d.p)
+	map.doms = []
+	if relics.has("recycle") and fell.size() > 0:
+		var p: Dictionary = Rules.pick(fell).p
+		add_piece(p.k, p.el)
+	sort_hand()
+	board.build_dynamic()
+	ui()
+	var boss_alive = map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))
+	if hp <= 0:
+		return show_modal("게임 오버", "스테이지 %d에서 체력이 다 떨어졌어요.\n새 판은 처음 가방으로 시작해요." % stage, [["새로 시작", func():
+			close_modal()
+			new_run()]])
+	if stage == 9 and not boss_alive:
+		return show_modal("클리어!", "왕 큐브를 쓰러뜨렸어요. 남은 체력 %d/%d." % [hp, max_hp], [["한 번 더", func():
+			close_modal()
+			new_run()]])
+	if stage == 9:
+		return show_modal("보스가 버텼어요", "체력 -%d. 남은 체력 %d. 캡슐을 하나 받고 보스판에 다시 도전해요." % [left, hp], [["계속", func(): gacha("free")]])
+	gacha("free")
+
+# =====================================================================
+# 캡슐 기계 뽑기
+# =====================================================================
+func r_el() -> String:
+	if cap_th == "normal":
+		return ""
+	if Rules.THE.has(cap_th) and randf() < 0.45:
+		return Rules.THE[cap_th]
+	return Rules.pick(["", "fire", "water", "elec"])
+
+func r_el3() -> String:
+	if cap_th == "normal":
+		return ""
+	if Rules.THE.has(cap_th) and randf() < 0.45:
+		return Rules.THE[cap_th]
+	return Rules.pick(["fire", "water", "elec"])
+
+func roll_cap() -> Dictionary:
+	var r := randf()
+	if r < 0.12:
+		var left := Rules.RELICS.keys().filter(func(k): return not relics.has(k))
+		if left.size() > 0:
+			return {relic = Rules.pick(left), rar = "부적", cc = Color("#c86bff")}
+	if r < 0.2:
+		return {heal = 3, rar = "회복", cc = Color("#ff8fb1")}
+	if r < 0.45:
+		return {items = [["big", r_el()], ["n", r_el()]], rar = "2칸 꾸러미", cc = Color("#3aa0ff")}
+	if r < 0.6:
+		return {items = [["split", r_el3()], ["n", ""], ["n", r_el()]], rar = "갈래 꾸러미", cc = Color("#ffd23f")}
+	return {items = [["n", r_el()], ["n", r_el()], ["n", r_el()], ["n", r_el()]], rar = "1칸 꾸러미", cc = Color("#bfc4d0")}
+
+func gacha(mode: String) -> void:
+	if mode == "shop":
+		if coins < COST:
+			return
+		coins -= COST
+		ui()
+	var idx := mini(8, stage if (mode == "free" and stage < 9) else stage - 1)
+	cap_th = Rules.STAGES[idx].th
+	var opts := []
+	for i in (4 if relics.has("lucky") else 3):
+		opts.append(roll_cap())
+	clear_modal("판 보상 캡슐" if mode == "free" else "블럭 더 뽑기")
+	add_text("캡슐이 나왔어요! 하나를 고르면 바로 다음 스테이지로 가요." if mode == "free" else "%d코인을 넣었어요. 하나를 고르면 바로 가방에 들어가요." % COST)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	modal_box.add_child(row)
+	for o in opts:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(124, 120)
+		b.icon = capsule_tex(o.cc)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		var t: String = o.rar + "\n"
+		if o.has("relic"):
+			t += Rules.RELICS[o.relic].n
+		elif o.has("heal"):
+			t += "체력 +3"
+		else:
+			var names := []
+			for it in o.items:
+				names.append(Rules.pname({k = it[0], el = it[1]}).replace(" 도미노", ""))
+			t += "\n".join(names)
+		b.text = t
+		b.pressed.connect(func():
+			if o.has("relic"):
+				relics[o.relic] = 1
+				if o.relic == "vital":
+					max_hp += 3
+					hp += 3
+			elif o.has("heal"):
+				hp = mini(max_hp, hp + 3)
+			else:
+				for it in o.items:
+					add_piece(it[0], it[1])
+			sort_hand()
+			close_modal()
+			if mode == "free":
+				var boss_alive: bool = stage == 9 and map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))
+				if not boss_alive:
+					stage += 1
+				start_stage()
+			else:
+				say("캡슐에서 %s을(를) 얻었어요." % o.rar)
+				ui())
+		row.add_child(b)
+	if Rules.THE.has(cap_th):
+		add_text("이번 캡슐은 %s 테마라 %s 도미노가 잘 나와요." % [Rules.TNAME[cap_th], Rules.EL[Rules.THE[cap_th]].n], true)
+	elif cap_th == "normal":
+		add_text("노말 테마 캡슐은 무속성 도미노만 나와요.", true)
+	add_text("확률: 1칸 꾸러미 40% · 2칸 25% · 갈래 15% · 부적 12% · 회복 8%", true)
+	add_text("가방 %d개 · 체력 %d/%d · 코인 %d" % [hand.size(), hp, max_hp, coins], true)
+	modal.visible = true
+	sfx.beep(392, 0.08, "square", 0.05)
+	sfx.beep(523, 0.08, "square", 0.05, 0.1)
+
+# =====================================================================
+# 매 프레임: 연출 시계, 카메라, 그림
+# =====================================================================
+func _process(delta: float) -> void:
+	clock += delta * 1000.0
+	if map.is_empty():
+		return
+	var now := clock
+	var at := 1e9
+	var animating := false
+	if anim != null:
+		var dt := minf(50.0, now - anim.last)
+		anim.last = now
+		# 연쇄가 이어질수록 빨라지고, 맞을 때 잠깐 멈추고(히트스톱), 마지막 처치 뒤엔 느려짐(슬로모션)
+		if now >= anim.stop:
+			var sp := 1.0 + 0.07 * minf(maxf(anim.at, 0.0), 10.0)
+			if anim.last_kill != null and anim.at > anim.last_kill and anim.at < anim.last_kill + 1.2:
+				sp = 0.28
+			anim.at += dt / anim.step * sp
+		at = anim.at
+		animating = true
+		while anim.ei < anim.ev.size() and anim.ev[anim.ei].t <= at:
+			fire_event(anim.ev[anim.ei], now)
+			anim.ei += 1
+	# 흔들림: 도미노가 바닥에 닿을 때, 적이 맞을 때
+	var sh := 0.0
+	if animating:
+		if now < anim.stop:
+			sh = 4.0
+		for d in map.doms:
+			if d.get("fell", false):
+				var L: float = d.fallT + 1
+				if at >= L and at < L + 0.3:
+					sh = maxf(sh, 1.5 * (1 - (at - L) / 0.3))
+		for h in anim.hits:
+			if at >= h.t and at < h.t + 0.4:
+				sh = maxf(sh, (5.0 if h.dmg else 2.0) * (1 - (at - h.t) / 0.4))
+	board.shake = sh
+	update_layout(delta, at, animating)
+	board.update_frame(at, animating, now / 1000.0)
+	overlay.queue_redraw()
+	if anim != null and at > anim.end:
+		anim = null
+		end_stage()
+
+# 지금 연쇄가 일어나는 곳들의 가운데 (카메라가 따라갈 곳)
+func chain_focus(at: float):
+	var sum := Vector3.ZERO
+	var n := 0
+	for f in anim.falls:
+		if at >= f.t - 0.3 and at < f.t + 1.2:
+			var d: Dictionary = map.doms[f.d]
+			var fv: Vector2i = Rules.DIRS[d.dir]
+			var q := clampf(at - f.t, 0, 1)
+			sum += Vector3(d.x + 0.5 + fv.x * q * 0.6, 0.3, d.y + 0.5 + fv.y * q * 0.6)
+			n += 1
+	for h in anim.hits:
+		if at >= h.t - 0.3 and at < h.t + 0.6:
+			var e: Dictionary = map.enemies[h.e]
+			var p = board.enemy_pos(e, at, true)
+			sum += Vector3(p.x + 0.5, 0.4, p.y + 0.5) * 1.5
+			n += 1.5
+	if n == 0:
+		return null
+	return sum / n
+
+func update_layout(delta: float, at: float, animating: bool) -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var k := 1.0 - exp(-delta * 5.0)
+	# 연출 중에는 도구 줄을 내려 숨기고 화면 전체로 보여줌
+	var cine := animating and follow
+	dock_t = lerpf(dock_t, 0.0 if animating else 1.0, 1.0 - exp(-delta * 10.0))
+	side_t = lerpf(side_t, 1.0 if side_open and not animating else 0.0, 1.0 - exp(-delta * 12.0))
+	dock.position = Vector2(0, vp.y - DOCK_H * dock_t)
+	dock.size = Vector2(vp.x, DOCK_H)
+	side.position = Vector2(vp.x - SIDE_W * side_t, 0)
+	side.size = Vector2(SIDE_W, vp.y - DOCK_H)
+	side.visible = side_t > 0.01
+	side_btn.position = Vector2(vp.x - SIDE_W * side_t - side_btn.size.x - 4, 4)
+	hud.modulate.a = lerpf(hud.modulate.a, 0.0 if cine else 1.0, k * 2)
+	msg.modulate.a = hud.modulate.a
+	side_btn.modulate.a = hud.modulate.a
+	msg.size = Vector2(vp.x * 0.6, 0)
+	res_panel.position = Vector2(8, vp.y - DOCK_H - res_panel.size.y - 6)
+	res_panel.size.x = vp.x - 16 - SIDE_W * side_t
+	# 카메라 목표
+	var top := 60.0 if msg.text.length() > 40 else 44.0
+	var area := Rect2(6, top, vp.x - 12 - SIDE_W * side_t, vp.y - top - DOCK_H * dock_t - 6)
+	var pit := 52.0 if view == 1 else 89.9
+	var tgt = board.fit_params(area, vp, pit)
+	if cine:
+		var fc = chain_focus(at)
+		if fc != null:
+			anim.focus = fc if anim.focus == null else anim.focus.lerp(fc, 1.0 - exp(-delta * 3.0))
+		var done: bool = (anim.last_kill != null and at > anim.last_kill + 1.3) or (anim.last_kill == null and at > anim.maxT + 0.2)
+		if anim.focus != null and not done:
+			var full = board.fit_params(Rect2(Vector2.ZERO, vp), vp, 42.0)
+			tgt = {size = minf(CHAIN_SIZE, full.size), focus = anim.focus, off = Vector2.ZERO}
+			pit = 42.0
+		elif done:
+			tgt = board.fit_params(Rect2(0, 10, vp.x, vp.y - 20), vp, 48.0)
+			pit = 48.0
+	board.size = lerpf(board.size, tgt.size, k)
+	board.focus = board.focus.lerp(tgt.focus, k)
+	board.off = board.off.lerp(tgt.off, k)
+	board.pitch = lerpf(board.pitch, pit, k)
+	board.apply_camera(vp)
+
+func snap_camera() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var tgt = board.fit_params(Rect2(6, 40, vp.x - 12, vp.y - 40 - DOCK_H - 6), vp, 52.0 if view == 1 else 89.9)
+	board.size = tgt.size
+	board.focus = tgt.focus
+	board.off = tgt.off
+	board.pitch = 52.0 if view == 1 else 89.9
+
+# =====================================================================
+# 2D로 겹쳐 그리는 것 (화살표, 글씨, 체력, 효과)
+# =====================================================================
+func text_at(p: Vector2, t: String, col: Color, fsize := 16, outline := Color("#14161f")) -> void:
+	var w := 400.0
+	var pos := Vector2(round(p.x - w / 2), round(p.y))
+	overlay.draw_string_outline(font, pos, t, HORIZONTAL_ALIGNMENT_CENTER, w, fsize, 4, outline)
+	overlay.draw_string(font, pos, t, HORIZONTAL_ALIGNMENT_CENTER, w, fsize, col)
+
+func arrow(a: Vector2, b: Vector2, col: Color, w := 1.0, dashed := false) -> void:
+	a = a.round()
+	b = b.round()
+	if dashed:
+		overlay.draw_dashed_line(a, b, col, w, 4.0)
+	else:
+		overlay.draw_line(a, b, col, w)
+	var ang := (b - a).angle()
+	var hs := 5.0 + w
+	overlay.draw_colored_polygon(PackedVector2Array([b, b - Vector2(hs, 0).rotated(ang - 0.5), b - Vector2(hs, 0).rotated(ang + 0.5)]), col)
+
+func cpos(x: float, y: float, z := 0.0) -> Vector2:
+	return board.to_screen(Vector3(x + 0.5, z, y + 0.5))
+
+func targets_of(d: Dictionary) -> Array:
+	var f: Vector2i = Rules.DIRS[d.dir]
+	var s := Vector2i(-f.y, f.x)
+	if d.p.k == "big":
+		return [Vector2i(d.x, d.y) + f * 2]
+	if d.p.k == "split":
+		return [Vector2i(d.x, d.y) + f + s, Vector2i(d.x, d.y) + f - s]
+	return [Vector2i(d.x, d.y) + f]
+
+func _draw_overlay() -> void:
+	if map.is_empty():
+		return
+	var now := clock
+	var animating := anim != null
+	var at: float = anim.at if animating else 1e9
+	var W: int = map.W
+	if phase == "place":
+		# 밀기 칸 글씨
+		for y in map.H:
+			for x in W:
+				if map.cells[y * W + x].push and dom_at(x, y) == null:
+					text_at(cpos(x, y) + Vector2(0, 5), "밀기", Color("#ffd23f"))
+		# 누르고 있는 칸 테두리
+		if hover != null:
+			var pts := PackedVector2Array()
+			for c in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(0, 0)]:
+				pts.append(board.to_screen(Vector3(hover.x + c.x, 0.01, hover.y + c.y)).round())
+			overlay.draw_polyline(pts, Color.WHITE, 1.0)
+		# 세운 도미노가 칠 곳 (흰 화살표)
+		for d in map.doms:
+			if d.get("fell", false) or d.get("fixed", false):
+				continue
+			for t in targets_of(d):
+				arrow(cpos(d.x, d.y), cpos(lerpf(d.x, t.x, 0.8), lerpf(d.y, t.y, 0.8)), Color(1, 1, 1, 0.45))
+		# 끌고 있는 방향 미리보기
+		if down != null and down.c != null and drag_dir != null:
+			var g := {x = down.c.x, y = down.c.y, dir = drag_dir, p = sel_p() if sel_p() else {k = "n", el = ""}}
+			var dd = dom_at(down.c.x, down.c.y)
+			if dd:
+				g.p = dd.p
+			for t in targets_of(g):
+				arrow(cpos(g.x, g.y), cpos(lerpf(g.x, t.x, 0.8), lerpf(g.y, t.y, 0.8)), Color(1, 1, 1, 0.9), 2.0)
+		# 경로 미리보기 (점선) 와 예상 피해
+		if prev:
+			var sd := push_starts()
+			if sd.size() > 0:
+				var o := Rules.simulate(map, sd, false, relics)
+				for l in o.lines:
+					var col: Color = Color("#ff4d4d") if (l.k == "rock" or l.k == "out") else (Rules.EL[l.el].c if l.el != "" else Color.WHITE)
+					arrow(cpos(l.x1, l.y1), cpos(l.x2, l.y2), col, 1.0, true)
+				for h in o.hits:
+					var e: Dictionary = map.enemies[h.e]
+					text_at(cpos(e.x, e.y, 1.15), "면역" if h.dmg == 0 else "-%d" % h.dmg, Color("#9aa3b5") if h.dmg == 0 else Color("#ff4d4d"))
+		if show_sol:
+			for t in map.sol:
+				for s in t:
+					text_at(cpos(s.x, s.y) + Vector2(0, 14), "줄%d" % (s.turn + 1), Color.WHITE)
+	# 적 체력 칸
+	for e in map.enemies:
+		var dead: bool = e.get("dead", false)
+		if dead and (not animating or at > e.deadT + 1.0):
+			continue
+		var hp_show: int = e.hp
+		if animating and e.has("hits"):
+			for h in e.hits:
+				if h.t > at:
+					hp_show += h.dmg
+		var ep = board.enemy_pos(e, at, animating)
+		var big: bool = e.type == "boss"
+		var top = board.to_screen(Vector3(ep.x + 0.5, (1.25 if big else 0.8) + 0.12, ep.y + 0.55)).round()
+		var n: int = e.max
+		var pw := 5.0 if n <= 4 else 3.0
+		for i in n:
+			var r := Rect2(top.x - n * (pw + 1) / 2.0 + i * (pw + 1), top.y - 4, pw, 3)
+			overlay.draw_rect(r.grow(1), Color("#14161f"))
+			overlay.draw_rect(r, Color("#ff4d6d") if i < hp_show else Color("#3a3d4a"))
+	if animating:
+		# 효과 글씨 (첨벙!, 감전!, 쾅! ...)
+		for f in anim.fx:
+			if at < f.t or at > f.t + 1.6:
+				continue
+			var r: float = at - f.t
+			var c := Color("#e6f2ff")
+			if f.txt == "감전!" or f.txt == "찌릿!":
+				c = Color("#ffd23f")
+			elif f.txt == "쾅!":
+				c = Color("#ff4d6d")
+			elif f.txt == "화르륵!" or f.txt == "지글!":
+				c = Color("#ff8a3d")
+			text_at(cpos(f.x, f.y, 1.0) - Vector2(0, r * 14), f.txt, c)
+		# 연쇄 숫자 (콤보): 4개부터 노랑, 8개부터 빨강
+		for c in anim.combo:
+			var r: float = at - c.t
+			if r < 0 or r > 1.2:
+				continue
+			var sz := 32 if (c.n >= 4 or r < 0.12) else 16
+			var col := Color("#ff4d6d") if c.n >= 8 else (Color("#ffd23f") if c.n >= 4 else Color.WHITE)
+			col.a = minf(1.0, (1.2 - r) * 2.5)
+			text_at(cpos(c.x, c.y, 1.1) - Vector2(0, r * 12), str(c.n), col, sz)
+	var vp := get_viewport().get_visible_rect().size
+	# 전멸: 하얀 번쩍임과 큰 글자
+	if animating and anim.flash > 0:
+		var q: float = (now - anim.flash) / 350.0
+		if q < 1:
+			overlay.draw_rect(Rect2(Vector2.ZERO, vp), Color(1, 1, 1, 0.6 * (1 - q)))
+	if animating and anim.banner > 0:
+		var q: float = (now - anim.banner) / 1000.0
+		var sz := 96 if q < 0.08 else (64 if q < 0.16 else 48)
+		text_at(Vector2(vp.x / 2, vp.y * 0.42), "전멸!", Color("#ffd23f"), sz)
+	# 날아가는 코인
+	var tg := coin_chip.get_global_rect().get_center()
+	var keep := []
+	for c in coins_fly:
+		var q: float = (now - c.t0) / 900.0
+		if q < 0:
+			keep.append(c)
+			continue
+		if q >= 1:
+			sfx.beep(1200, 0.05, "square", 0.03)
+			continue
+		keep.append(c)
+		var p: Vector2
+		if q < 0.3:
+			p = c.from.lerp(c.from + Vector2(c.jx, -50), q / 0.3)
+		else:
+			p = (c.from + Vector2(c.jx, -50)).lerp(tg, (q - 0.3) / 0.7)
+		overlay.draw_circle(p.round(), 4, Color("#a86f00"))
+		overlay.draw_circle(p.round(), 3, Color("#ffd23f"))
+	coins_fly = keep
+
+# =====================================================================
+# 입력 (터치는 마우스처럼 들어와요)
+# =====================================================================
+func _unhandled_input(ev: InputEvent) -> void:
+	if map.is_empty() or modal.visible or help.visible:
+		return
+	if ev is InputEventMouseButton:
+		if ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed:
+				down = {c = board.cell_at(ev.position), p = ev.position}
+				drag_dir = null
+				hover = down.c
+				update_ghost()
+			elif down != null:
+				var c = down.c
+				var dir = drag_dir
+				down = null
+				drag_dir = null
+				hover = null
+				board.set_ghost(null, 0, null)
+				if c != null:
+					click_cell(c.x, c.y, dir)
+		elif ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed:
+			var c = board.cell_at(ev.position)
+			if c != null:
+				click_cell(c.x, c.y, "rot")
+	elif ev is InputEventMouseMotion and down != null:
+		var dv: Vector2 = ev.position - down.p
+		if dv.length() > 10:
+			# 화면에서 끈 방향을 판의 방향으로 (위에서 볼 때 화면 오른쪽 = 판 오른쪽)
+			drag_dir = (0 if dv.x > 0 else 2) if absf(dv.x) > absf(dv.y) else (1 if dv.y > 0 else 3)
+		update_ghost()
+	elif ev is InputEventKey and ev.pressed and not ev.echo:
+		var kc: int = ev.keycode
+		match kc:
+			KEY_RIGHT: set_dir(0)
+			KEY_DOWN: set_dir(1)
+			KEY_LEFT: set_dir(2)
+			KEY_UP: set_dir(3)
+			KEY_SPACE: try_push()
+			KEY_V: toggle_view()
+			KEY_P: toggle_prev()
+			KEY_B: toggle_side()
+			KEY_H: help.visible = true
+			KEY_R: set_dir((last_dir + 1) % 4)
+		if kc >= KEY_1 and kc <= KEY_9:
+			var g := groups()
+			var i := kc - KEY_1
+			if i < g.size():
+				sel_key = g[i].k
+				ui()
+
+# 끄는 동안 반투명 도미노로 미리 보여줌
+func update_ghost() -> void:
+	if down == null or down.c == null or phase != "place":
+		board.set_ghost(null, 0, null)
+		return
+	var c: Vector2i = down.c
+	if dom_at(c.x, c.y) != null:
+		board.set_ghost(null, 0, null)
+		return
+	var cell: Dictionary = map.cells[c.y * map.W + c.x]
+	if Rules.NOSTAND.has(cell.t):
+		board.set_ghost(null, 0, null)
+		return
+	board.set_ghost(c, drag_dir if drag_dir != null else last_dir, sel_p())
+
+# =====================================================================
+# 화면 버튼 만들기
+# =====================================================================
+func flat(bg: Color, border := Color(0, 0, 0, 0.55), bw := 1, pad := Vector2(6, 3)) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(bw)
+	s.border_width_bottom = bw + 1
+	s.content_margin_left = pad.x
+	s.content_margin_right = pad.x
+	s.content_margin_top = pad.y
+	s.content_margin_bottom = pad.y
+	s.anti_aliasing = false
+	return s
+
+func make_theme() -> Theme:
+	font = load("res://fonts/unifont.otf")
+	font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	font.hinting = TextServer.HINTING_NONE
+	font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	var th := Theme.new()
+	th.default_font = font
+	th.default_font_size = 16
+	th.set_stylebox("normal", "Button", flat(Color("#262a36")))
+	th.set_stylebox("hover", "Button", flat(Color("#30354a")))
+	th.set_stylebox("pressed", "Button", flat(Color("#3d4360"), Color("#ffd23f")))
+	th.set_stylebox("disabled", "Button", flat(Color("#1d2029")))
+	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	th.set_color("font_color", "Button", Color("#f6f1e7"))
+	th.set_color("font_hover_color", "Button", Color("#ffffff"))
+	th.set_color("font_pressed_color", "Button", Color("#ffd23f"))
+	th.set_color("font_disabled_color", "Button", Color("#6c7080"))
+	th.set_constant("h_separation", "Button", 4)
+	th.set_stylebox("panel", "PanelContainer", flat(Color("#1b1d26f0"), Color.BLACK, 1, Vector2(4, 1)))
+	th.set_color("font_color", "Label", Color("#f6f1e7"))
+	th.set_color("font_outline_color", "Label", Color("#14161f"))
+	th.set_stylebox("normal", "RichTextLabel", StyleBoxEmpty.new())
+	th.set_color("default_color", "RichTextLabel", Color("#f6f1e7"))
+	th.set_stylebox("normal", "OptionButton", flat(Color("#262a36")))
+	return th
+
+func build_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	ui_root = Control.new()
+	ui_root.theme = make_theme()
+	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(ui_root)
+	overlay = Control.new()
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.draw.connect(_draw_overlay)
+	ui_root.add_child(overlay)
+	# 위: 상태 칩
+	hud = HBoxContainer.new()
+	hud.position = Vector2(4, 4)
+	hud.add_theme_constant_override("separation", 3)
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_root.add_child(hud)
+	msg = Label.new()
+	msg.position = Vector2(6, 26)
+	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	msg.add_theme_constant_override("outline_size", 4)
+	msg.add_theme_color_override("font_color", Color("#ffd23f"))
+	msg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_root.add_child(msg)
+	# 아래: 손패와 버튼
+	dock = PanelContainer.new()
+	dock.add_theme_stylebox_override("panel", flat(Color("#1b1d26"), Color.BLACK, 1, Vector2(4, 3)))
+	ui_root.add_child(dock)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	dock.add_child(row)
+	var sc := ScrollContainer.new()
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	row.add_child(sc)
+	hand_box = HBoxContainer.new()
+	hand_box.add_theme_constant_override("separation", 2)
+	sc.add_child(hand_box)
+	dir_btn = mk_btn("방향 →", func(): set_dir((last_dir + 1) % 4), row)
+	dir_btn.custom_minimum_size = Vector2(70, 0)
+	view_btn = mk_btn("위에서 보기", toggle_view, row)
+	push_btn = mk_btn("밀기!", try_push, row)
+	push_btn.custom_minimum_size = Vector2(86, 0)
+	push_btn.add_theme_stylebox_override("normal", flat(Color("#ffd23f"), Color("#7a5a00"), 1))
+	push_btn.add_theme_stylebox_override("hover", flat(Color("#ffe066"), Color("#7a5a00"), 1))
+	push_btn.add_theme_stylebox_override("pressed", flat(Color("#e0b020"), Color("#7a5a00"), 1))
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		push_btn.add_theme_color_override(k, Color("#2a1a00"))
+	# 결과 줄
+	res_panel = PanelContainer.new()
+	res_panel.add_theme_stylebox_override("panel", flat(Color("#262a36"), Color("#ffd23f"), 2, Vector2(8, 6)))
+	res_panel.visible = false
+	ui_root.add_child(res_panel)
+	# 오른쪽: 블럭 현황 패널
+	side_btn = mk_btn("블럭", toggle_side, ui_root)
+	side_btn.add_theme_color_override("font_color", Color("#ffd23f"))
+	var help_btn := mk_btn("?", func(): help.visible = true, hud)
+	help_btn.custom_minimum_size = Vector2(22, 0)
+	side = PanelContainer.new()
+	side.add_theme_stylebox_override("panel", flat(Color("#1f222d"), Color.BLACK, 1, Vector2(6, 6)))
+	ui_root.add_child(side)
+	var ss := ScrollContainer.new()
+	ss.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	side.add_child(ss)
+	var sv := VBoxContainer.new()
+	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sv.add_theme_constant_override("separation", 3)
+	ss.add_child(sv)
+	sv.add_child(yellow("블럭 현황"))
+	bag_list = VBoxContainer.new()
+	sv.add_child(bag_list)
+	bag_sub = small("")
+	sv.add_child(bag_sub)
+	shop_btn = mk_btn("블럭 더 뽑기 (%d코인)" % COST, func():
+		if phase == "place" and coins >= COST:
+			gacha("shop"), sv)
+	sv.add_child(yellow("부적"))
+	relic_lbl = small("")
+	sv.add_child(relic_lbl)
+	sv.add_child(yellow("도구"))
+	tool_btns.prev = mk_btn("", toggle_prev, sv)
+	tool_btns.follow = mk_btn("", func():
+		follow = not follow
+		ui(), sv)
+	tool_btns.mute = mk_btn("", func():
+		sfx.mute = not sfx.mute
+		ui(), sv)
+	mk_btn("다시 하기 (체력 -1)", func():
+		if phase != "place":
+			return
+		if not map.doms.any(func(d): return not d.get("fixed", false)):
+			say("아직 아무것도 하지 않았어요.")
+			return
+		if hp <= 1:
+			say("체력이 1이라 다시 할 수 없어요.")
+			return
+		hp -= 1
+		reset_stage(), sv)
+	mk_btn("밀지 않고 끝내기", func():
+		if phase == "place":
+			end_stage(), sv)
+	tool_btns.sol = mk_btn("", func():
+		if phase != "place":
+			return
+		show_sol = not show_sol
+		board.show_solution(show_sol)
+		if show_sol:
+			say("반투명 도미노가 정답 예시예요. 줄1, 줄2는 서로 다른 밀기 칸에서 시작하는 연쇄예요.")
+		ui(), sv)
+	sv.add_child(yellow("개발자 (테스트용)"))
+	var dv := HBoxContainer.new()
+	sv.add_child(dv)
+	var opt := OptionButton.new()
+	for i in range(1, 10):
+		opt.add_item("보스" if i == 9 else "%d스테이지" % i, i)
+	dv.add_child(opt)
+	mk_btn("이동", func():
+		close_modal()
+		anim = null
+		stage = opt.get_selected_id()
+		if hand.size() < 12:
+			dev_fill()
+		start_stage()
+		say("개발자 모드: %s로 이동했어요." % ("보스" if stage == 9 else "%d스테이지" % stage)), dv)
+	mk_btn("도미노 +10, 코인 +20", func():
+		dev_fill()
+		coins += 20
+		ui(), sv)
+	# 가운데 창 (캡슐, 게임 오버)
+	modal = dim_layer()
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", flat(Color("#1b1d26"), Color("#ffd23f"), 2, Vector2(10, 8)))
+	pc.custom_minimum_size = Vector2(440, 0)
+	modal.get_child(1).add_child(pc)
+	modal_box = VBoxContainer.new()
+	modal_box.add_theme_constant_override("separation", 6)
+	pc.add_child(modal_box)
+	# 설명 창
+	help = dim_layer()
+	var hp_ := PanelContainer.new()
+	hp_.add_theme_stylebox_override("panel", flat(Color("#1b1d26"), Color("#ffd23f"), 2, Vector2(10, 8)))
+	hp_.custom_minimum_size = Vector2(600, 320)
+	help.get_child(1).add_child(hp_)
+	var hv := VBoxContainer.new()
+	hp_.add_child(hv)
+	var hs := ScrollContainer.new()
+	hs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hs.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	hv.add_child(hs)
+	var rt := RichTextLabel.new()
+	rt.bbcode_enabled = true
+	rt.fit_content = true
+	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rt.text = HELP
+	hs.add_child(rt)
+	mk_btn("닫기", func(): help.visible = false, hv)
+
+func dim_layer() -> Control:
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.visible = false
+	ui_root.add_child(c)
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, 0.72)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.add_child(bg)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.add_child(cc)
+	return c
+
+func mk_btn(t: String, cb: Callable, parent: Node) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+func yellow(t: String) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_color_override("font_color", Color("#ffd23f"))
+	return l
+
+func small(t: String) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(SIDE_W - 20, 0)
+	l.add_theme_color_override("font_color", Color("#a9adbb"))
+	return l
+
+func chip(t: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := Label.new()
+	l.text = t
+	p.add_child(l)
+	return p
+
+func clear_modal(title: String) -> void:
+	for c in modal_box.get_children():
+		c.queue_free()
+	var l := Label.new()
+	l.text = title
+	l.add_theme_color_override("font_color", Color("#ffd23f"))
+	l.add_theme_font_size_override("font_size", 32)
+	modal_box.add_child(l)
+
+func add_text(t: String, dim := false) -> void:
+	var l := Label.new()
+	l.text = t
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(420, 0)
+	if dim:
+		l.add_theme_color_override("font_color", Color("#a9adbb"))
+	modal_box.add_child(l)
+
+func show_modal(title: String, body: String, btns: Array) -> void:
+	clear_modal(title)
+	add_text(body)
+	var row := HBoxContainer.new()
+	modal_box.add_child(row)
+	for b in btns:
+		mk_btn(b[0], b[1], row)
+	modal.visible = true
+
+func close_modal() -> void:
+	modal.visible = false
+
+func result_bar(t: String, btns: Array) -> void:
+	for c in res_panel.get_children():
+		c.queue_free()
+	var v := VBoxContainer.new()
+	res_panel.add_child(v)
+	var l := Label.new()
+	l.text = t
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(get_viewport().get_visible_rect().size.x - 40, 0)
+	v.add_child(l)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	v.add_child(row)
+	for i in btns.size():
+		var b := mk_btn(btns[i][0], func():
+			res_panel.visible = false
+			btns[i][1].call(), row)
+		if i == 0:
+			b.add_theme_stylebox_override("normal", flat(Color("#ffd23f"), Color("#7a5a00")))
+			b.add_theme_color_override("font_color", Color("#2a1a00"))
+	res_panel.size = Vector2.ZERO
+	res_panel.visible = true
+
+func say(t: String) -> void:
+	msg.text = t
+
+func toggle_view() -> void:
+	view = 1 - view
+	ui()
+
+func toggle_prev() -> void:
+	prev = not prev
+	ui()
+
+func toggle_side() -> void:
+	side_open = not side_open
+	ui()
+
+func dev_fill() -> void:
+	for p in [["n", ""], ["n", ""], ["n", ""], ["n", "fire"], ["n", "water"], ["n", "elec"], ["big", ""], ["big", "elec"], ["split", ""], ["split", "water"]]:
+		add_piece(p[0], p[1])
+	sort_hand()
+
+# ----- 도미노 아이콘과 캡슐 그림 (작은 도트 그림을 코드로 만듦) -----
+func piece_tex(p: Dictionary) -> ImageTexture:
+	var k := "p" + pk(p)
+	if _tex.has(k):
+		return _tex[k]
+	var img := Image.create(12, 22, false, Image.FORMAT_RGBA8)
+	img.fill(Color("#000000aa"))
+	img.fill_rect(Rect2i(1, 1, 10, 20), Rules.EL[p.el].c)
+	img.fill_rect(Rect2i(1, 17, 10, 4), Rules.EL[p.el].c * 0.8)
+	var dk := Color("#1b1d26")
+	if p.k == "big":
+		img.fill_rect(Rect2i(4, 4, 4, 4), dk)
+		img.fill_rect(Rect2i(4, 11, 4, 4), dk)
+	elif p.k == "split":
+		img.fill_rect(Rect2i(2, 4, 2, 4), dk)
+		img.fill_rect(Rect2i(8, 4, 2, 4), dk)
+		img.fill_rect(Rect2i(4, 8, 4, 2), dk)
+		img.fill_rect(Rect2i(5, 10, 2, 5), dk)
+	else:
+		img.fill_rect(Rect2i(4, 8, 4, 4), dk)
+	var t := ImageTexture.create_from_image(img)
+	_tex[k] = t
+	return t
+
+func capsule_tex(c: Color) -> ImageTexture:
+	var k := "c" + c.to_html()
+	if _tex.has(k):
+		return _tex[k]
+	var n := 28
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in n:
+		for x in n:
+			var d := Vector2(x - n / 2.0 + 0.5, y - n / 2.0 + 0.5).length()
+			if d < n / 2.0:
+				img.set_pixel(x, y, Color("#14161f") if d > n / 2.0 - 2 else (c if y < n / 2 else Color("#f2f2f2")))
+	var t := ImageTexture.create_from_image(img)
+	_tex[k] = t
+	return t
+
+func groups() -> Array:
+	var g := []
+	for p in hand:
+		var found = null
+		for x in g:
+			if x.k == pk(p):
+				found = x
+		if found == null:
+			g.append({k = pk(p), p = p, n = 1})
+		else:
+			found.n += 1
+	return g
+
+# 화면 글자와 버튼을 지금 상태에 맞게 다시 씀
+func ui() -> void:
+	for c in hud.get_children():
+		if c is PanelContainer:
+			c.queue_free()
+	var alive = map.enemies.filter(func(e): return not e.get("dead", false)).size() if not map.is_empty() else 0
+	var chips := [
+		"보스" if stage == 9 else "%d/8 %s" % [stage, Rules.TNAME[map.get("theme", "normal")]],
+		"♥%d/%d" % [maxi(0, hp), max_hp],
+		"코인 %d" % coins,
+		"가방 %d" % hand.size(),
+		"남은 적 %s" % ("…" if phase == "anim" else str(alive)),
+	]
+	for i in chips.size():
+		var cp := chip(chips[i])
+		hud.add_child(cp)
+		hud.move_child(cp, i)
+		if i == 1:
+			cp.get_child(0).add_theme_color_override("font_color", Color("#ff4d6d"))
+		if i == 2:
+			coin_chip = cp
+	var g := groups()
+	if not g.any(func(x): return x.k == sel_key):
+		sel_key = g[0].k if g.size() > 0 else ""
+	for c in hand_box.get_children():
+		c.queue_free()
+	if g.is_empty():
+		var l := Label.new()
+		l.text = "가방이 비었어요."
+		hand_box.add_child(l)
+	for x in g:
+		var b := Button.new()
+		b.icon = piece_tex(x.p)
+		b.text = "×%d" % x.n
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 40)
+		b.tooltip_text = Rules.pname(x.p)
+		if x.k == sel_key:
+			b.add_theme_stylebox_override("normal", flat(Color("#3d4360"), Color("#ffd23f"), 2))
+			b.add_theme_stylebox_override("hover", flat(Color("#3d4360"), Color("#ffd23f"), 2))
+		var key: String = x.k
+		b.pressed.connect(func():
+			sel_key = key
+			say(Rules.pname(x.p) + "를 골랐어요. 빈 칸을 누르거나, 누른 채 끌어서 방향을 정해 세워요.")
+			ui())
+		hand_box.add_child(b)
+	view_btn.text = "위에서 보기" if view == 1 else "3/4 시점"
+	push_btn.disabled = phase != "place"
+	side_btn.text = "닫기 ▶" if side_open else "◀ 블럭"
+	# 블럭 현황
+	for c in bag_list.get_children():
+		c.queue_free()
+	for x in g:
+		var r := HBoxContainer.new()
+		var ic := TextureRect.new()
+		ic.texture = piece_tex(x.p)
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		r.add_child(ic)
+		var l := Label.new()
+		l.text = "%s ×%d" % [Rules.pname(x.p), x.n]
+		r.add_child(l)
+		bag_list.add_child(r)
+	var placed := 0
+	if not map.is_empty():
+		placed = map.doms.filter(func(d): return not d.get("fell", false) and not d.get("fixed", false)).size()
+	bag_sub.text = "가방 %d개 · 판에 세운 것 %d개 · 코인 %d" % [hand.size(), placed, coins]
+	var rl := []
+	for k in relics:
+		rl.append("%s: %s" % [Rules.RELICS[k].n, Rules.RELICS[k].d])
+	relic_lbl.text = "\n".join(rl) if rl.size() > 0 else "아직 없어요."
+	shop_btn.disabled = phase != "place" or coins < COST
+	tool_btns.prev.text = "경로 미리보기 " + ("켜짐" if prev else "꺼짐")
+	tool_btns.follow.text = "연쇄 따라가기 카메라 " + ("켜짐" if follow else "꺼짐")
+	tool_btns.mute.text = "소리 " + ("꺼짐" if sfx.mute else "켜짐")
+	tool_btns.sol.text = "정답 숨기기" if show_sol else "정답 보기 (테스트용)"
+
+const HELP := """[color=#ffd23f]조작법[/color]
+1. 아래 손패에서 도미노를 고릅니다.
+2. 빈 칸을 누르면 [방향] 쪽으로 도미노가 세워져요. 칸을 누른 채 [b]끌면[/b] 끈 쪽을 보고 세워져요.
+3. 세운 도미노를 한 번 더 누르면 손패로 돌아와요. 세운 도미노를 끌면 방향만 바뀌어요.
+4. 노란 줄무늬 [b]밀기 칸[/b]에 도미노를 세우고 [밀기!]를 누르면, 도미노가 선 밀기 칸이 모두 한꺼번에 밀려요. 밀기는 판마다 한 번.
+5. 쓰러진 도미노는 사라지고, 쓰지 않은 도미노는 다음 판으로 가져가요.
+6. [b]회색 도미노[/b]는 맵에 처음부터 깔린 줄이에요. 줄 사이 빈틈을 내 도미노로 메워 이어 주세요.
+7. 판을 깨면 캡슐 3개 중 하나를 골라요. 오른쪽 [블럭] 패널에서 코인으로 더 뽑을 수도 있어요.
+8. 밀면 카메라가 연쇄를 따라가요. [블럭] 패널에서 끌 수 있어요.
+
+[color=#ffd23f]도미노와 속성[/color]
+- 도미노의 점 개수가 크기예요. 색은 속성(흰색 무속성, 주황 불, 파랑 물, 노랑 전기).
+- 점 1개: 앞 1칸을 칩니다. 점 2개: 2칸을 한 번에 쳐서 구멍을 넘어가요(바위엔 막힘).
+- Y 모양(갈래): 앞쪽 대각선 두 칸으로 퍼집니다.
+- 구슬: 친 방향으로 굴러가다 처음 부딪힌 것에서 멈춰요.
+- 속성은 연쇄를 따라 이어져요. 무속성 도미노는 앞에서 온 속성을 그대로 전해요.
+- [color=#3aa0ff]물[/color]에 맞은 적은 쓰러지든 버티든 1칸 밀려나요. 구멍·물·용암으로 밀리면 빠져요.
+- [color=#3aa0ff]물[/color]이 지나간 칸은 젖어요. 젖은 길에 [color=#ffd23f]전기[/color]가 닿으면 이어진 젖은 길 전체와 바로 옆 적이 감전!
+- [color=#ff6b3d]불[/color]과 [color=#3aa0ff]물[/color]이 만나면 증기: 속성이 사라져요.
+- 약점이면 피해 2, 면역이면 피해 0.
+
+[color=#ffd23f]테마와 지형[/color]
+- 1~2 노말 → 3~4 연못 → 5~6 전기공사 → 7~8 용암 → 9 보스.
+- 물칸: 못 세워요. 물 연쇄만 건너요. 초록 연잎에는 세울 수 있어요.
+- 전선: 전기가 닿으면 이어진 전선 전체에 한 번에. 위에 선 도미노는 전기를 띠고 넘어져요.
+- 물웅덩이: 전기가 닿으면 이어진 웅덩이 위 적이 모두 감전돼요.
+- 나무더미: 불이 닿으면 이어진 나무를 타고 옆으로 번져요. 용암칸은 불만 건너요.
+- 보스: 맞을 때마다 약점이 정해진 순서로 바뀌어요.
+
+모든 맵은 지금 가방의 도미노로 정답 배치를 먼저 깔고 만들어서, 모든 적을 한 번에 잡는 방법이 항상 있어요."""

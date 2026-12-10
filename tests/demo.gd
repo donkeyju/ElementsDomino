@@ -1,0 +1,70 @@
+# 시험용 자동 플레이: 정답 배치를 놓고 밀어서 연출을 확인해요.
+# 실행 예: godot --write-movie out.avi --fixed-fps 30 -- --demo --stage=5
+extends Node
+
+var t := 0
+var main
+
+func _ready() -> void:
+	main = get_parent()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--stage="):
+			main.stage = int(a.split("=")[1])
+			main.dev_fill()
+			main.start_stage()
+
+func _process(_d: float) -> void:
+	t += 1
+	if t == 20:
+		main.get_viewport().get_texture().get_image().save_png("/tmp/shot_empty.png")
+	if t == 21:
+		# 터치 시험: 밀기 칸을 누르고 오른쪽으로 끌었다 떼기 → 오른쪽을 보는 도미노가 서야 함
+		var W: int = main.map.W
+		for k in main.map.cells.size():
+			if main.map.cells[k].push:
+				var sp: Vector2 = main.cpos(k % W, k / W)
+				_mouse(sp, true)
+				_move(sp + Vector2(30, 0))
+				_mouse(sp + Vector2(30, 0), false)
+				var d = main.dom_at(k % W, k / W)
+				print("터치 시험: ", "성공 (방향 %d)" % d.dir if d else "실패")
+				if d:
+					main.take_back(d)
+				break
+	if t == 25:
+		# 정답 배치를 손패에서 꺼내 놓기
+		for turn in main.map.sol:
+			for s in turn:
+				var p = null
+				for h in main.hand:
+					if h.id == s.p.id:
+						p = h
+				if p == null:
+					continue
+				main.hand.erase(p)
+				main.map.doms.append({x = s.x, y = s.y, dir = s.dir, p = p})
+		main.board.build_dynamic()
+		main.ui()
+	if t == 45:
+		main.get_viewport().get_texture().get_image().save_png("/tmp/shot_place.png")
+	if t == 50:
+		main.try_push()
+	if t > 50 and main.phase == "result" and not has_meta("r"):
+		set_meta("r", t)
+	if has_meta("r") and t == get_meta("r") + 15:
+		main.get_viewport().get_texture().get_image().save_png("/tmp/shot_result.png")
+		get_tree().quit()
+	if t > 2000:
+		get_tree().quit()
+
+func _mouse(p: Vector2, pressed: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = pressed
+	e.position = p
+	main._unhandled_input(e)
+
+func _move(p: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = p
+	main._unhandled_input(e)

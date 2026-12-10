@@ -1,0 +1,441 @@
+# ===== 3D 보드 =====
+# 맵(바닥, 지형), 도미노, 적, 구슬을 3D로 그리고 카메라를 움직여요.
+# 화면 전체를 작은 해상도(640x360)로 그린 뒤 정수배로 키우기 때문에 3D도 도트처럼 보여요.
+#  좌표: 판의 x칸 → 3D의 X, 판의 y칸 → 3D의 Z(화면 앞쪽), 높이 → Y
+class_name Board
+extends Node3D
+
+const FLOOR := {
+	normal = [Color("#3a4157"), Color("#434b63")], pond = [Color("#34506a"), Color("#3b5874")],
+	elec = [Color("#45465a"), Color("#4e4f63")], lava = [Color("#4b3833"), Color("#54403a")],
+	boss = [Color("#3d3550"), Color("#463c5a")],
+}
+const FIXED_COL := Color("#a59d8c")
+
+var cam: Camera3D
+var terrain: Node3D
+var dyn: Node3D
+var fxn: Node3D
+var m: Dictionary = {}
+var dom_nodes := []      # m.doms와 같은 순서의 도미노 노드
+var en_nodes := []       # m.enemies와 같은 순서의 적 그림
+var ball_nodes := []
+var trail_nodes := []    # [노드, 나타나는 때]
+var liquid_strips := []  # 물·용암 위에서 흘러가는 밝은 줄
+var ghost: Node3D = null
+var sol_nodes := []
+var _mats := {}
+
+# 카메라 상태 (지금 값과 목표 값 사이를 부드럽게 따라감)
+var pitch := 50.0        # 내려다보는 각도 (90 = 바로 위)
+var size := 8.0          # 화면 세로에 보이는 칸 수
+var focus := Vector3.ZERO
+var off := Vector2.ZERO  # 화면 안에서 보드를 옮기는 양 (도구 줄을 피하려고)
+var shake := 0.0
+
+func _ready() -> void:
+	cam = Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.near = 0.1
+	cam.far = 200
+	add_child(cam)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -35, 0)
+	sun.light_energy = 0.75
+	sun.shadow_enabled = true
+	sun.shadow_opacity = 0.55
+	sun.directional_shadow_max_distance = 40
+	add_child(sun)
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color("#141620")
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("#aab0d0")
+	e.ambient_light_energy = 0.45
+	env.environment = e
+	add_child(env)
+	terrain = Node3D.new()
+	add_child(terrain)
+	dyn = Node3D.new()
+	add_child(dyn)
+	fxn = Node3D.new()
+	add_child(fxn)
+
+# 같은 색 재질은 한 번만 만들어 돌려 씀
+func mat(c: Color, unshaded := false) -> StandardMaterial3D:
+	var k := c.to_html() + ("u" if unshaded else "")
+	if _mats.has(k):
+		return _mats[k]
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = c
+	mt.roughness = 1.0
+	mt.metallic_specular = 0.0
+	if unshaded:
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if c.a < 1.0:
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.shadow_enabled = false
+	_mats[k] = mt
+	return mt
+
+func box(parent: Node3D, sz: Vector3, p: Vector3, c: Color, unshaded := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = sz
+	mi.mesh = bm
+	mi.position = p
+	mi.material_override = mat(c, unshaded)
+	parent.add_child(mi)
+	return mi
+
+func disc(parent: Node3D, r: float, h: float, p: Vector3, c: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = h
+	cm.radial_segments = 12
+	mi.mesh = cm
+	mi.position = p
+	mi.material_override = mat(c)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+static func clear(n: Node) -> void:
+	for c in n.get_children():
+		c.queue_free()
+
+# ----- 바닥과 지형 (판이 바뀔 때마다 새로 만듦) -----
+func build_terrain(map: Dictionary) -> void:
+	m = map
+	clear(terrain)
+	liquid_strips.clear()
+	var W: int = m.W
+	var H: int = m.H
+	var fl: Array = FLOOR.get(m.get("theme", "normal"), FLOOR.normal)
+	# 판 몸통
+	box(terrain, Vector3(W + 0.3, 0.6, H + 0.3), Vector3(W / 2.0, -0.42, H / 2.0), Color("#11131a"))
+	for y in H:
+		for x in W:
+			var c: Dictionary = m.cells[y * W + x]
+			var p := Vector3(x + 0.5, 0, y + 0.5)
+			var t: String = c.t
+			if t == "hole":
+				box(terrain, Vector3(1, 0.1, 1), p + Vector3(0, -0.45, 0), Color("#07080c"))
+				continue
+			if t == "water" or t == "lily" or t == "lava":
+				var lv := t == "lava"
+				box(terrain, Vector3(1, 0.1, 1), p + Vector3(0, -0.13, 0), Color("#b8431c") if lv else Color("#2d6fb3"), lv)
+				var sc := Color("#f08a3c") if lv else Color("#5aa7e6")
+				for j in 2:
+					var s := box(terrain, Vector3(0.28, 0.02, 0.08), p + Vector3(0, -0.07, -0.2 + j * 0.4), sc, true)
+					s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					liquid_strips.append([s, x + 0.5, (x * 0.37 + y * 0.21 + j * 0.5), lv])
+				if t == "lily":
+					disc(terrain, 0.4, 0.04, p + Vector3(0, -0.05, 0), Color("#4fae4a"))
+				continue
+			box(terrain, Vector3(1, 0.1, 1), p + Vector3(0, -0.05, 0), fl[(x + y) % 2])
+			if c.push:
+				var pm := MeshInstance3D.new()
+				var plane := PlaneMesh.new()
+				plane.size = Vector2(0.9, 0.9)
+				pm.mesh = plane
+				var sm := StandardMaterial3D.new()
+				sm.albedo_texture = Sprites.stripes()
+				sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+				sm.uv1_scale = Vector3(2, 2, 1)
+				sm.roughness = 1.0
+				pm.material_override = sm
+				pm.position = p + Vector3(0, 0.004, 0)
+				terrain.add_child(pm)
+			if t == "puddle":
+				disc(terrain, 0.44, 0.02, p + Vector3(0, 0.005, 0), Color(0.23, 0.56, 0.82, 0.7))
+			elif t == "wire":
+				var isw := func(i, j): return i >= 0 and j >= 0 and i < W and j < H and m.cells[j * W + i].t == "wire"
+				for dv in Rules.DIRS:
+					if isw.call(x + dv.x, y + dv.y):
+						box(terrain, Vector3(0.5 if dv.x != 0 else 0.1, 0.04, 0.5 if dv.y != 0 else 0.1), p + Vector3(dv.x * 0.25, 0.02, dv.y * 0.25), Color("#d9b23a"))
+				box(terrain, Vector3(0.2, 0.08, 0.2), p + Vector3(0, 0.04, 0), Color("#8a6f20"))
+			elif t == "rock":
+				box(terrain, Vector3(0.7, 0.4, 0.74), p + Vector3(0, 0.2, 0), Color("#8d8f99"))
+				box(terrain, Vector3(0.32, 0.62, 0.36), p + Vector3(-0.08, 0.31, -0.1), Color("#a2a4ad"))
+			elif t == "wood":
+				box(terrain, Vector3(0.8, 0.22, 0.22), p + Vector3(0, 0.11, 0.2), Color("#8a5a2b"))
+				box(terrain, Vector3(0.8, 0.22, 0.22), p + Vector3(0, 0.11, -0.2), Color("#8a5a2b"))
+				box(terrain, Vector3(0.22, 0.22, 0.8), p + Vector3(0, 0.33, 0), Color("#a8713a"))
+
+# ----- 도미노 하나 만들기 -----
+#  pivot(칸 가운데, 방향으로 돌림) → tilt(앞쪽 아래 모서리, 넘어질 때 이 축으로 기울어짐) → 몸통
+func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0) -> Node3D:
+	var pivot := Node3D.new()
+	var tilt := Node3D.new()
+	tilt.name = "tilt"
+	pivot.add_child(tilt)
+	var T := 0.36 if fixed else 0.24
+	var Wd := 0.36 if fixed else 0.6
+	var h: float = Rules.KIND[p.k].h
+	var col: Color = FIXED_COL if fixed else Rules.EL[p.el].c
+	col.a = ghost_alpha
+	tilt.position = Vector3(T / 2, 0, 0)
+	var body := box(tilt, Vector3(T, h, Wd), Vector3(-T / 2, h / 2, 0), col)
+	if ghost_alpha < 1.0:
+		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# 크기 표시 점: 1칸=점 1개, 2칸=점 2개(위아래), 갈래=Y 모양 점 3개
+	var dots := []
+	if p.k == "big":
+		dots = [Vector2(0, 0.33), Vector2(0, 0.67)]
+	elif p.k == "split":
+		dots = [Vector2(-0.1, 0.7), Vector2(0.1, 0.7), Vector2(0, 0.4)]
+	else:
+		dots = [Vector2(0, 0.55)]
+	var dc := Color("#1b1d26")
+	dc.a = ghost_alpha
+	for side in [-1, 1]:
+		for dpt in dots:
+			var q := 0.09 if not fixed else 0.08
+			box(tilt, Vector3(0.01, q, q), Vector3(-T / 2 + side * (T / 2 + 0.003), h * dpt.y, dpt.x * Wd / 0.6), dc)
+	parent.add_child(pivot)
+	return pivot
+
+static func fall_angle(p: float) -> float:
+	if p < 1.0:
+		return p * p * PI / 2
+	if p < 1.3:
+		return PI / 2 - 0.12 * sin(PI * (p - 1) / 0.3)
+	return PI / 2
+
+func place_domino(node: Node3D, x: float, y: float, dir: int, th: float) -> void:
+	var f: Vector2i = Rules.DIRS[dir]
+	node.position = Vector3(x + 0.5, 0, y + 0.5)
+	node.rotation = Vector3(0, atan2(-f.y, f.x), 0)
+	(node.get_node("tilt") as Node3D).rotation = Vector3(0, 0, -th)
+
+# ----- 움직이는 것들 (도미노, 적, 구슬) 다시 만들기 -----
+func build_dynamic() -> void:
+	clear(dyn)
+	dom_nodes.clear()
+	en_nodes.clear()
+	ball_nodes.clear()
+	ghost = null
+	for d in m.doms:
+		dom_nodes.append(make_domino(dyn, d.p, d.get("fixed", false)))
+	for e in m.enemies:
+		var s := Sprite3D.new()
+		s.texture = Sprites.tex(e.type, false)
+		var big: bool = e.type == "boss"
+		var sz := 1.25 if big else 0.8
+		s.pixel_size = sz / s.texture.get_width()
+		s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		s.shaded = false
+		s.double_sided = true
+		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		s.set_meta("sz", sz)
+		dyn.add_child(s)
+		# 그림자 대신 발밑 동그란 그늘
+		var sh := disc(s, sz * 0.4, 0.01, Vector3.ZERO, Color(0, 0, 0, 0.35))
+		sh.top_level = true
+		s.set_meta("shadow", sh)
+		en_nodes.append(s)
+	for b in m.balls:
+		var mi := MeshInstance3D.new()
+		var sp := SphereMesh.new()
+		sp.radius = 0.22
+		sp.height = 0.44
+		sp.radial_segments = 12
+		sp.rings = 6
+		mi.mesh = sp
+		mi.material_override = mat(Color("#7fd0f5"))
+		dyn.add_child(mi)
+		ball_nodes.append(mi)
+
+func set_ghost(cell, dir: int, p) -> void:
+	if ghost:
+		ghost.queue_free()
+		ghost = null
+	if cell == null or p == null:
+		return
+	ghost = make_domino(dyn, p, false, 0.45)
+	place_domino(ghost, cell.x, cell.y, dir, 0)
+
+func show_solution(on: bool) -> void:
+	for n in sol_nodes:
+		n.queue_free()
+	sol_nodes.clear()
+	if not on:
+		return
+	for turn in m.sol:
+		for s in turn:
+			var n := make_domino(dyn, s.p, false, 0.4)
+			place_domino(n, s.x, s.y, s.dir, 0)
+			sol_nodes.append(n)
+
+# 연쇄가 지나간 칸에 속성 색을 깔기
+func build_trail(tr: Array) -> void:
+	clear(fxn)
+	trail_nodes.clear()
+	for t in tr:
+		var c: Color = Rules.EL[t.el].c
+		c.a = 0.0
+		var mt := StandardMaterial3D.new()
+		mt.albedo_color = c
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var mi := MeshInstance3D.new()
+		var pl := PlaneMesh.new()
+		pl.size = Vector2(1, 1)
+		mi.mesh = pl
+		mi.material_override = mt
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(t.x + 0.5, 0.008, t.y + 0.5)
+		fxn.add_child(mi)
+		trail_nodes.append([mi, t.t])
+
+# ----- 매 프레임: 연출 시계(at)에 맞춰 모양 바꾸기 -----
+#  anim이 없으면(배치 중) at=아주 큰 값 → 모든 일이 다 끝난 상태로 그림
+func update_frame(at: float, animating: bool, now: float) -> void:
+	for i in dom_nodes.size():
+		if i >= m.doms.size():
+			break
+		var d: Dictionary = m.doms[i]
+		var th := 0.0
+		if d.get("fell", false):
+			th = fall_angle(maxf(0, at - d.fallT) if animating else 9.0)
+		place_domino(dom_nodes[i], d.x, d.y, d.dir, th)
+	for i in en_nodes.size():
+		var e: Dictionary = m.enemies[i]
+		var s: Sprite3D = en_nodes[i]
+		var alpha := 1.0
+		var flash := false
+		if animating and e.has("hits"):
+			for h in e.hits:
+				if at >= h.t and at < h.t + 0.5:
+					flash = int((at - h.t) * 8) % 2 == 0
+		if e.get("dead", false):
+			if not animating:
+				alpha = 0.0
+			elif at > e.deadT + 0.5:
+				alpha = maxf(0, 1 - (at - e.deadT - 0.5) * 1.5)
+		s.visible = alpha > 0
+		(s.get_meta("shadow") as Node3D).visible = alpha > 0
+		if alpha <= 0:
+			continue
+		s.texture = Sprites.tex(e.type, flash)
+		s.modulate = Color(1, 1, 1, alpha)
+		var ep := enemy_pos(e, at, animating)
+		var kx := 0.0
+		if animating and e.has("hits"):
+			for h in e.hits:
+				if at >= h.t and at < h.t + 0.3 and h.dmg:
+					kx = sin((at - h.t) * 60) * 0.06
+		var sz: float = s.get_meta("sz")
+		s.position = Vector3(ep.x + 0.5 + kx, sz / 2, ep.y + 0.55)
+		(s.get_meta("shadow") as Node3D).position = Vector3(ep.x + 0.5, 0.006, ep.y + 0.55)
+	for i in ball_nodes.size():
+		var b: Dictionary = m.balls[i]
+		var mi: MeshInstance3D = ball_nodes[i]
+		var bx: float = b.x
+		var by: float = b.y
+		var z := 0.22
+		var vis := true
+		if animating and b.has("path"):
+			var pa: Array = b.path
+			if at < pa[0].t:
+				bx = pa[0].x
+				by = pa[0].y
+			else:
+				var k := 0
+				while k < pa.size() - 1 and at >= pa[k + 1].t:
+					k += 1
+				var a: Dictionary = pa[k]
+				if k + 1 < pa.size():
+					var n: Dictionary = pa[k + 1]
+					var qq: float = (at - a.t) / (n.t - a.t)
+					bx = lerpf(a.x, n.x, qq)
+					by = lerpf(a.y, n.y, qq)
+					if n.get("hole", false):
+						z = 0.22 - qq * 0.5
+				else:
+					bx = a.x
+					by = a.y
+					if a.get("hole", false):
+						vis = false
+		elif b.get("gone", false):
+			vis = false
+		mi.visible = vis
+		mi.position = Vector3(bx + 0.5, z, by + 0.5)
+	for tn in trail_nodes:
+		var k := clampf((at - tn[1]) * 2, 0, 1) if animating or at > 1e8 else 0.0
+		var mt: StandardMaterial3D = tn[0].material_override
+		mt.albedo_color.a = 0.35 * k
+	for st in liquid_strips:
+		var o: float = fmod(now * (0.4 if st[3] else 0.7) + st[2], 1.0)
+		st[0].position.x = st[1] - 0.3 + 0.6 * o
+
+# 물에 밀린 적: 밀린 때에 맞춰 0.3박자 동안 미끄러지듯 이동
+func enemy_pos(e: Dictionary, at: float, animating: bool) -> Vector2:
+	if not animating or not e.has("path"):
+		return Vector2(e.x, e.y)
+	var ex: float = e.path[0].x
+	var ey: float = e.path[0].y
+	for i in range(1, e.path.size()):
+		var a: Dictionary = e.path[i]
+		if at >= a.t + 0.3:
+			ex = a.x
+			ey = a.y
+		else:
+			if at > a.t:
+				var qq: float = (at - a.t) / 0.3
+				ex = lerpf(ex, a.x, qq)
+				ey = lerpf(ey, a.y, qq)
+			break
+	return Vector2(ex, ey)
+
+# ----- 카메라 -----
+# 판 전체가 화면의 area(도구 줄을 뺀 빈 곳) 안에 꽉 차도록 크기와 위치를 계산
+func fit_params(area: Rect2, vp: Vector2, pit: float) -> Dictionary:
+	var W: float = m.W
+	var H: float = m.H
+	var ph := deg_to_rad(pit)
+	var need_w := W + 0.6
+	var need_h := H * sin(ph) + 1.3 * cos(ph) + 0.5
+	var u := maxf(need_w / area.size.x, need_h / area.size.y)   # 화면 1점 = 몇 칸
+	var c := area.get_center()
+	return {size = u * vp.y, focus = Vector3(W / 2.0, 0.35, H / 2.0), off = Vector2(vp.x / 2 - c.x, c.y - vp.y / 2) * u}
+
+func apply_camera(vp: Vector2) -> void:
+	var ph := deg_to_rad(pitch)
+	var dirv := Vector3(0, sin(ph), cos(ph))
+	cam.size = size
+	var u := size / vp.y
+	var right := Vector3.RIGHT
+	var up := Vector3(0, cos(ph), -sin(ph))
+	var sx := (randf() - 0.5) * 2 * shake * u
+	var sy := (randf() - 0.5) * 2 * shake * u
+	var center := focus + right * (off.x + sx) + up * (off.y + sy)
+	cam.position = center + dirv * 40
+	if pitch > 89.5:
+		cam.look_at(center, Vector3(0, 0, -1))
+	else:
+		cam.look_at(center, Vector3.UP)
+
+# 화면 위치 → 판의 칸 (바닥 평면과 만나는 점)
+func cell_at(screen: Vector2):
+	if m.is_empty():
+		return null
+	var o := cam.project_ray_origin(screen)
+	var n := cam.project_ray_normal(screen)
+	if absf(n.y) < 0.0001:
+		return null
+	var t := -o.y / n.y
+	var p := o + n * t
+	var x := int(floor(p.x))
+	var y := int(floor(p.z))
+	if x >= 0 and y >= 0 and x < m.W and y < m.H:
+		return Vector2i(x, y)
+	return null
+
+func to_screen(p: Vector3) -> Vector2:
+	return cam.unproject_position(p)

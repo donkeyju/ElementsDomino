@@ -1,0 +1,6 @@
+# 고도가 자동으로 만드는 폴더 (올리지 않음)
+.godot/
+*.import
+export/
+*.apk
+*.aab

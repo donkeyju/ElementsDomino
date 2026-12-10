@@ -1,0 +1,1000 @@
+# ===== 게임 규칙 (화면과 상관없는 순수한 계산) =====
+# 브라우저 시제품의 규칙을 그대로 옮겼어요.
+#  - 데이터 표: 속성, 도미노 종류, 적, 스테이지, 테마
+#  - Sim: 도미노 연쇄를 처음부터 끝까지 계산 (실제 플레이, 미리보기, 맵 검사에 모두 씀)
+#  - Gen: 정답 배치를 먼저 깔고 그 연쇄가 닿는 곳에 적을 놓아 맵을 만듦
+class_name Rules
+extends RefCounted
+
+# 방향 번호: 0=오른쪽, 1=아래(화면 앞쪽), 2=왼쪽, 3=위(화면 안쪽)
+const DIRS := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
+const DIAG := [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
+
+# 속성 이름과 색
+const EL := {
+	"": {n = "무속성", c = Color("#efe6d2")},
+	"fire": {n = "불", c = Color("#ff6b3d")},
+	"water": {n = "물", c = Color("#3aa0ff")},
+	"elec": {n = "전기", c = Color("#ffd23f")},
+}
+# 도미노 종류: n=1칸, big=2칸, split=갈래. h = 도미노 높이(칸 단위)
+const KIND := {
+	"n": {n = "1칸", h = 0.8},
+	"big": {n = "2칸", h = 1.55},
+	"split": {n = "갈래", h = 0.8},
+}
+# 적: hp 체력, imm 면역 속성, weak 약점 속성, lv 등장 스테이지
+const FOES := {
+	"slime": {n = "말랑이", hp = 1, imm = "", weak = "", c = Color("#ff8fb1"), lv = 1},
+	"flame": {n = "불씨", hp = 1, imm = "fire", weak = "water", c = Color("#ff7a2f"), lv = 2},
+	"drop": {n = "물방울", hp = 1, imm = "water", weak = "elec", c = Color("#4fb6ff"), lv = 2},
+	"spark": {n = "찌릿", hp = 1, imm = "elec", weak = "fire", c = Color("#ffe14d"), lv = 3},
+	"shell": {n = "껍질돌이", hp = 2, imm = "", weak = "elec", c = Color("#9aa3b5"), lv = 4},
+	"iron": {n = "쇠갑옷", hp = 2, imm = "fire", weak = "elec", c = Color("#8b93a7"), lv = 6},
+	"ice": {n = "얼음돌이", hp = 2, imm = "water", weak = "fire", c = Color("#a5f3fc"), lv = 8},
+	"boss": {n = "왕 큐브", hp = 0, imm = "", weak = "", c = Color("#c86bff"), lv = 99},
+}
+# 스테이지 설정 (가로 화면, 시제품과 같은 크기)
+# ch=밀기 칸(연쇄 줄) 수, len=정답 길이, pre=회색 도미노 비율, ball=구슬 확률, th=테마, sp=테마 지형 확률
+const STAGES := [
+	{W = 7, H = 5, ch = 1, len = [3, 4], rocks = 1, holes = 0, pre = 0.3, th = "normal"},
+	{W = 8, H = 6, ch = 1, len = [5, 7], rocks = 2, holes = 1, pre = 0.5, ball = 0.35, th = "normal"},
+	{W = 9, H = 6, ch = 1, len = [6, 8], rocks = 3, holes = 1, pre = 0.5, ball = 0.25, th = "pond", sp = 0.6},
+	{W = 9, H = 7, ch = 2, len = [4, 6], rocks = 3, holes = 2, pre = 0.45, ball = 0.25, th = "pond", sp = 0.6},
+	{W = 10, H = 7, ch = 1, len = [8, 11], rocks = 4, holes = 2, pre = 0.5, ball = 0.25, th = "elec", sp = 0.6},
+	{W = 10, H = 8, ch = 2, len = [5, 8], rocks = 5, holes = 2, pre = 0.5, ball = 0.25, th = "elec", sp = 0.6},
+	{W = 11, H = 8, ch = 2, len = [6, 9], rocks = 5, holes = 3, pre = 0.5, ball = 0.3, th = "lava", sp = 0.6},
+	{W = 11, H = 9, ch = 2, len = [7, 10], rocks = 6, holes = 3, pre = 0.5, ball = 0.3, th = "lava", sp = 0.6},
+	{W = 11, H = 9, ch = 3, len = [4, 7], rocks = 5, holes = 2, pre = 0.45, boss = true, th = "boss"},
+]
+const TNAME := {normal = "노말", pond = "연못", elec = "전기공사", lava = "용암", boss = "보스"}
+const THE := {pond = "water", elec = "elec", lava = "fire"}     # 테마 속성
+const TFOE := {pond = "flame", elec = "iron", lava = "ice"}     # 테마 적
+# 장식 지형: 빈 칸에 덩어리로 깔림 [지형, 크기]
+const DECOR := {
+	pond = [["water", 4], ["water", 3]],
+	elec = [["puddle", 3], ["wire", 3]],
+	lava = [["lava", 4], ["wood", 2]],
+	boss = [["water", 3], ["lava", 3], ["wire", 3]],
+}
+const LIQ := {water = "water", lava = "fire"}  # 액체 칸: 이 속성 연쇄만 건너감
+const NOSTAND := {hole = 1, rock = 1, water = 1, lava = 1, wood = 1}  # 세울 수 없는 칸
+const THINT := {
+	normal = "밀기 칸에 도미노를 세우고 한 번에 밀어요.",
+	pond = "물칸엔 못 세워요. 물 연쇄만 물을 건너가요. 물에 맞은 적은 1칸 밀려나요.",
+	elec = "전기가 전선에 닿으면 이어진 전선 끝까지 한 번에 가요.",
+	lava = "불이 나무더미에 닿으면 옆으로 번져요. 용암은 불만 건너가요.",
+	boss = "",
+}
+const RELICS := {
+	recycle = {n = "재활용 상자", d = "판이 끝나면 쓰러진 도미노 1개를 돌려받음"},
+	fire = {n = "불꽃 심장", d = "불 피해 +1"},
+	lucky = {n = "행운 동전", d = "캡슐이 4개 나옴"},
+	vital = {n = "튼튼한 몸", d = "최대 체력 +3, 체력 +3"},
+	shock = {n = "피뢰침", d = "감전이 대각선까지 퍼짐"},
+	coin = {n = "복주머니", d = "판이 끝날 때마다 코인 +1"},
+}
+
+static func R(n: int) -> int:
+	return randi() % n if n > 0 else 0
+
+static func pick(a: Array):
+	return a[R(a.size())]
+
+static func pname(p: Dictionary) -> String:
+	return (EL[p.el].n + " " if p.el != "" else "") + KIND[p.k].n + " 도미노"
+
+# 피해 계산: 약점이면 2, 면역이면 0, 아니면 1. 구멍·물·용암에 빠지면(fall) 무조건 쓰러짐
+static func dmg_of(e: Dictionary, el: String, relics: Dictionary) -> int:
+	if el == "fall":
+		return 999
+	if e.type == "?":
+		return 1
+	var f: Dictionary = FOES.get(e.type, {})
+	var imm: String = e.get("imm", f.get("imm", ""))
+	var weak: String = e.get("weak", f.get("weak", ""))
+	if el != "" and imm == el:
+		return 0
+	var b := 1 if (el == "fire" and relics.has("fire")) else 0
+	if el != "" and weak == el:
+		return 2 + b
+	return 1 + b
+
+
+# ===================================================================
+# 연쇄 시뮬레이션
+#  m = 맵(사전), starts = 처음 밀리는 도미노 번호들
+#  결과(out): lines 화살표, hits 적중, fx 효과 글씨, falls 넘어짐, rolls 구슬, moves 밀려남
+#  apply=true면 맵에 결과(넘어짐, 적 체력)를 실제로 반영
+# ===================================================================
+class Sim:
+	var m: Dictionary
+	var W: int
+	var H: int
+	var relics: Dictionary
+	var dom_at := {}
+	var en_at := {}
+	var hp := []
+	var pos := []
+	var balls := {}
+	var rolled := {}
+	var wet := {}
+	var wz := {}
+	var fallen := {}
+	var q := []
+	var cnt := {}
+	var zapped := {}
+	var burnt := {}
+	var out := {lines = [], hits = [], fx = [], falls = [], rolls = [], moves = [], maxT = 0.0}
+
+	func _init(map: Dictionary, rel: Dictionary) -> void:
+		m = map
+		W = map.W
+		H = map.H
+		relics = rel
+		for i in m.doms.size():
+			var d: Dictionary = m.doms[i]
+			if not d.get("fell", false):
+				dom_at[d.y * W + d.x] = i
+		for i in m.balls.size():
+			var b: Dictionary = m.balls[i]
+			if not b.get("gone", false):
+				balls[b.y * W + b.x] = i
+		for i in m.enemies.size():
+			var e: Dictionary = m.enemies[i]
+			hp.append(0)
+			pos.append(Vector2i(e.x, e.y))
+			if not e.get("dead", false):
+				en_at[e.y * W + e.x] = i
+				hp[i] = 999 if e.type == "?" else e.hp
+
+	func inb(x: int, y: int) -> bool:
+		return x >= 0 and y >= 0 and x < W and y < H
+
+	func line(x1, y1, x2, y2, el, k, t) -> void:
+		out.lines.append({x1 = x1, y1 = y1, x2 = x2, y2 = y2, el = el, k = k, t = t})
+
+	func wet_at(k: int, t: float) -> void:
+		if not wet.has(k):
+			wet[k] = t
+
+	# 적이 맞음. v = 맞은 방향 (물이면 그 방향으로 1칸 밀려남)
+	func hit(e: int, el: String, t: float, v = null) -> void:
+		if hp[e] <= 0:
+			return
+		var o: Dictionary = m.enemies[e]
+		if o.has("cyc"):
+			var n: int = o.get("hn", 0) + cnt.get(e, 0)
+			o = o.duplicate()
+			o.weak = o.cyc[n % o.cyc.size()]
+			cnt[e] = cnt.get(e, 0) + 1
+		var dmg := Rules.dmg_of(o, el, relics)
+		hp[e] -= dmg
+		out.hits.append({e = e, el = el, t = t, dmg = dmg})
+		out.maxT = maxf(out.maxT, t)
+		var en: Dictionary = m.enemies[e]
+		# 물에 맞은 적은 쓰러지든 버티든 1칸 밀려남 (보스 제외)
+		if el == "water" and v != null and not en.get("boss", false) and en.type != "boss":
+			knock(e, v, t)
+
+	func knock(e: int, v: Vector2i, t: float) -> void:
+		var p: Vector2i = pos[e]
+		var nx := p.x + v.x
+		var ny := p.y + v.y
+		if not inb(nx, ny):
+			return
+		var nk := ny * W + nx
+		var c: Dictionary = m.cells[nk]
+		if c.t == "rock" or c.t == "wood":
+			return
+		var o: int = en_at.get(nk, -1)
+		if o >= 0 and hp[o] > 0:
+			line(p.x, p.y, nx, ny, "water", "go", t)
+			hit(o, "water", t + 0.3, v)
+			return
+		var dd: int = dom_at.get(nk, -1)
+		if dd >= 0 and not fallen.has(dd):
+			line(p.x, p.y, nx, ny, "water", "go", t)
+			wet_at(nk, t + 0.5)
+			q.append({d = dd, t = t + 0.5, el = "water", from = v})
+			return
+		if balls.has(nk):
+			var bl: int = balls[nk]
+			if not rolled.has(bl):
+				roll(bl, v.x, v.y, "water", t + 0.3)
+			return
+		if en_at.get(p.y * W + p.x, -1) == e:
+			en_at.erase(p.y * W + p.x)
+		pos[e] = Vector2i(nx, ny)
+		out.moves.append({e = e, t = t, x = nx, y = ny})
+		if c.t == "hole" or LIQ.has(c.t):
+			out.fx.append({x = nx, y = ny, t = t + 0.3, txt = "치익!" if c.t == "lava" else "퐁당!"})
+			hit(e, "fall", t + 0.3)
+		else:
+			en_at[nk] = e
+
+	# 젖은 길 감전: 이어진(대각선 포함) 젖은 칸 전체 + 그 칸과 바로 옆 적이 전기 피해
+	func wet_zap(k0: int, t: float) -> bool:
+		if not wet.has(k0) or wz.has(k0):
+			return false
+		wz[k0] = true
+		var net := [k0]
+		var done := {}
+		var adj: Array = [Vector2i.ZERO] + DIRS
+		if relics.has("shock"):
+			adj += DIAG
+		out.fx.append({x = k0 % W, y = k0 / W, t = t, txt = "감전!"})
+		var i := 0
+		while i < net.size():
+			var k: int = net[i]
+			var x := k % W
+			var y := k / W
+			for a in adj:
+				var nx: int = x + a.x
+				var ny: int = y + a.y
+				if not inb(nx, ny):
+					continue
+				var e: int = en_at.get(ny * W + nx, -1)
+				if e >= 0 and hp[e] > 0 and not done.has(e):
+					done[e] = true
+					line(x, y, nx, ny, "elec", "shock", t)
+					hit(e, "elec", t + 0.5)
+			for a in DIRS + DIAG:
+				var nx: int = x + a.x
+				var ny: int = y + a.y
+				var nk := ny * W + nx
+				if inb(nx, ny) and wet.has(nk) and wet[nk] <= t and not wz.has(nk):
+					wz[nk] = true
+					net.append(nk)
+					line(x, y, nx, ny, "elec", "go", t)
+			i += 1
+		out.maxT = maxf(out.maxT, t + 1)
+		return true
+
+	# 구슬: 친 방향으로 일직선으로 굴러가다 처음 부딪힌 것에서 멈춤
+	func roll(b: int, vx: int, vy: int, el: String, t0: float) -> void:
+		rolled[b] = true
+		var bb: Dictionary = m.balls[b]
+		balls.erase(bb.y * W + bb.x)
+		var x: int = bb.x
+		var y: int = bb.y
+		var t := t0
+		var path := [{x = x, y = y, t = t}]
+		for i in 40:
+			var nx := x + vx
+			var ny := y + vy
+			if not inb(nx, ny):
+				break
+			var k := ny * W + nx
+			var c: Dictionary = m.cells[k]
+			if c.t == "rock" or c.t == "wood":
+				break
+			if c.t == "hole" or LIQ.has(c.t):
+				line(x, y, nx, ny, el, "go", t)
+				x = nx
+				y = ny
+				t += 0.5
+				path.append({x = x, y = y, t = t, hole = true})
+				break
+			var e: int = en_at.get(k, -1)
+			if e >= 0 and hp[e] > 0:
+				line(x, y, nx, ny, el, "go", t)
+				hit(e, el, t + 0.5, Vector2i(vx, vy))
+				break
+			var dd: int = dom_at.get(k, -1)
+			if dd >= 0 and not fallen.has(dd):
+				line(x, y, nx, ny, el, "go", t)
+				if el == "water":
+					wet_at(k, t + 0.5)
+				q.append({d = dd, t = t + 0.5, el = el, from = Vector2i(vx, vy)})
+				break
+			if balls.has(k):
+				break
+			line(x, y, nx, ny, el, "go", t)
+			x = nx
+			y = ny
+			t += 0.5
+			path.append({x = x, y = y, t = t})
+		out.rolls.append({b = b, path = path, el = el})
+		out.maxT = maxf(out.maxT, t + 0.5)
+
+	# 전기: 전선이나 물웅덩이에 닿으면 이어진 같은 칸 전체에 한꺼번에 퍼짐
+	func zap(k0: int, t: float) -> bool:
+		var tt: String = m.cells[k0].t
+		if (tt != "wire" and tt != "puddle") or zapped.has(k0):
+			return false
+		var net := [k0]
+		zapped[k0] = true
+		out.fx.append({x = k0 % W, y = k0 / W, t = t, txt = "찌릿!" if tt == "wire" else "감전!"})
+		var i := 0
+		while i < net.size():
+			var k: int = net[i]
+			var x := k % W
+			var y := k / W
+			var e: int = en_at.get(k, -1)
+			if e >= 0 and hp[e] > 0:
+				hit(e, "elec", t)
+			if tt == "wire":
+				var dd: int = dom_at.get(k, -1)
+				if dd >= 0 and not fallen.has(dd):
+					q.append({d = dd, t = t, el = "elec", from = null})
+			for a in DIRS:
+				var nx: int = x + a.x
+				var ny: int = y + a.y
+				var nk := ny * W + nx
+				if inb(nx, ny) and m.cells[nk].t == tt and not zapped.has(nk):
+					zapped[nk] = true
+					net.append(nk)
+					line(x, y, nx, ny, "elec", "go", t)
+			i += 1
+		out.maxT = maxf(out.maxT, t + 1)
+		return true
+
+	# 불: 나무더미에 닿으면 이어진 나무가 0.5박자씩 차례로 타고, 옆 칸(상하좌우)으로 번짐
+	func burn(k0: int, t: float) -> void:
+		if burnt.has(k0):
+			return
+		burnt[k0] = true
+		var bq := [[k0, t]]
+		out.fx.append({x = k0 % W, y = k0 / W, t = t, txt = "화르륵!"})
+		var i := 0
+		while i < bq.size():
+			var k: int = bq[i][0]
+			var T: float = bq[i][1]
+			var x := k % W
+			var y := k / W
+			out.maxT = maxf(out.maxT, T + 1)
+			for a in DIRS:
+				var nx: int = x + a.x
+				var ny: int = y + a.y
+				if not inb(nx, ny):
+					continue
+				var nk := ny * W + nx
+				if m.cells[nk].t == "wood":
+					if not burnt.has(nk):
+						burnt[nk] = true
+						line(x, y, nx, ny, "fire", "go", T)
+						bq.append([nk, T + 0.5])
+				else:
+					touch(x, y, nx, ny, "fire", T, 0.5, true)
+			i += 1
+
+	# (x0,y0)에서 (x,y) 칸을 침. t=치기 시작한 때, dt=닿기까지 걸리는 박자
+	# soft=번지는 불처럼 빈 칸엔 선을 안 그림. 막히면 "block"을 돌려줌
+	func touch(x0: int, y0: int, x: int, y: int, el: String, t: float, dt: float, soft: bool) -> String:
+		if not inb(x, y):
+			if not soft:
+				line(x0, y0, x, y, el, "out", t)
+			return "block"
+		var k := y * W + x
+		var c: Dictionary = m.cells[k]
+		var vx := signi(x - x0)
+		var vy := signi(y - y0)
+		if c.t == "rock":
+			if not soft:
+				line(x0, y0, x, y, el, "rock", t)
+			return "block"
+		if c.t == "wood":
+			if el == "fire":
+				line(x0, y0, x, y, el, "go", t)
+				burn(k, t + dt)
+			elif not soft:
+				line(x0, y0, x, y, el, "rock", t)
+			return "block"
+		if LIQ.has(c.t):
+			if el != LIQ[c.t]:
+				if not soft:
+					line(x0, y0, x, y, el, "rock", t)
+				return "block"
+			line(x0, y0, x, y, el, "go", t)
+			out.fx.append({x = x, y = y, t = t + dt, txt = "첨벙!" if c.t == "water" else "지글!"})
+			var x2 := x
+			var y2 := y
+			var T := t + dt
+			while inb(x2 + vx, y2 + vy) and m.cells[(y2 + vy) * W + x2 + vx].t == c.t:
+				line(x2, y2, x2 + vx, y2 + vy, el, "go", T)
+				x2 += vx
+				y2 += vy
+				T += 0.4
+			touch(x2, y2, x2 + vx, y2 + vy, el, T, dt, false)
+			return "block"
+		var bl: int = balls.get(k, -1)
+		var e: int = en_at.get(k, -1)
+		var dd: int = dom_at.get(k, -1)
+		var live: bool = (bl >= 0 and not rolled.has(bl)) or (e >= 0 and hp[e] > 0) or (dd >= 0 and not fallen.has(dd))
+		if not soft or live:
+			line(x0, y0, x, y, el, "go", t)
+		if el == "water":
+			wet_at(k, t + dt)
+		var zp := false
+		if el == "elec":
+			var a := zap(k, t + dt)
+			var b := wet_zap(k, t + dt)
+			zp = a or b
+		if bl >= 0 and not rolled.has(bl):
+			roll(bl, vx, vy, el, t + dt)
+			return ""
+		if e >= 0 and hp[e] > 0:
+			if not zp:
+				hit(e, el, t + dt, Vector2i(vx, vy))
+			return ""
+		if dd >= 0 and not fallen.has(dd):
+			q.append({d = dd, t = t + dt, el = el, from = Vector2i(vx, vy)})
+		return ""
+
+	func run(starts: Array, apply: bool) -> Dictionary:
+		for s in starts:
+			q.append({d = s, t = 0.0, el = "", from = null})
+		while q.size() > 0:
+			# 가장 먼저 일어나는 일부터 처리 (젖은 칸이 감전보다 먼저 생기도록)
+			var bi := 0
+			for i in range(1, q.size()):
+				if q[i].t < q[bi].t:
+					bi = i
+			var it: Dictionary = q.pop_at(bi)
+			var di: int = it.d
+			if fallen.has(di):
+				continue
+			fallen[di] = true
+			var d: Dictionary = m.doms[di]
+			var t: float = it.t
+			var in_el: String = it.el
+			var el := in_el
+			var own: String = d.p.el
+			var shock := false
+			if own != "":
+				if (in_el == "fire" and own == "water") or (in_el == "water" and own == "fire"):
+					el = ""
+					out.fx.append({x = d.x, y = d.y, t = t, txt = "증기!"})
+				else:
+					if in_el == "water" and own == "elec":
+						shock = true
+						out.fx.append({x = d.x, y = d.y, t = t, txt = "감전!"})
+					el = own
+			var fall := {d = di, t = t, el = el, dir = d.dir}
+			out.falls.append(fall)
+			out.maxT = maxf(out.maxT, t + 1)
+			# 회색(중립) 도미노는 맞은 방향 그대로 넘어감
+			var from = it.from
+			if d.get("fixed", false) and from != null and ((from.x != 0) != (from.y != 0)):
+				fall.dir = DIRS.find(from)
+			var f: Vector2i = DIRS[fall.dir]
+			var s := Vector2i(-f.y, f.x)
+			if in_el == "water" or el == "water":
+				wet_at(d.y * W + d.x, t)
+			if shock:
+				wet_zap(d.y * W + d.x, t)
+			if el == "elec":
+				zap(d.y * W + d.x, t + 0.5)
+			if d.p.k == "big":
+				if touch(d.x, d.y, d.x + f.x, d.y + f.y, el, t, 1, false) != "block":
+					touch(d.x, d.y, d.x + 2 * f.x, d.y + 2 * f.y, el, t, 1, false)
+			elif d.p.k == "split":
+				touch(d.x, d.y, d.x + f.x + s.x, d.y + f.y + s.y, el, t, 1, false)
+				touch(d.x, d.y, d.x + f.x - s.x, d.y + f.y - s.y, el, t, 1, false)
+			else:
+				touch(d.x, d.y, d.x + f.x, d.y + f.y, el, t, 1, false)
+		if apply:
+			for r in out.rolls:
+				var L: Dictionary = r.path[-1]
+				var b: Dictionary = m.balls[r.b]
+				b.path = r.path
+				b.x = L.x
+				b.y = L.y
+				if L.get("hole", false):
+					b.gone = true
+			for fl in out.falls:
+				var d: Dictionary = m.doms[fl.d]
+				d.dir = fl.dir
+				d.fell = true
+				d.fallT = fl.t
+				d.fallEl = fl.el
+			for mv in out.moves:
+				var e: Dictionary = m.enemies[mv.e]
+				if not e.has("path"):
+					e.path = [{x = e.x, y = e.y, t = -1.0}]
+				e.path.append({x = mv.x, y = mv.y, t = mv.t})
+				e.x = mv.x
+				e.y = mv.y
+			for h in out.hits:
+				var e: Dictionary = m.enemies[h.e]
+				if not e.has("hits"):
+					e.hits = []
+				e.hits.append({t = h.t, dmg = h.dmg, el = h.el})
+				if e.type == "?":
+					continue
+				if e.has("cyc"):
+					e.hn = e.get("hn", 0) + 1
+					e.weak = e.cyc[e.hn % e.cyc.size()]
+				e.hp -= h.dmg
+				if e.hp <= 0 and not e.get("dead", false):
+					e.dead = true
+					e.deadT = h.t
+		return out
+
+
+static func simulate(m: Dictionary, starts: Array, apply: bool, relics: Dictionary) -> Dictionary:
+	return Sim.new(m, relics).run(starts, apply)
+
+
+# ===================================================================
+# 맵 만들기: 가방(손패) → 정답 배치 → 그 길목에 적
+# ===================================================================
+const FIXP := {k = "n", el = "", fixed = true}
+const FIXS := {k = "split", el = "", fixed = true}
+
+class Gen:
+	var st: int
+	var cfg: Dictionary
+	var hand: Array
+	var relics: Dictionary
+	var W: int
+	var H: int
+	var cells := []
+	var balls := []
+	var res := {}
+	var phs := []
+	var boss = null
+
+	func key(x: int, y: int) -> int:
+		return y * W + x
+
+	func inb(x: int, y: int) -> bool:
+		return x >= 0 and y >= 0 and x < W and y < H
+
+	func is_free(p: Vector2i) -> bool:
+		return inb(p.x, p.y) and not res.has(key(p.x, p.y))
+
+	func isb(p: Vector2i) -> bool:
+		return boss != null and p == boss
+
+	func ph(p: Vector2i) -> void:
+		res[key(p.x, p.y)] = true
+		phs.append(p)
+
+	func rs(p: Vector2i) -> void:
+		res[key(p.x, p.y)] = true
+
+	func setc(p: Vector2i, t: String) -> void:
+		cells[key(p.x, p.y)].t = t
+
+	# 테마 지형을 정답 길에 끼워 넣기. t=도미노가 칠 칸, f=앞, s=옆
+	# 성공하면 {c=다음 위치, d=새 방향}, "stop"이면 그 줄 끝, null이면 실패(보통 길로)
+	func themed(t: Vector2i, f: Vector2i, s: Vector2i, i: int, steps: int):
+		var th: String = cfg.th
+		var end := randf() < 0.3 or i >= steps - 2
+		if th == "lava" and randf() < 0.5:
+			# 나무더미: 불이 옆으로 번져서 연쇄가 꺾임
+			var sg := 1 if randf() < 0.5 else -1
+			var n := t + s * sg
+			if not is_free(n):
+				return null
+			setc(t, "wood")
+			rs(t)
+			var o := t - s * sg
+			if is_free(o) and randf() < 0.6:
+				ph(o)
+			if end:
+				ph(n)
+				return "stop"
+			rs(n)
+			return {c = n, d = DIRS.find(s * sg)}
+		if th == "pond" and randf() < 0.55:
+			# 물에 밀리는 적: 뒤가 물이면 빠뜨리고, 뒤에 도미노가 있으면 그걸 넘어뜨림
+			var z := t + f
+			if not is_free(z):
+				return null
+			ph(t)
+			if end or randf() < 0.5:
+				setc(z, "water")
+				rs(z)
+				return "stop"
+			rs(z)
+			return {c = z}
+		if th == "pond" or th == "lava":
+			# 물칸/용암칸 건너기
+			var L := 1 + Rules.R(3)
+			var z := t + f * L
+			if not is_free(z) or not run_t(t, f, L, "water" if th == "pond" else "lava"):
+				return null
+			if end:
+				ph(z)
+				return "stop"
+			rs(z)
+			return {c = z}
+		if th == "elec":
+			# 전선: 끝 칸에 선 것까지 한 번에 전기가 감
+			var L := 3 + Rules.R(3)
+			if not run_t(t, f, L, "wire"):
+				return null
+			var z := t + f * (L - 1)
+			if end:
+				ph(z)
+				return "stop"
+			return {c = z}
+		return null
+
+	func run_t(t: Vector2i, f: Vector2i, n: int, tt: String) -> bool:
+		for j in n:
+			if not is_free(t + f * j):
+				return false
+		for j in n:
+			setc(t + f * j, tt)
+			rs(t + f * j)
+		return true
+
+	# 물웅덩이: 줄 끝에 웅덩이를 깔고 그 위에 적 여럿
+	func puddle(t: Vector2i) -> void:
+		setc(t, "puddle")
+		ph(t)
+		var fr := [t]
+		var n := 2 + Rules.R(3)
+		var got := 0
+		while fr.size() > 0 and got < n:
+			var a: Vector2i = fr.pop_at(Rules.R(fr.size()))
+			var ds := DIRS.duplicate()
+			ds.shuffle()
+			for dv in ds:
+				var b: Vector2i = a + dv
+				if got < n and is_free(b):
+					setc(b, "puddle")
+					got += 1
+					if randf() < 0.55:
+						ph(b)
+					else:
+						rs(b)
+					fr.append(b)
+
+	func blob(tt: String, n: int) -> void:
+		var pool := []
+		for k in W * H:
+			if not res.has(k):
+				pool.append(k)
+		if pool.is_empty():
+			return
+		pool.shuffle()
+		var fr := [pool[0]]
+		var got := 0
+		while fr.size() > 0 and got < n:
+			var k: int = fr.pop_at(Rules.R(fr.size()))
+			if res.has(k):
+				continue
+			res[k] = true
+			cells[k].t = tt
+			got += 1
+			var x := k % W
+			var y := k / W
+			for dv in DIRS:
+				if inb(x + dv.x, y + dv.y) and not res.has(key(x + dv.x, y + dv.y)):
+					fr.append(key(x + dv.x, y + dv.y))
+
+	func try_gen(strict: bool):
+		W = cfg.W
+		H = cfg.H
+		cells = []
+		for i in W * H:
+			cells.append({t = "f", push = false})
+		var sol := []
+		var avail := []
+		for i in hand.size():
+			avail.append(i)
+		avail.shuffle()
+		var te: String = THE.get(cfg.th, "")
+		if te != "":
+			for j in avail.size():
+				if hand[avail[j]].el == te:
+					avail.append(avail.pop_at(j))
+					break
+		var pre: float = cfg.get("pre", 0.0)
+		boss = Vector2i(W >> 1, H >> 1) if cfg.get("boss", false) else null
+		if boss != null:
+			rs(boss)
+		for ti in cfg.ch:
+			var left: int = cfg.ch - ti - 1
+			var max_s: int = avail.size() - left
+			var steps: int = cfg.len[0] + Rules.R(cfg.len[1] - cfg.len[0] + 1)
+			steps = mini(steps, int(floor(max_s / (1.0 - pre))))
+			if steps < 1:
+				return null
+			var sp := Vector2i.ZERO
+			var tries := 0
+			while true:
+				sp = Vector2i(Rules.R(W), Rules.R(H))
+				tries += 1
+				var bad := not is_free(sp) or (boss != null and absi(sp.x - boss.x) + absi(sp.y - boss.y) < 3)
+				if not bad or tries >= 60:
+					break
+			if not is_free(sp):
+				return null
+			rs(sp)
+			cells[key(sp.x, sp.y)].push = true
+			var c := sp
+			var d := Rules.R(4)
+			var hit_boss := false
+			var prev_k := ""
+			var cel := ""
+			var turn := []
+			var i := 0
+			while i < steps and not hit_boss:
+				var fx: bool = i > 0 and prev_k != "split" and pre > 0 and randf() < pre
+				if fx:
+					pass
+				elif boss != null:
+					var o := [0, 1, 2, 3]
+					o.shuffle()
+					var bd := func(a): return absi(c.x + DIRS[a].x - boss.x) + absi(c.y + DIRS[a].y - boss.y)
+					o.sort_custom(func(a, b): return bd.call(a) < bd.call(b))
+					d = o[0] if randf() < 0.8 else o[1]
+				elif i > 0 and randf() < 0.4:
+					d = (d + (1 if randf() < 0.5 else 3)) % 4
+				var pi := -1
+				var p: Dictionary = FIXS if randf() < 0.35 else FIXP
+				if not fx:
+					if avail.is_empty():
+						return null
+					pi = avail.pop_back()
+					p = hand[pi]
+				turn.append({x = c.x, y = c.y, pi = pi, dir = d, fixed = fx, fp = p})
+				prev_k = p.k
+				if p.el != "":
+					cel = "" if (cel == "fire" and p.el == "water") or (cel == "water" and p.el == "fire") else p.el
+				var f: Vector2i = DIRS[d]
+				var s := Vector2i(-f.y, f.x)
+				var last := i == steps - 1
+				if p.k == "n":
+					var t := c + f
+					if isb(t):
+						hit_boss = true
+						break
+					if not is_free(t):
+						return null
+					if not last and boss == null and cel != "" and THE.get(cfg.th, "") == cel and randf() < cfg.get("sp", 0.0):
+						var r = themed(t, f, s, i, steps)
+						if typeof(r) == TYPE_STRING and r == "stop":
+							break
+						if typeof(r) == TYPE_DICTIONARY:
+							c = r.c
+							if r.has("d") and r.d >= 0:
+								d = r.d
+							i += 1
+							continue
+					if not last and boss == null and cfg.get("ball", 0.0) > 0 and randf() < cfg.get("ball", 0.0):
+						var L := 2 + Rules.R(3)
+						var ok := true
+						for j in range(1, L + 2):
+							if not is_free(t + f * j):
+								ok = false
+						if ok:
+							balls.append({x = t.x, y = t.y})
+							rs(t)
+							for j in range(1, L + 1):
+								rs(t + f * j)
+							var z := t + f * (L + 1)
+							if randf() < 0.4 or i >= steps - 2:
+								ph(z)
+								break
+							rs(z)
+							c = z
+							i += 1
+							continue
+					if last:
+						if boss != null:
+							return null
+						if cfg.th == "elec" and cel == "elec" and randf() < 0.7:
+							puddle(t)
+						else:
+							ph(t)
+					else:
+						rs(t)
+						c = t
+				elif p.k == "big":
+					var a := c + f
+					var b := c + f * 2
+					if isb(a) or isb(b):
+						var o := b if isb(a) else a
+						if inb(o.x, o.y):
+							if not is_free(o):
+								return null
+							if randf() < 0.5:
+								ph(o)
+							else:
+								rs(o)
+						hit_boss = true
+						break
+					if not is_free(a) or not is_free(b):
+						return null
+					if last:
+						if boss != null:
+							return null
+						ph(a)
+						ph(b)
+					else:
+						var r := randf()
+						if r < 0.45:
+							setc(a, "hole")
+							rs(a)
+						elif r < 0.75:
+							ph(a)
+						else:
+							rs(a)
+						rs(b)
+						c = b
+				else:
+					var b1 := c + f + s
+					var b2 := c + f - s
+					if isb(b1) or isb(b2):
+						var o := b2 if isb(b1) else b1
+						if inb(o.x, o.y):
+							if not is_free(o):
+								return null
+							ph(o)
+						hit_boss = true
+						break
+					if not is_free(b1) or not is_free(b2):
+						return null
+					if last:
+						if boss != null:
+							return null
+						ph(b1)
+						ph(b2)
+					else:
+						var e1 := b1
+						var n1 := b2
+						if randf() >= 0.5:
+							e1 = b2
+							n1 = b1
+						if randf() < 0.7:
+							ph(e1)
+						else:
+							rs(e1)
+						rs(n1)
+						c = n1
+				i += 1
+			if boss != null and not hit_boss:
+				return null
+			sol.append(turn)
+		var nsol := 0
+		for t in sol:
+			nsol += t.size()
+		if strict and boss == null and nsol < mini(cfg.len[0] * cfg.ch, int(floor(hand.size() / (1.0 - pre)))):
+			return null
+		# 장식 지형과 장애물 (정답 길은 건드리지 않음)
+		for bl in DECOR.get(cfg.th, []):
+			blob(bl[0], bl[1] + Rules.R(2))
+		var free_cells := []
+		for k in W * H:
+			if not res.has(k):
+				free_cells.append(k)
+		free_cells.shuffle()
+		var n_rock: int = maxi(1, cfg.rocks - 2) if DECOR.has(cfg.th) else cfg.rocks
+		for j in n_rock:
+			if free_cells.is_empty():
+				break
+			cells[free_cells.pop_back()].t = "rock"
+		for j in cfg.holes:
+			if free_cells.is_empty():
+				break
+			cells[free_cells.pop_back()].t = "hole"
+		# 물에 둘러싸인 정답 자리는 연잎 (연잎 위엔 세울 수 있음)
+		for turn in sol:
+			for s in turn:
+				var k := key(s.x, s.y)
+				if cells[k].t == "f" and not cells[k].push:
+					var nw := 0
+					for dv in DIRS:
+						if inb(s.x + dv.x, s.y + dv.y) and cells[key(s.x + dv.x, s.y + dv.y)].t == "water":
+							nw += 1
+					if nw >= 2:
+						cells[k].t = "lily"
+		# 정답대로 한 번에 밀어서 확인
+		var ens := []
+		for p in phs:
+			ens.append({x = p.x, y = p.y, type = "?", hits = []})
+		if boss != null:
+			ens.append({x = boss.x, y = boss.y, type = "?", hits = [], boss = true})
+		var built := build_doms(sol)
+		var m := {W = W, H = H, cells = cells, enemies = ens, doms = built[0], balls = balls.duplicate(true)}
+		Rules.simulate(m, built[1], true, relics)
+		for d in m.doms:
+			if not d.get("fell", false):
+				return null
+		# 적 종류 정하기: 정답 연쇄로 쓰러지는 적만 고름
+		var pool := []
+		for k in FOES:
+			if k != "boss" and FOES[k].lv <= st + 1:
+				pool.append(k)
+		var real := []
+		for e in ens:
+			var els := []
+			for h in e.hits:
+				els.append(h.el)
+			if els.is_empty():
+				return null
+			if e.get("boss", false):
+				var cyc := ["fire", "water", "elec"]
+				cyc.shuffle()
+				var bhp := 0
+				for n in els.size():
+					bhp += Rules.dmg_of({type = "boss", imm = "", weak = cyc[n % 3]}, els[n], relics)
+				if bhp < 3:
+					return null
+				real.append({x = e.x, y = e.y, type = "boss", imm = "", weak = cyc[0], cyc = cyc, hn = 0, hp = bhp, max = bhp})
+				continue
+			var ok := []
+			for k in pool:
+				var sum := 0
+				for el in els:
+					sum += Rules.dmg_of({type = k}, el, relics)
+				if sum >= FOES[k].hp:
+					ok.append(k)
+			if ok.is_empty():
+				return null
+			ok.sort_custom(func(a, b): return FOES[a].lv > FOES[b].lv)
+			var tfoe: String = TFOE.get(cfg.th, "")
+			var k: String
+			if tfoe in ok and randf() < 0.5:
+				k = tfoe
+			elif randf() < 0.35:
+				k = ok[0]
+			else:
+				k = Rules.pick(ok)
+			var o0 = e.path[0] if e.has("path") else e
+			real.append({x = o0.x, y = o0.y, type = k, hp = FOES[k].hp, max = FOES[k].hp})
+		# 진짜 적으로 한 번 더 확인 (물에 밀리는 적은 체력에 따라 움직임이 달라질 수 있음)
+		var built2 := build_doms(sol)
+		var chk := {W = W, H = H, cells = cells, enemies = real.duplicate(true), doms = built2[0], balls = balls.duplicate(true)}
+		Rules.simulate(chk, built2[1], true, relics)
+		for e in chk.enemies:
+			if not e.get("dead", false):
+				return null
+		for d in chk.doms:
+			if not d.get("fell", false):
+				return null
+		var fixed := []
+		var sol_out := []
+		for ti in sol.size():
+			var tl := []
+			for s in sol[ti]:
+				if s.fixed:
+					fixed.append({x = s.x, y = s.y, dir = s.dir, p = s.fp.duplicate(), fixed = true})
+				else:
+					tl.append({x = s.x, y = s.y, dir = s.dir, pi = s.pi, turn = ti, p = hand[s.pi]})
+			sol_out.append(tl)
+		return {W = W, H = H, cells = cells, enemies = real, balls = balls, theme = cfg.th, doms = fixed, sol = sol_out}
+
+	# 정답 배치를 도미노 목록으로. [도미노들, 각 줄 첫 도미노 번호들]
+	func build_doms(sol: Array) -> Array:
+		var all := []
+		var starts := []
+		for t in sol:
+			starts.append(all.size())
+			for s in t:
+				all.append({x = s.x, y = s.y, dir = s.dir, fixed = s.fixed, p = s.fp if s.fixed else hand[s.pi]})
+		return [all, starts]
+
+
+static func try_gen(st: int, cfg: Dictionary, hand: Array, strict: bool, relics: Dictionary):
+	var g := Gen.new()
+	g.st = st
+	g.cfg = cfg
+	g.hand = hand
+	g.relics = relics
+	return g.try_gen(strict)
+
+
+static func gen(st: int, hand: Array, relics: Dictionary) -> Dictionary:
+	var cfg: Dictionary = STAGES[st - 1].duplicate(true)
+	cfg.ch = maxi(1, mini(cfg.ch, hand.size()))
+	for a in 8000:
+		var r = try_gen(st, cfg, hand, a < 6000, relics)
+		if r != null:
+			return r
+	var c2 := cfg.duplicate(true)
+	c2.ch = 1
+	c2.len = [1, 2]
+	c2.boss = false
+	for a in 6000:
+		var r = try_gen(st, c2, hand, false, relics)
+		if r != null:
+			return r
+	return {}
