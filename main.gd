@@ -78,6 +78,7 @@ var cam_btn: Button
 var bag_list: GridContainer
 var bag_sub: Label
 var relic_lbl: Label
+const RELIC_SHORT := {recycle = "도미노 1개 회수", fire = "불 피해 +1", lucky = "캡슐 4개", vital = "체력 +3", shock = "감전 대각선도", coin = "판마다 코인 +1"}   # 메뉴 한 줄 설명용
 var relic_tip := ""   # 메뉴에서 마지막으로 누른 부적 (설명 유지용)
 var relic_row: HBoxContainer   # 메뉴의 부적 아이콘 6칸
 var shop_btn: Button
@@ -2040,11 +2041,11 @@ func ui() -> void:
 	if not map.is_empty():
 		placed = map.doms.filter(func(d): return not d.get("fell", false) and not d.get("fixed", false)).size()
 	if Rules.RELICS.has(relic_tip):
-		bag_sub.text = "%s: %s" % [Rules.RELICS[relic_tip].n, Rules.RELICS[relic_tip].d]
+		bag_sub.text = RELIC_SHORT.get(relic_tip, Rules.RELICS[relic_tip].d)
 	elif relic_tip == "-":
-		bag_sub.text = "빈 칸이에요. 캡슐에서 부적이 나오면 들어가요."
+		bag_sub.text = "빈 부적 칸"
 	else:
-		bag_sub.text = "부적을 누르면 설명이 나와요"
+		bag_sub.text = "눌러서 효과 보기"
 	var sp = sel_p()
 	tool_btns.sel_name.text = ("고른 도미노: " + Rules.pname(sp)) if sp != null else "" 
 	var rl := []
@@ -2072,19 +2073,19 @@ func ui() -> void:
 			rb.icon = icon_tex("r_" + rk)
 			rb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			rb.tooltip_text = "%s: %s" % [Rules.RELICS[rk].n, Rules.RELICS[rk].d]
-			for st in ["normal", "pressed"]:
-				rb.add_theme_stylebox_override(st, pix_box(PAPER2, Vector2.ZERO))
+			for st in ["normal", "pressed"]:   # 누른 부적은 금색으로 표시 (이름은 금색 칸 + 아래 효과)
+				rb.add_theme_stylebox_override(st, pix_box(GOLD if rk == relic_tip else PAPER2, Vector2.ZERO))
 			rb.add_theme_stylebox_override("hover", pix_box(GOLD_H, Vector2.ZERO))
 			rb.pressed.connect(func():
 				relic_tip = rk
-				bag_sub.text = "%s: %s" % [Rules.RELICS[rk].n, Rules.RELICS[rk].d])
+				ui())
 		else:
 			rb.tooltip_text = "빈 부적 칸"
 			for st in ["normal", "pressed", "hover"]:
 				rb.add_theme_stylebox_override(st, pix_box(TRAY, Vector2.ZERO))
 			rb.pressed.connect(func():
 				relic_tip = "-"
-				bag_sub.text = "빈 칸이에요. 캡슐에서 부적이 나오면 들어가요.")
+				ui())
 		relic_row.add_child(rb)
 	set_pill(tool_btns.prev, prev)
 	set_pill(tool_btns.follow, follow)
