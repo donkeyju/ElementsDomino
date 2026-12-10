@@ -856,10 +856,9 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	side_btn.visible = side_t < 0.5
 	hud.modulate.a = lerpf(hud.modulate.a, 0.0 if animating else 1.0, k * 2)
 	side_btn.modulate.a = hud.modulate.a
-	# 안내 글: 도구 줄 바로 위 한 줄. 6초 뒤 흐려짐
-	# 안내 글: 위 상태줄 바로 아래 왼쪽에 글 길이만큼만 잠깐 (3.5초) 떴다가 사라짐 → 판을 오래 가리지 않음
-	var ma := 1.0 if (clock - msg_t < 3000.0 and not animating and not res_panel.visible) else 0.0
-	msg.modulate.a = lerpf(msg.modulate.a, ma, k * 3)
+	# 안내 글: 위 상태줄 바로 아래 왼쪽에 글 길이만큼만 잠깐 (2초) 떴다가 빠르게 사라짐 → 판을 오래 가리지 않음
+	var ma := 1.0 if (clock - msg_t < 2000.0 and not animating and not res_panel.visible) else 0.0
+	msg.modulate.a = lerpf(msg.modulate.a, ma, k * (3 if ma > 0.5 else 8))
 	msg.visible = msg.modulate.a > 0.02
 	msg.position = Vector2(4, 26)
 	msg.size = Vector2(msg.custom_minimum_size.x, 0)
@@ -1589,15 +1588,17 @@ func build_side() -> void:
 	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sv.add_theme_constant_override("separation", 5)
 	ss.add_child(sv)
-	var c1 := card(sv, "가방")
+	var c1 := card(sv, "캡슐 뽑기")
 	bag_list = GridContainer.new()
 	bag_list.columns = 6
 	bag_list.add_theme_constant_override("h_separation", 2)
 	bag_list.add_theme_constant_override("v_separation", 2)
 	c1.add_child(bag_list)
+	bag_list.visible = false   # 사용자: 메뉴에 도미노 목록을 또 보여줄 필요 없음 (아래 손패에 있음)
 	tool_btns.sel_name = small("")
 	tool_btns.sel_name.add_theme_color_override("font_color", INK)
 	c1.add_child(tool_btns.sel_name)
+	tool_btns.sel_name.visible = false
 	bag_sub = small("")
 	c1.add_child(bag_sub)
 	shop_btn = wide_btn("캡슐 뽑기  코인 %d" % COST, func():
@@ -1929,7 +1930,7 @@ func ui() -> void:
 		chips[2].get_child(0).get_child(0).queue_free()
 	else:
 		chips = [
-			chip("보스" if stage == 9 else "%d/8 %s" % [stage, Rules.TNAME[map.get("theme", "normal")]], "flag"),
+			chip("BOSS" if stage == 9 else "STAGE %d" % stage, "flag"),
 			chip("", "heart", hp_bar()),
 			chip(str(coins), "coin"),
 			chip(str(hand.size()), "chest"),
@@ -1976,7 +1977,7 @@ func ui() -> void:
 	var placed := 0
 	if not map.is_empty():
 		placed = map.doms.filter(func(d): return not d.get("fell", false) and not d.get("fixed", false)).size()
-	bag_sub.text = "가방 %d개 · 판 위 %d개 · 코인 %d" % [hand.size(), placed, coins]
+	bag_sub.text = "가진 코인 %d개 · 한 번에 %d개" % [coins, COST]
 	var sp = sel_p()
 	tool_btns.sel_name.text = ("고른 도미노: " + Rules.pname(sp)) if sp != null else "" 
 	var rl := []
