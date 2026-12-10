@@ -9,6 +9,9 @@ extends RefCounted
 # 방향 번호: 0=오른쪽, 1=아래(화면 앞쪽), 2=왼쪽, 3=위(화면 안쪽)
 const DIRS := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
 const DIAG := [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
+# 도미노 방향 8개 (45도씩, 시계 방향): 0=→ 1=↘ 2=↓ 3=↙ 4=← 5=↖ 6=↑ 7=↗
+# 짝수 번호는 동서남북, 홀수 번호는 대각선이에요.
+const D8 := [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
 
 # 속성 이름과 색
 const EL := {
@@ -20,9 +23,9 @@ const EL := {
 # 도미노 종류: n=1칸, big=2칸, split=갈래. h = 도미노 높이(칸 단위)
 # 높이가 칸 간격보다 커야 넘어질 때 다음 칸의 도미노에 진짜로 닿아요
 const KIND := {
-	"n": {n = "1칸", h = 1.1},
-	"big": {n = "2칸", h = 2.1},
-	"split": {n = "갈래", h = 1.1},
+	"n": {n = "1칸", h = 1.4},
+	"big": {n = "2칸", h = 2.6},
+	"split": {n = "갈래", h = 1.4},
 }
 # 적: hp 체력, imm 면역 속성, weak 약점 속성, lv 등장 스테이지
 const FOES := {
@@ -458,10 +461,12 @@ class Sim:
 			out.maxT = maxf(out.maxT, t + 1)
 			# 회색(중립) 도미노는 맞은 방향 그대로 넘어감
 			var from = it.from
-			if d.get("fixed", false) and from != null and ((from.x != 0) != (from.y != 0)):
-				fall.dir = DIRS.find(from)
-			var f: Vector2i = DIRS[fall.dir]
-			var s := Vector2i(-f.y, f.x)
+			if d.get("fixed", false) and from != null and from != Vector2i.ZERO:
+				fall.dir = D8.find(from)
+			var f: Vector2i = D8[fall.dir]
+			# Y자 도미노: 앞에서 양쪽으로 45도씩 벌어진 두 칸
+			var fl: Vector2i = D8[(fall.dir + 7) % 8]
+			var fr: Vector2i = D8[(fall.dir + 1) % 8]
 			if in_el == "water" or el == "water":
 				wet_at(d.y * W + d.x, t)
 			if shock:
@@ -472,8 +477,8 @@ class Sim:
 				if touch(d.x, d.y, d.x + f.x, d.y + f.y, el, t, 1, false) != "block":
 					touch(d.x, d.y, d.x + 2 * f.x, d.y + 2 * f.y, el, t, 1, false)
 			elif d.p.k == "split":
-				touch(d.x, d.y, d.x + f.x + s.x, d.y + f.y + s.y, el, t, 1, false)
-				touch(d.x, d.y, d.x + f.x - s.x, d.y + f.y - s.y, el, t, 1, false)
+				touch(d.x, d.y, d.x + fr.x, d.y + fr.y, el, t, 1, false)
+				touch(d.x, d.y, d.x + fl.x, d.y + fl.y, el, t, 1, false)
 			else:
 				touch(d.x, d.y, d.x + f.x, d.y + f.y, el, t, 1, false)
 		if apply:
@@ -580,7 +585,7 @@ class Gen:
 				ph(n)
 				return "stop"
 			rs(n)
-			return {c = n, d = DIRS.find(s * sg)}
+			return {c = n, d = D8.find(s * sg)}
 		if th == "pond" and randf() < 0.55:
 			# 물에 밀리는 적: 뒤가 물이면 빠뜨리고, 뒤에 도미노가 있으면 그걸 넘어뜨림
 			var z := t + f
@@ -711,7 +716,7 @@ class Gen:
 			rs(sp)
 			cells[key(sp.x, sp.y)].push = true
 			var c := sp
-			var d := Rules.R(4)
+			var d := Rules.R(4) * 2
 			var hit_boss := false
 			var prev_k := ""
 			var cel := ""
@@ -722,13 +727,15 @@ class Gen:
 				if fx:
 					pass
 				elif boss != null:
-					var o := [0, 1, 2, 3]
+					var o := [0, 1, 2, 3, 4, 5, 6, 7]
 					o.shuffle()
-					var bd := func(a): return absi(c.x + DIRS[a].x - boss.x) + absi(c.y + DIRS[a].y - boss.y)
+					var bd := func(a): return maxi(absi(c.x + D8[a].x - boss.x), absi(c.y + D8[a].y - boss.y))
 					o.sort_custom(func(a, b): return bd.call(a) < bd.call(b))
 					d = o[0] if randf() < 0.8 else o[1]
-				elif i > 0 and randf() < 0.4:
-					d = (d + (1 if randf() < 0.5 else 3)) % 4
+				elif i > 0 and randf() < 0.45:
+					# 꺾기: 대부분 45도, 가끔 90도
+					var turn_by := 1 if randf() < 0.7 else 2
+					d = (d + (turn_by if randf() < 0.5 else 8 - turn_by)) % 8
 				var pi := -1
 				var p: Dictionary = FIXS if randf() < 0.35 else FIXP
 				if not fx:
@@ -740,7 +747,7 @@ class Gen:
 				prev_k = p.k
 				if p.el != "":
 					cel = "" if (cel == "fire" and p.el == "water") or (cel == "water" and p.el == "fire") else p.el
-				var f: Vector2i = DIRS[d]
+				var f: Vector2i = D8[d]
 				var s := Vector2i(-f.y, f.x)
 				var last := i == steps - 1
 				if p.k == "n":
@@ -750,7 +757,7 @@ class Gen:
 						break
 					if not is_free(t):
 						return null
-					if not last and boss == null and cel != "" and THE.get(cfg.th, "") == cel and randf() < cfg.get("sp", 0.0):
+					if not last and boss == null and d % 2 == 0 and cel != "" and THE.get(cfg.th, "") == cel and randf() < cfg.get("sp", 0.0):
 						var r = themed(t, f, s, i, steps)
 						if typeof(r) == TYPE_STRING and r == "stop":
 							break
@@ -822,8 +829,8 @@ class Gen:
 						rs(b)
 						c = b
 				else:
-					var b1 := c + f + s
-					var b2 := c + f - s
+					var b1: Vector2i = c + D8[(d + 1) % 8]
+					var b2: Vector2i = c + D8[(d + 7) % 8]
 					if isb(b1) or isb(b2):
 						var o := b2 if isb(b1) else b1
 						if inb(o.x, o.y):

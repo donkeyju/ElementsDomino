@@ -239,11 +239,11 @@ static func fall_angle(p: float, h: float, reach: float, lean: bool) -> float:
 		return PI / 2 - 0.1 * sin(PI * (q - 0.25) / 0.25)
 	return PI / 2
 
-static func reach_of(k: String) -> float:
-	return 2.0 if k == "big" else 1.0
+static func reach_of(k: String, dir: int) -> float:
+	return (2.0 if k == "big" else 1.0) * (1.414 if dir % 2 == 1 else 1.0)
 
 func place_domino(node: Node3D, x: float, y: float, dir: int, th: float) -> void:
-	var f: Vector2i = Rules.DIRS[dir]
+	var f: Vector2i = Rules.D8[dir]
 	node.position = Vector3(x + 0.5, 0, y + 0.5)
 	node.rotation = Vector3(0, atan2(-f.y, f.x), 0)
 	(node.get_node("tilt") as Node3D).rotation = Vector3(0, 0, -th)
@@ -338,7 +338,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		var d: Dictionary = m.doms[i]
 		var th := 0.0
 		if d.get("fell", false):
-			th = fall_angle(maxf(0, at - d.fallT) if animating else 9.0, Rules.KIND[d.p.k].h, reach_of(d.p.k), d.get("lean", false))
+			th = fall_angle(maxf(0, at - d.fallT) if animating else 9.0, Rules.KIND[d.p.k].h, reach_of(d.p.k, d.dir), d.get("lean", false))
 		place_domino(dom_nodes[i], d.x, d.y, d.dir, th)
 	for i in en_nodes.size():
 		var e: Dictionary = m.enemies[i]
