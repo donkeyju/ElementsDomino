@@ -867,10 +867,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	# --- 두 손가락: 옮기기(이동), 벌리기(확대), 비틀기(회전)
 	if ev is InputEventScreenTouch:
-		if ev.pressed:
-			touches[ev.index] = ev.position
-		else:
-			touches.erase(ev.index)
 		if touches.size() >= 2:
 			gesture_lock = true
 			down = null
@@ -882,7 +878,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 			gesture = null
 		return
 	if ev is InputEventScreenDrag:
-		touches[ev.index] = ev.position
 		if touches.size() >= 2:
 			var g := gesture_state()
 			if gesture != null:
@@ -969,6 +964,21 @@ func _unhandled_input(ev: InputEvent) -> void:
 			if i < g.size():
 				sel_key = g[i].k
 				ui()
+
+# 손가락 기록은 버튼 위에서 뗀 경우까지 모두 보도록 _input에서 함
+# (예전엔 버튼 위에서 손을 떼면 기록이 남아서, 두 손가락 조작 뒤 도미노가 안 놓였어요)
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventScreenTouch:
+		if ev.pressed:
+			if ev.index == 0:
+				touches.clear()   # 첫 손가락이 새로 닿음 = 다른 손가락은 모두 떨어진 상태
+			touches[ev.index] = ev.position
+		else:
+			touches.erase(ev.index)
+			if touches.is_empty():
+				gesture = null
+	elif ev is InputEventScreenDrag:
+		touches[ev.index] = ev.position
 
 func gesture_state() -> Dictionary:
 	var ps := touches.values()
