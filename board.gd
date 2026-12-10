@@ -174,8 +174,8 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 	var tilt := Node3D.new()
 	tilt.name = "tilt"
 	pivot.add_child(tilt)
-	var T := 0.36 if fixed else 0.24
-	var Wd := 0.36 if fixed else 0.6
+	var T := 0.3 if fixed else 0.24
+	var Wd := 0.4 if fixed else 0.7
 	var h: float = Rules.KIND[p.k].h
 	var col: Color = FIXED_COL if fixed else Rules.EL[p.el].c
 	col.a = ghost_alpha
@@ -183,9 +183,9 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 	if p.k == "split":
 		# 갈래 도미노: 진짜 Y자. 아래 기둥 + 위에서 양옆으로 벌어지는 두 팔
 		# 앞으로 넘어지면 두 팔이 앞쪽 대각선 두 칸으로 떨어져요
-		var sh := h * 0.42
-		var arm := h * 0.68
-		var ang := deg_to_rad(38)
+		var sh := h * 0.4
+		var ang := deg_to_rad(50)
+		var arm := 0.75 / sin(ang) + 0.05
 		var parts := [box(tilt, Vector3(T, sh, 0.2), Vector3(-T / 2, sh / 2, 0), col)]
 		for sg in [-1, 1]:
 			var a := box(tilt, Vector3(T, arm, 0.17), Vector3(-T / 2, sh + arm / 2 * cos(ang) - 0.04, sg * arm / 2 * sin(ang)), col)
@@ -220,12 +220,27 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 	parent.add_child(pivot)
 	return pivot
 
-static func fall_angle(p: float) -> float:
+# 넘어지는 각도 (라디안). p = 넘어지기 시작한 뒤 지난 박자
+#  0~1박자: 점점 빨라지며 기울어져서, 1박자 때 앞 칸의 도미노에 '탁' 닿음(contact 각도)
+#  그 뒤: 앞에 도미노가 있으면 그 도미노가 넘어지는 동안 기대어 따라 눕고(lean),
+#        없으면 바닥까지 떨어져 살짝 튕김
+static func fall_angle(p: float, h: float, reach: float, lean: bool) -> float:
+	var thc := asin(clampf((reach - 0.27) / h, 0.0, 1.0))
 	if p < 1.0:
-		return p * p * PI / 2
-	if p < 1.3:
-		return PI / 2 - 0.12 * sin(PI * (p - 1) / 0.3)
+		return thc * p * p
+	var q := p - 1.0
+	if lean:
+		var rest := acos(clampf(0.26 / h, 0.0, 1.0))
+		return thc + (rest - thc) * smoothstep(0.0, 1.0, q)
+	if q < 0.25:
+		var r := q / 0.25
+		return thc + (PI / 2 - thc) * r * r
+	if q < 0.5:
+		return PI / 2 - 0.1 * sin(PI * (q - 0.25) / 0.25)
 	return PI / 2
+
+static func reach_of(k: String) -> float:
+	return 2.0 if k == "big" else 1.0
 
 func place_domino(node: Node3D, x: float, y: float, dir: int, th: float) -> void:
 	var f: Vector2i = Rules.DIRS[dir]
@@ -323,7 +338,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		var d: Dictionary = m.doms[i]
 		var th := 0.0
 		if d.get("fell", false):
-			th = fall_angle(maxf(0, at - d.fallT) if animating else 9.0)
+			th = fall_angle(maxf(0, at - d.fallT) if animating else 9.0, Rules.KIND[d.p.k].h, reach_of(d.p.k), d.get("lean", false))
 		place_domino(dom_nodes[i], d.x, d.y, d.dir, th)
 	for i in en_nodes.size():
 		var e: Dictionary = m.enemies[i]

@@ -236,12 +236,33 @@ func click_cell(x: int, y: int, dir) -> void:
 	var p = sel_p()
 	if p == null:
 		return say("가방에 남은 도미노가 없어요. [블럭] 패널에서 더 뽑을 수 있어요.")
+	if dir == null:
+		var ad = auto_dir(x, y)
+		if ad != null:
+			set_dir(ad)
 	map.doms.append({x = x, y = y, dir = last_dir, p = p})
 	hand.erase(p)
 	say(Rules.pname(p) + "를 세웠어요. 한 번 더 누르면 손패로 돌아와요.")
 	sfx.beep(520, 0.05, "square", 0.04)
 	board.build_dynamic()
 	ui()
+
+# 자동 방향: 이 칸을 칠 도미노가 옆에 있으면 그 연쇄가 이어지는 쪽을 보게 함
+#  (내 도미노가 이 칸을 향하고 있으면 같은 방향, 회색 도미노가 붙어 있으면 그 반대쪽)
+func auto_dir(x: int, y: int):
+	for d in map.doms:
+		if d.get("fell", false) or d.get("fixed", false):
+			continue
+		for t in targets_of(d):
+			if t.x == x and t.y == y:
+				if d.p.k == "split":
+					return d.dir
+				return d.dir
+	for i in 4:
+		var n = dom_at(x - Rules.DIRS[i].x, y - Rules.DIRS[i].y)
+		if n != null and n.get("fixed", false):
+			return i
+	return null
 
 func push_starts() -> Array:
 	var a := []
@@ -280,6 +301,17 @@ func replay() -> void:
 # 연쇄를 계산하고, 그 결과를 시간 순서대로 보여줄 연출 정보를 만듦
 func run_chain(ds: Array, slow: bool) -> void:
 	var o := Rules.simulate(map, ds, true, relics)
+	# 앞 칸에 넘어진 도미노가 있으면, 이 도미노는 그 위에 기대어 멈춤
+	for f in o.falls:
+		var d: Dictionary = map.doms[f.d]
+		d.lean = false
+		for t in targets_of(d):
+			var o2 = null
+			for d2 in map.doms:
+				if d2 != d and d2.x == t.x and d2.y == t.y and d2.get("fell", false):
+					o2 = d2
+			if o2 != null:
+				d.lean = true
 	board.build_dynamic()
 	var step := STEP * (1.7 if slow else 1.0)
 	var delay := 0.45
@@ -970,7 +1002,8 @@ func update_ghost() -> void:
 	if Rules.NOSTAND.has(cell.t):
 		board.set_ghost(null, 0, null)
 		return
-	board.set_ghost(c, drag_dir if drag_dir != null else last_dir, sel_p())
+	var ad = auto_dir(c.x, c.y)
+	board.set_ghost(c, drag_dir if drag_dir != null else (ad if ad != null else last_dir), sel_p())
 
 # =====================================================================
 # 화면 버튼 만들기
