@@ -78,6 +78,7 @@ var cam_btn: Button
 var bag_list: GridContainer
 var bag_sub: Label
 var relic_lbl: Label
+var relic_row: HBoxContainer   # 메뉴의 부적 아이콘 6칸
 var shop_btn: Button
 var tool_btns := {}
 var res_panel: PanelContainer
@@ -118,6 +119,11 @@ func _ready() -> void:
 	elif "--shot" in OS.get_cmdline_user_args():
 		# 시험용 화면 찍기: 처음 화면을 건너뛰고 도전 모드로 바로 시작 (--side 를 붙이면 메뉴를 연 채로)
 		new_run()
+		if "--relics" in OS.get_cmdline_user_args():   # 부적 칸 모양 확인용: 부적 셋, 코인 5개
+			for k in ["fire", "shock", "lucky"]:
+				relics[k] = true
+			coins = 5
+			ui()
 		if "--side" in OS.get_cmdline_user_args():
 			toggle_side()
 	else:
@@ -1334,8 +1340,16 @@ func pix_box(pal: Array, pad := Vector2(5, 2)) -> StyleBoxTexture:
 
 # 작은 도트 아이콘 (글자 그림 → 그림). 글자마다 색이 정해져 있음
 const ICON_PAL := {o = "#3b1a14", r = "#e8323c", w = "#ffb3b3", y = "#f5c542", l = "#fff1a8", d = "#c98a1a",
-	b = "#9c5a2b", h = "#c98a52", g = "#ff8fb1", p = "#ffd0de", k = "#3b1a14", f = "#e8323c", s = "#8a8f9c"}
+	b = "#9c5a2b", h = "#c98a52", g = "#ff8fb1", p = "#ffd0de", k = "#3b1a14", f = "#e8323c", s = "#8a8f9c",
+	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a"}
 const ICONS := {
+	# 부적 아이콘 (9x9)
+	r_recycle = ["....o....", "...ono...", "..onnno..", "oooonoooo", "ommmnmmmo", "ommmmmmmo", "ommmmmmmo", "ooooooooo"],
+	r_fire = ["....o....", "...oeo...", "...oeeo..", "..oeyeo..", ".oeyyyeo.", ".oeylyeo.", "oeyllyyeo", "oeyyyyyeo", ".ooooooo."],
+	r_lucky = ["..ooooo..", ".oyyyyyo.", "oyyylyyyo", "oylllllyo", "oyylllyyo", "oyylylyyo", ".oyyyyyo.", "..ooooo.."],
+	r_vital = ["...ooo...", "...owo...", "...oro...", "ooooroooo", "orrrrrrro", "ooooroooo", "...oro...", "...oro...", "...ooo..."],
+	r_shock = ["....ooo..", "...oyyo..", "..oyyo...", ".oyyyoo..", "ooooyyo..", "...oyo...", "..oyo....", ".oyo.....", ".oo......"],
+	r_coin = ["..o.o.o..", "...ooo...", "..obbbo..", ".obhhhbo.", "obhhyhhbo", "obhyyyhbo", "obhhyhhbo", ".obbbbbo.", "..ooooo.."],
 	heart = [".ooo.ooo.", "owwrorrro", "owrrrrrro", "orrrrrrro", ".orrrrro.", "..orrro..", "...oro...", "....o...."],
 	coin = ["..ooooo..", ".oyyyyyo.", "oyllyyydo", "oylyyyydo", "oylyyyydo", "oyyyyyddo", "oydddddo.", ".ooooooo."],
 	chest = [".ooooooooo.", "obhhhhhhhbo", "obbbbbbbbbo", "ooooooooooo", "obbbbybbbbo", "obbbbobbbbo", "obbbbbbbbbo", "ooooooooooo"],
@@ -1588,33 +1602,65 @@ func build_side() -> void:
 	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sv.add_theme_constant_override("separation", 5)
 	ss.add_child(sv)
-	var c1 := card(sv, "캡슐 뽑기")
-	bag_list = GridContainer.new()
-	bag_list.columns = 6
-	bag_list.add_theme_constant_override("h_separation", 2)
-	bag_list.add_theme_constant_override("v_separation", 2)
+	# 캡슐 · 부적: 한 줄 아이콘 칸 (사용자 요청). 왼쪽 캡슐 뽑기 버튼, 오른쪽 부적 6칸
+	var c1 := card(sv, "캡슐 · 부적")
+	bag_list = GridContainer.new()   # 예전 가방 목록 (메뉴에선 안 보임)
+	bag_list.visible = false
 	c1.add_child(bag_list)
-	bag_list.visible = false   # 사용자: 메뉴에 도미노 목록을 또 보여줄 필요 없음 (아래 손패에 있음)
 	tool_btns.sel_name = small("")
-	tool_btns.sel_name.add_theme_color_override("font_color", INK)
-	c1.add_child(tool_btns.sel_name)
 	tool_btns.sel_name.visible = false
+	c1.add_child(tool_btns.sel_name)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	c1.add_child(row)
+	shop_btn = Button.new()
+	shop_btn.focus_mode = Control.FOCUS_NONE
+	shop_btn.custom_minimum_size = Vector2(34, 30)
+	shop_btn.icon = capsule_tex(Color("#ff6b3d"), 16)
+	shop_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shop_btn.tooltip_text = "캡슐 뽑기 (코인 %d)" % COST
+	shop_btn.pressed.connect(func():
+		if phase != "place":
+			return
+		if coins >= COST:
+			gacha("shop")
+		else:
+			say("캡슐을 뽑으려면 코인 %d개가 필요해요. 지금 %d개 있어요." % [COST, coins]))
+	var cost := HBoxContainer.new()   # 오른쪽 아래 딱지: 동전 + 값
+	cost.add_theme_constant_override("separation", 1)
+	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ci := TextureRect.new()
+	ci.texture = icon_tex("coin")
+	ci.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	ci.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost.add_child(ci)
+	var cl := Label.new()
+	cl.text = str(COST)
+	cl.add_theme_color_override("font_color", INK)
+	cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost.add_child(cl)
+	var ccol := VBoxContainer.new()
+	ccol.add_theme_constant_override("separation", 0)
+	ccol.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ccol.add_child(shop_btn)
+	ccol.add_child(cost)
+	cost.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(ccol)
+	var bar := ColorRect.new()
+	bar.color = Color("#c4a676")
+	bar.custom_minimum_size = Vector2(1, 0)
+	row.add_child(bar)
+	relic_row = HBoxContainer.new()
+	relic_row.add_theme_constant_override("separation", 2)
+	relic_row.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(relic_row)
 	bag_sub = small("")
 	c1.add_child(bag_sub)
-	shop_btn = wide_btn("캡슐 뽑기  코인 %d" % COST, func():
-		if phase == "place" and coins >= COST:
-			gacha("shop"), c1)
-	shop_btn.icon = capsule_tex(Color("#ff6b3d"), 14)
-	shop_btn.add_theme_stylebox_override("normal", pix_box(GOLD, Vector2(6, 3)))
-	shop_btn.add_theme_stylebox_override("hover", pix_box(GOLD_H, Vector2(6, 3)))
-	shop_btn.add_theme_stylebox_override("pressed", pix_box(GOLD_P, Vector2(6, 3)))
-	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-		shop_btn.add_theme_color_override(k, Color("#3b2008"))
 	tool_btns.shop_card = c1
-	var c2 := card(sv, "부적")
-	tool_btns.relic_card = c2
+	tool_btns.relic_card = c1
 	relic_lbl = small("")
-	c2.add_child(relic_lbl)
+	relic_lbl.visible = false
+	c1.add_child(relic_lbl)
 	var c3 := card(sv, "설정")
 	tool_btns.prev = toggle_row(c3, "경로 미리보기", toggle_prev)
 	tool_btns.follow = toggle_row(c3, "연쇄 따라가기", func():
@@ -1977,14 +2023,44 @@ func ui() -> void:
 	var placed := 0
 	if not map.is_empty():
 		placed = map.doms.filter(func(d): return not d.get("fell", false) and not d.get("fixed", false)).size()
-	bag_sub.text = "가진 코인 %d개 · 한 번에 %d개" % [coins, COST]
+	bag_sub.text = "부적을 누르면 설명이 떠요"
 	var sp = sel_p()
 	tool_btns.sel_name.text = ("고른 도미노: " + Rules.pname(sp)) if sp != null else "" 
 	var rl := []
 	for k in relics:
 		rl.append("%s: %s" % [Rules.RELICS[k].n, Rules.RELICS[k].d])
 	relic_lbl.text = "\n".join(rl) if rl.size() > 0 else "아직 없어요. 캡슐에서 나와요."
-	shop_btn.disabled = phase != "place" or coins < COST
+	# 캡슐 버튼: 코인이 충분하면 금색, 모자라면 종이색
+	var can := phase == "place" and coins >= COST
+	for st in ["normal", "pressed", "disabled"]:
+		shop_btn.add_theme_stylebox_override(st, pix_box(GOLD if can else PAPER2, Vector2.ZERO))
+	shop_btn.add_theme_stylebox_override("hover", pix_box(GOLD_H if can else PAPER, Vector2.ZERO))
+	shop_btn.modulate = Color(1, 1, 1) if can else Color(1, 1, 1, 0.75)
+	# 부적 6칸: 가진 부적은 아이콘, 빈 칸은 어두운 네모. 누르면 설명이 위에 떠요
+	for c in relic_row.get_children():
+		c.queue_free()
+	var owned := []
+	for k in relics:
+		owned.append(k)
+	for i in Rules.RELICS.size():
+		var rb := Button.new()
+		rb.focus_mode = Control.FOCUS_NONE
+		rb.custom_minimum_size = Vector2(22, 22)
+		if i < owned.size():
+			var rk: String = owned[i]
+			rb.icon = icon_tex("r_" + rk)
+			rb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			rb.tooltip_text = "%s: %s" % [Rules.RELICS[rk].n, Rules.RELICS[rk].d]
+			for st in ["normal", "pressed"]:
+				rb.add_theme_stylebox_override(st, pix_box(PAPER2, Vector2.ZERO))
+			rb.add_theme_stylebox_override("hover", pix_box(GOLD_H, Vector2.ZERO))
+			rb.pressed.connect(func(): say("%s: %s" % [Rules.RELICS[rk].n, Rules.RELICS[rk].d]))
+		else:
+			rb.tooltip_text = "빈 부적 칸"
+			for st in ["normal", "pressed", "hover"]:
+				rb.add_theme_stylebox_override(st, pix_box(TRAY, Vector2.ZERO))
+			rb.pressed.connect(func(): say("빈 부적 칸이에요. 캡슐에서 부적이 나오면 여기 들어가요."))
+		relic_row.add_child(rb)
 	set_pill(tool_btns.prev, prev)
 	set_pill(tool_btns.follow, follow)
 	set_pill(tool_btns.mute, not sfx.mute)
