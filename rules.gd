@@ -358,14 +358,17 @@ class Sim:
 			var e: int = en_at.get(k, -1)
 			if e >= 0 and hp[e] > 0:
 				line(x, y, nx, ny, el, "go", t)
-				hit(e, el, t + 0.5, Vector2i(vx, vy))
+				# 구슬은 반 박자에 1칸 굴러가니, 0.42칸 앞의 적에 닿는 때는 t+0.21
+				hit(e, el, t + 0.21, Vector2i(vx, vy))
+				t = bump(path, x, y, vx, vy, t, 0.42)
 				break
 			var dd: int = dom_at.get(k, -1)
 			if dd >= 0 and not fallen.has(dd):
 				line(x, y, nx, ny, el, "go", t)
+				t = bump(path, x, y, vx, vy, t, 0.3)
 				if el == "water":
-					wet_at(k, t + 0.5)
-				q.append({d = dd, t = t + 0.5, el = el, from = Vector2i(vx, vy)})
+					wet_at(k, t - 0.3)
+				q.append({d = dd, t = t - 0.3, el = el, from = Vector2i(vx, vy)})
 				break
 			if balls.has(k):
 				break
@@ -376,6 +379,14 @@ class Sim:
 			path.append({x = x, y = y, t = t})
 		out.rolls.append({b = b, path = path, el = el})
 		out.maxT = maxf(out.maxT, t + 0.5)
+
+	# 구슬이 앞의 적·도미노에 '쿵' 부딪히는 움직임: 같은 빠르기로 앞 칸 쪽으로 붙어 맞힌 뒤, 살짝 튕겨 제자리로
+	#  돌려주는 값 = 다 돌아온 때
+	func bump(path: Array, x: int, y: int, vx: int, vy: int, t: float, reach: float) -> float:
+		var th := t + reach * 0.5
+		path.append({x = x + vx * reach, y = y + vy * reach, t = th})
+		path.append({x = x, y = y, t = th + 0.3})
+		return th + 0.3
 
 	# 전기: 전선이나 물웅덩이에 닿으면 이어진 같은 칸 전체에 한꺼번에 퍼짐
 	func zap(k0: int, t: float) -> bool:
