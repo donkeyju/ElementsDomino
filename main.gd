@@ -85,6 +85,8 @@ var modal: Control
 var modal_box: VBoxContainer
 var help: Control
 var font: FontFile
+var font_bold: FontFile   # 굵은 글씨 (제목, 밀기 버튼)
+var font_big: FontFile    # 큰 글씨 (처음 화면 제목, 연쇄 숫자, 전멸!)
 var coin_chip: Control
 var _tex := {}
 
@@ -636,7 +638,8 @@ func build_title() -> void:
 	title_main.alignment = BoxContainer.ALIGNMENT_CENTER
 	cc.add_child(title_main)
 	var t := yellow("원소 도미노")
-	t.add_theme_font_size_override("font_size", 32)
+	t.add_theme_font_override("font", font_big)
+	t.add_theme_font_size_override("font_size", 30)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_main.add_child(t)
 	var sub := Label.new()
@@ -934,8 +937,14 @@ func cam_zoom(f: float) -> void:
 func text_at(p: Vector2, t: String, col: Color, fsize := 16, outline := Color("#14161f")) -> void:
 	var w := 400.0
 	var pos := Vector2(round(p.x - w / 2), round(p.y))
-	overlay.draw_string_outline(font, pos, t, HORIZONTAL_ALIGNMENT_CENTER, w, fsize, 4, outline)
-	overlay.draw_string(font, pos, t, HORIZONTAL_ALIGNMENT_CENTER, w, fsize, col)
+	# 작은 글씨는 갈무리11(12px), 큰 글씨는 갈무리14를 15px의 정수배로 → 점 크기가 고르게
+	var f := font
+	var fs := 12
+	if fsize > 16:
+		f = font_big
+		fs = maxi(15, int(round(fsize / 15.0)) * 15)
+	overlay.draw_string_outline(f, pos, t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 4, outline)
+	overlay.draw_string(f, pos, t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, col)
 
 func arrow(a: Vector2, b: Vector2, col: Color, w := 1.0, dashed := false) -> void:
 	a = a.round()
@@ -1366,14 +1375,21 @@ func hp_bar() -> Control:
 			c.draw_rect(Rect2(r.position + Vector2(1, 7), Vector2(8, 2)), Color("#a8202a") if on else Color("#5a3d29")))
 	return c
 
+func pixel_font(path: String) -> FontFile:
+	var f: FontFile = load(path)
+	f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	f.hinting = TextServer.HINTING_NONE
+	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	return f
+
 func make_theme() -> Theme:
-	font = load("res://fonts/unifont.otf")
-	font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
-	font.hinting = TextServer.HINTING_NONE
-	font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	# 글꼴: 갈무리(Galmuri, 한글 도트 글꼴, SIL OFL). 11은 12px, 14는 15px이 원래 크기라 그 배수로만 씀
+	font = pixel_font("res://fonts/Galmuri11.ttf")
+	font_bold = pixel_font("res://fonts/Galmuri11-Bold.ttf")
+	font_big = pixel_font("res://fonts/Galmuri14.ttf")
 	var th := Theme.new()
 	th.default_font = font
-	th.default_font_size = 16
+	th.default_font_size = 12
 	th.set_stylebox("normal", "Button", pix_box(WOOD))
 	th.set_stylebox("hover", "Button", pix_box(WOOD_H))
 	th.set_stylebox("pressed", "Button", pix_box(WOOD_P))
@@ -1442,6 +1458,7 @@ func build_ui() -> void:
 	view_btn = mk_btn("위에서", toggle_view, row)
 	push_btn = mk_btn("밀기!", try_push, row)
 	push_btn.custom_minimum_size = Vector2(86, 0)
+	push_btn.add_theme_font_override("font", font_bold)
 	push_btn.add_theme_stylebox_override("normal", pix_box(GOLD))
 	push_btn.add_theme_stylebox_override("hover", pix_box(GOLD_H))
 	push_btn.add_theme_stylebox_override("pressed", pix_box(GOLD_P))
@@ -1516,6 +1533,7 @@ func card(parent: Node, title: String) -> VBoxContainer:
 	var l := Label.new()
 	l.text = title
 	l.add_theme_color_override("font_color", Color("#8a2a17"))
+	l.add_theme_font_override("font", font_bold)
 	h.add_child(l)
 	var line := ColorRect.new()
 	line.color = Color("#c4a676")
@@ -1758,7 +1776,7 @@ func clear_modal(title: String) -> void:
 	var l := Label.new()
 	l.text = title
 	l.add_theme_color_override("font_color", Color("#ffd23f"))
-	l.add_theme_font_size_override("font_size", 16)
+	l.add_theme_font_override("font", font_bold)
 	modal_box.add_child(l)
 
 func add_text(t: String, dim := false) -> void:
@@ -1809,7 +1827,7 @@ func say(t: String) -> void:
 	msg.text = t
 	msg_t = clock
 	var maxw := 400.0
-	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 16
+	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > maxw else TextServer.AUTOWRAP_OFF
 	msg.custom_minimum_size = Vector2(minf(w, maxw), 0)
 	msg.size = Vector2.ZERO
