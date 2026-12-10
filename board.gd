@@ -29,7 +29,8 @@ var sol_nodes := []
 var _mats := {}
 var _outl := {}
 var pixel := true        # 도트 느낌: 계단 명암(툰) + 어두운 외곽선
-var shrink := 2          # 3D를 몇 배 작게 그려서 키우는지 (화면 좌표 바꿀 때 씀)
+var outline_pp: MeshInstance3D = null
+var shrink := 1          # 3D를 몇 배 작게 그려서 키우는지 (화면 좌표 바꿀 때 씀)
 
 # 카메라 상태 (지금 값과 목표 값 사이를 부드럽게 따라감)
 var pitch := 50.0        # 내려다보는 각도 (90 = 바로 위)
@@ -46,6 +47,18 @@ func _ready() -> void:
 	cam.near = 0.1
 	cam.far = 200
 	add_child(cam)
+	# 화면 전체 외곽선 판 (카메라에 붙여서 늘 화면을 덮음)
+	outline_pp = MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	outline_pp.mesh = qm
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://outline.gdshader")
+	sm.render_priority = 100
+	outline_pp.material_override = sm
+	outline_pp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	outline_pp.extra_cull_margin = 16384
+	outline_pp.position = Vector3(0, 0, -1)
+	cam.add_child(outline_pp)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -35, 0)
 	sun.light_energy = 0.75
@@ -80,10 +93,6 @@ func mat(c: Color, unshaded := false) -> StandardMaterial3D:
 	mt.metallic_specular = 0.0
 	if unshaded:
 		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	elif pixel:
-		# 계단 명암: 빛을 부드럽게 섞지 않고 밝음/어두움 단계로만 칠함
-		mt.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-		mt.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	if c.a < 1.0:
 		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mats[k] = mt
@@ -117,6 +126,8 @@ func set_style(on: bool, sh: int) -> void:
 	pixel = on
 	shrink = sh
 	_mats.clear()
+	if outline_pp:
+		outline_pp.visible = on
 
 # 외곽선: 물체를 살짝 키운 뒤 뒷면만 어둡게 그리는 방법 (도트 게임의 1도트 테두리처럼 보임)
 func outline_mat(base: Material) -> Material:
@@ -134,8 +145,8 @@ func outline_mat(base: Material) -> Material:
 	return mt
 
 func add_outline(n: Node) -> void:
-	if not pixel:
-		return
+	if true:
+		return  # 예전 방식(물체를 키워 뒷면 칠하기)은 모서리가 끊겨서 안 씀. 화면 외곽선(outline_pp)으로 바꿈
 	for c in n.get_children():
 		add_outline(c)
 	if n is MeshInstance3D and n.material_override is StandardMaterial3D:

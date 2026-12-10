@@ -94,7 +94,7 @@ func _ready() -> void:
 	#  글씨·화살표·버튼은 원래 해상도 그대로라 또렷해요
 	view3d = SubViewportContainer.new()
 	view3d.stretch = true
-	view3d.stretch_shrink = 2
+	view3d.stretch_shrink = 1
 	view3d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view3d.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(view3d)
@@ -1633,8 +1633,7 @@ func say(t: String) -> void:
 
 func set_pixel(on: bool) -> void:
 	pixel = on
-	view3d.stretch_shrink = 2 if on else 1
-	board.set_style(on, 2 if on else 1)
+	board.set_style(on, 1)
 	if not map.is_empty():
 		board.build_terrain(map)
 		board.build_dynamic()
