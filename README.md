@@ -9,6 +9,16 @@
 2. 처음 창에서 **가져오기(Import)** → 이 폴더의 `project.godot` 를 골라요.
 3. 오른쪽 위 ▶ 버튼(F5)을 누르면 게임이 떠요. 마우스 클릭이 손가락 터치처럼 동작해요.
 
+## 웹에서 바로 해 보기 (GitHub Pages)
+
+`docs/` 폴더에 웹용으로 내보낸 게임이 들어 있어요. 저장소 **Settings → Pages** 에서
+**Branch: main / 폴더: /docs** 로 맞추면 아래 주소에서 바로 실행돼요. (폰은 가로로 눕혀서, 위 ⛶ 버튼으로 전체 화면)
+
+https://donkeyju.github.io/ElementsDomino/
+
+다시 내보내기: `godot --headless --export-release "Web" docs/index.html`
+(고도 메뉴 **프로젝트 → 내보내기 → Web** 과 같아요. 처음엔 웹 내보내기 템플릿을 받아야 해요.)
+
 ## 폰에서 해 보기 (안드로이드)
 
 고도 메뉴 **프로젝트 → 내보내기 → 추가 → Android** 에서 APK를 만들 수 있어요.

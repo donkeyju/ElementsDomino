@@ -75,7 +75,6 @@ func mat(c: Color, unshaded := false) -> StandardMaterial3D:
 		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	if c.a < 1.0:
 		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mt.shadow_enabled = false
 	_mats[k] = mt
 	return mt
 

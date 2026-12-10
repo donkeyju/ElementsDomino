@@ -928,6 +928,11 @@ func build_ui() -> void:
 	side_btn.add_theme_color_override("font_color", Color("#ffd23f"))
 	var help_btn := mk_btn("?", func(): help.visible = true, hud)
 	help_btn.custom_minimum_size = Vector2(22, 0)
+	# 전체 화면 (웹·폰 브라우저에서 주소창을 숨김)
+	var full_btn := mk_btn("⛶", func():
+		var w := DisplayServer.window_get_mode()
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if w == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN), hud)
+	full_btn.custom_minimum_size = Vector2(22, 0)
 	side = PanelContainer.new()
 	side.add_theme_stylebox_override("panel", flat(Color("#1f222d"), Color.BLACK, 1, Vector2(6, 6)))
 	ui_root.add_child(side)
