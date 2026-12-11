@@ -1,7 +1,7 @@
 // 도미노 명암: 빛 계산 대신 면 방향에 따라 밝기를 3단계로만 나눔 → 면이 또렷하게 갈리는 도트 느낌
 // (넘어지며 돌아가도 늘 '지금 위를 보는 면'이 가장 밝음)
 shader_type spatial;
-render_mode unshaded;
+render_mode unshaded, cull_disabled;
 
 uniform vec4 col : source_color = vec4(1.0);
 varying vec3 wn;

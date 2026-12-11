@@ -420,10 +420,8 @@ func build_dynamic() -> void:
 	for d in m.doms:
 		dom_nodes.append(make_domino(dyn, d.p, d.get("fixed", false)))
 	for e in m.enemies:
-		# 적: 그림으로 만든 3D 말 (Sprites.mesh). 메시 원점은 말 바닥 가운데
-		var s := MeshInstance3D.new()
-		s.mesh = Sprites.mesh(e.type)
-		s.material_override = Sprites.mat(e.type, false)
+		# 적: 체스 말 모양 3D (Pieces.build). 원점은 말 바닥 가운데
+		var s := Pieces.build(e.type)   # 진짜 체스 말 모양 3D (pieces.gd)
 		var big: bool = e.type == "boss"
 		s.set_meta("sz", 0.0)
 		dyn.add_child(s)
@@ -551,7 +549,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 					tl.rotation.x = 0.2 * sin(q * 28.0) * (1.0 - q / 0.8)
 	for i in en_nodes.size():
 		var e: Dictionary = m.enemies[i]
-		var s: MeshInstance3D = en_nodes[i]
+		var s: Node3D = en_nodes[i]
 		var alpha := 1.0
 		var flash := false
 		if animating and e.has("hits"):
@@ -585,7 +583,9 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		(s.get_meta("shadow") as Node3D).visible = alpha > 0
 		if alpha <= 0:
 			continue
-		s.material_override = Sprites.mat(e.type, flash, alpha)
+		if s.get_meta("fl", false) != flash:
+			Pieces.set_flash(s, flash)
+			s.set_meta("fl", flash)
 		if spin:
 			s.rotation.y = Engine.get_process_frames() * 0.12
 		var ep := enemy_pos(e, at, animating)
@@ -613,7 +613,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		var fc: MeshInstance3D = s.get_meta("face")
 		# V자 표시: 체력 칸보다 위에 떠서 위아래로 살짝 흔들림
 		var bob := 0.04 * sin(Engine.get_process_frames() * 0.12 + i)
-		fc.position = s.position + Vector3(0, Sprites.height(e.type) + 0.34 + bob, 0)
+		fc.position = s.position + Vector3(0, Pieces.height(e.type) + 0.30 + bob, 0)
 		fc.visible = alpha > 0
 		# 보스는 약점이 바뀌면 눈·고리 색도 바뀜
 		if e.type == "boss":
@@ -682,7 +682,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 const KNOCK_T := 0.5
 # 적 그림의 세운 높이 (체력 칸을 머리 위에 두는 데 씀)
 func enemy_h(type: String) -> float:
-	return Sprites.height(type)
+	return Pieces.height(type)
 
 func enemy_pos(e: Dictionary, at: float, animating: bool) -> Vector2:
 	if not animating or not e.has("path"):
