@@ -252,7 +252,7 @@ class Sim:
 			var vv = null
 			if v != null and v != Vector2i.ZERO:
 				vv = Vector2i(signi(v.x), signi(v.y))
-			out.efalls.append({e = e, t = t, v = vv})
+			out.efalls.append({e = e, t = t, v = vv, mode = "tip", brk = t + 1.25})
 			if vv != null:
 				piece_fall(e, el, t, vv)
 			return
@@ -268,37 +268,76 @@ class Sim:
 		return FOES.get(o.type, {}).get("pc", "pawn")
 
 	# 말이 쓰러지며 치는 칸들. v = 맞은 방향(8방향 중 하나)
+	# 그 칸에 칠 것(서 있는 도미노, 살아 있는 적, 안 굴러간 구슬)이 있나
+	func live_at(x: int, y: int) -> bool:
+		if not inb(x, y):
+			return false
+		var k := y * W + x
+		var bl: int = balls.get(k, -1)
+		var e: int = en_at.get(k, -1)
+		var dd: int = dom_at.get(k, -1)
+		return (bl >= 0 and not rolled.has(bl)) or (e >= 0 and hp[e] > 0) or (dd >= 0 and not fallen.has(dd))
+
+	# 막는 칸(판 끝, 바위, 나무, 반사벽, 닫힌 문)인가
+	func wall_at(x: int, y: int, t: float) -> bool:
+		if not inb(x, y):
+			return true
+		var c: Dictionary = m.cells[y * W + x]
+		return WALL.has(c.t) and not (c.t == "door" and door_open(t))
+
+	# 쓰러진 말: 맞은 방향으로 밀려가 앞의 것에 '쿵' 부딪혀 치고, 튕겨 나며 산산조각
+	#  부딪힐 것이 없으면 그 자리에서 넘어지며 부서짐
+	#  기록(efalls): mode slide/tip, to = 밀려간 거리(칸), tc = 부딪힌 때, brk = 부서지는 때
 	func piece_fall(e: int, el: String, t: float, v: Vector2i) -> void:
 		var p: Vector2i = pos[e]
 		var hi := D8.find(v)
+		var idx: int = out.efalls.size() - 1   # 이 말의 기록 (아래 touch가 다른 말 기록을 더 붙일 수 있어서 미리 잡아 둠)
+		var cells := []
 		match pc_of(e):
 			"pawn":
-				touch(p.x, p.y, p.x + v.x, p.y + v.y, el, t, 1, false)
+				cells = [v]
 			"bishop":
-				for dd in [1, 7]:
-					var a: Vector2i = D8[(hi + dd) % 8]
-					touch(p.x, p.y, p.x + a.x, p.y + a.y, el, t, 1, false)
+				cells = [D8[(hi + 1) % 8], D8[(hi + 7) % 8]]
 			"knight":
-				for a in Rules.knight_cells(v):
-					touch(p.x, p.y, p.x + a.x, p.y + a.y, el, t, 1, false)
+				cells = Rules.knight_cells(v)
 			"rook":
-				# 맞은 방향으로 미끄러지듯 쓰러지며, 막힐 때까지 지나가는 칸을 모두 침
+				# 맞은 방향으로 빈 칸을 미끄러져 가다가, 처음 부딪힌 것을 침
 				var x := p.x
 				var y := p.y
 				var T := t
 				for j in 20:
 					var nx := x + v.x
 					var ny := y + v.y
-					if not inb(nx, ny):
+					if wall_at(nx, ny, T + 0.3) or live_at(nx, ny):
 						break
 					var c: Dictionary = m.cells[ny * W + nx]
-					if c.t == "rock" or c.t == "wood" or c.t == "mir" or c.t == "hole" or LIQ.has(c.t) or (c.t == "door" and not door_open(T + 0.4)):
+					if c.t == "hole" or LIQ.has(c.t):
 						break
-					touch(x, y, nx, ny, el, T, 0.4, false)
 					x = nx
 					y = ny
-					T += 0.4
-				out.maxT = maxf(out.maxT, T + 0.5)
+					T += 0.3
+				var hit_live := live_at(x + v.x, y + v.y)
+				var tc := T + 0.3
+				if hit_live:
+					touch(x, y, x + v.x, y + v.y, el, T, 0.3, false)
+				var d := Vector2(x - p.x, y - p.y) + Vector2(v) * 0.42
+				out.efalls[idx].merge({mode = "slide", to = d, tc = tc, brk = tc + 0.2}, true)
+				out.maxT = maxf(out.maxT, tc + 1.0)
+				return
+		var contact := false
+		for a in cells:
+			if live_at(p.x + a.x, p.y + a.y) or wall_at(p.x + a.x, p.y + a.y, t + 0.4):
+				contact = true
+		if contact:
+			# 밀려가 부딪히는 데 0.4박자, 그 순간 앞 칸들을 침
+			for a in cells:
+				touch(p.x, p.y, p.x + a.x, p.y + a.y, el, t, 0.4, false)
+			out.efalls[idx].merge({mode = "slide", to = Vector2(v) * 0.42, tc = t + 0.4, brk = t + 0.6}, true)
+		else:
+			for a in cells:
+				touch(p.x, p.y, p.x + a.x, p.y + a.y, el, t, 1.0, false)
+			out.efalls[idx].merge({mode = "tip", brk = t + 1.25}, true)
+		out.maxT = maxf(out.maxT, t + 1.5)
 
 	func knock(e: int, v: Vector2i, t: float) -> void:
 		var p: Vector2i = pos[e]
@@ -716,6 +755,11 @@ class Sim:
 			for ef in out.efalls:
 				var e: Dictionary = m.enemies[ef.e]
 				e.fdir = D8.find(ef.v) if ef.v != null else -1
+				e.fmode = ef.mode
+				e.brk = ef.brk
+				if ef.mode == "slide":
+					e.fto = ef.to
+					e.ftc = ef.tc
 		return out
 
 
