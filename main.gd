@@ -761,38 +761,67 @@ func build_title() -> void:
 	menu_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	menu_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title.add_child(menu_box)
-	var shade := ColorRect.new()   # 왼쪽만 살짝 어둡게 (글씨가 잘 보이게)
-	shade.color = Color(0.05, 0.06, 0.09, 0.72)
-	shade.anchor_bottom = 1.0
-	shade.anchor_right = 0.36
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu_box.add_child(shade)
-	var mv := VBoxContainer.new()
-	mv.anchor_bottom = 1.0
-	mv.anchor_right = 0.36
-	mv.offset_left = 16
-	mv.offset_right = -12
-	mv.alignment = BoxContainer.ALIGNMENT_CENTER
-	mv.add_theme_constant_override("separation", 8)
-	menu_box.add_child(mv)
+	# 배경: 사용자가 준 시작화면 그림 (480x270으로 줄여 게임 화면과 점 크기를 맞춤)
+	var bg := TextureRect.new()
+	bg.texture = load("res://art/title/title_bg.png")
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_box.add_child(bg)
+	# 위쪽 빈 어두운 곳에 제목
+	var tv := VBoxContainer.new()
+	tv.anchor_right = 1.0
+	tv.offset_top = 14
+	tv.alignment = BoxContainer.ALIGNMENT_BEGIN
+	tv.add_theme_constant_override("separation", 0)
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_box.add_child(tv)
 	var t := yellow("원소 도미노")
 	t.add_theme_font_override("font", font_bold)   # 제목도 갈무리11 굵게 (글꼴 통일, 12px 배수)
 	t.add_theme_font_size_override("font_size", 24)
-	mv.add_child(t)
-	var sub := small("세우고, 밀고, 모두 쓰러뜨려요")
-	sub.custom_minimum_size = Vector2(0, 0)
-	mv.add_child(sub)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 8)
-	mv.add_child(gap)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_color_override("font_shadow_color", Color("#1c1009"))
+	t.add_theme_constant_override("shadow_offset_x", 2)
+	t.add_theme_constant_override("shadow_offset_y", 2)
+	tv.add_child(t)
+	var sub := Label.new()
+	sub.text = "세우고, 밀고, 모두 쓰러뜨려요"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_color_override("font_color", Color("#e4cfa3"))
+	sub.add_theme_color_override("font_shadow_color", Color("#1c1009"))
+	sub.add_theme_constant_override("shadow_offset_x", 1)
+	sub.add_theme_constant_override("shadow_offset_y", 1)
+	tv.add_child(sub)
+	# 아래 가운데: 버튼 판 (그림에 찍혀 있던 Start/Options/Quit 글자를 덮음)
+	var mp := PanelContainer.new()
+	mp.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(5, 4)))
+	mp.anchor_left = 0.5
+	mp.anchor_right = 0.5
+	mp.anchor_top = 1.0
+	mp.anchor_bottom = 1.0
+	mp.offset_left = -78
+	mp.offset_right = 78
+	mp.offset_top = -52
+	mp.offset_bottom = -2
+	menu_box.add_child(mp)
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 3)
+	mp.add_child(mv)
 	var gs := mk_btn("Game Start", func(): show_screen("intro"), mv)
-	gs.custom_minimum_size = Vector2(0, 30)
-	gs.add_theme_stylebox_override("normal", flat(Color("#ffd23f"), Color("#7a5a00"), 1))
-	gs.add_theme_stylebox_override("hover", flat(Color("#ffe066"), Color("#7a5a00"), 1))
+	gs.custom_minimum_size = Vector2(0, 20)
+	gs.add_theme_stylebox_override("normal", pix_box(GOLD))
+	gs.add_theme_stylebox_override("hover", pix_box(GOLD_H))
+	gs.add_theme_stylebox_override("pressed", pix_box(GOLD_P))
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		gs.add_theme_color_override(k, Color("#2a1a00"))
-	mk_btn("조작 설명", func(): help.visible = true, mv).custom_minimum_size = Vector2(0, 26)
-	mk_btn("개발자", open_dev, mv).custom_minimum_size = Vector2(0, 26)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	mv.add_child(row)
+	for bb in [mk_btn("조작 설명", func(): help.visible = true, row), mk_btn("개발자", open_dev, row)]:
+		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bb.custom_minimum_size = Vector2(0, 18)
 	# --- 시작 영상 (누르면 건너뛰기) ---
 	intro_box = Control.new()
 	intro_box.set_anchors_preset(Control.PRESET_FULL_RECT)
