@@ -138,7 +138,7 @@ static func stripes() -> ImageTexture:
 # 체스 말은 대부분 둥글게 돌려 깎은 모양이라, 그림의 줄마다 폭을 재서 그 폭의 원기둥을 층층이 쌓아요(선반 깎기).
 # 겉면 색은 그림의 그 줄 색을 그대로 입혀서 도트 느낌이 남아요. 뒤쪽은 눈을 지운 그림을 입혀요.
 # 나이트(말 머리)는 둥글지 않아서 그림을 두께 있게 뽑아낸 블록으로 만들어요.
-const PX := 0.032          # 그림 1점 = 0.032칸 (큰 점, 단순한 도트)
+const PX := 0.045          # 그림 1점 = 0.045칸 (손으로 찍은 16점 폭 말이 칸의 약 3/4)
 const SEG := 8             # 둘레를 8조각으로 깎아 각진 도트 느낌
 const FLAT := ["iron"]     # 둥글지 않은 말: 두께 있는 판으로
 
@@ -220,6 +220,9 @@ static func mat(type: String, flash: bool, alpha := 1.0) -> StandardMaterial3D:
 		mm.albedo_texture = _mat[type + "#tex"]
 		mm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 		mm.roughness = 1.0
+		# 빛 계산 없이 그림 색 그대로 (도트 색이 정확히 보임). 입체감은 면마다 미리 칠한 밝기(정점 색)로
+		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mm.vertex_color_use_as_albedo = true
 	mm.cull_mode = BaseMaterial3D.CULL_DISABLED   # 면 방향 걱정 없이 양면 다 그림
 	if alpha < 1.0:
 		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -309,7 +312,9 @@ static func _u(x: float, front: bool, w: int, tw: float) -> float:
 static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, ua: Vector2, ub: Vector2, n: Vector3, flat := false) -> void:
 	var ud := ua if flat else Vector2(ua.x, ua.y)
 	var uc := ub if flat else Vector2(ub.x, ub.y)
+	var sh := _shade(n)
 	for t in [[a, ua], [c, uc], [b, ub], [a, ua], [d, ud], [c, uc]]:
+		st.set_color(sh)
 		st.set_normal(n)
 		st.set_uv(t[1])
 		st.add_vertex(t[0])
@@ -349,7 +354,15 @@ static func _flat_mesh(src: Image) -> ArrayMesh:
 
 static func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, uv: Vector2) -> void:
 	var n := (b - a).cross(d - a).normalized()
+	var sh := _shade(n)
 	for p in [a, c, b, a, d, c]:
+		st.set_color(sh)
 		st.set_normal(n)
 		st.set_uv(uv)
 		st.add_vertex(p)
+
+# 면 방향에 따른 밝기: 왼쪽 위 앞에서 빛이 온다고 보고 3단계로만 (도트처럼 뚝뚝 끊기게)
+static func _shade(n: Vector3) -> Color:
+	var l := n.dot(Vector3(-0.5, 0.7, 0.6).normalized())
+	var k := 1.0 if l > 0.45 else (0.82 if l > -0.1 else 0.64)
+	return Color(k, k, k)
