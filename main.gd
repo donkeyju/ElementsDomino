@@ -130,6 +130,19 @@ func _ready() -> void:
 	elif "--shot" in OS.get_cmdline_user_args():
 		# 시험용 화면 찍기: 처음 화면을 건너뛰고 도전 모드로 바로 시작 (--side 를 붙이면 메뉴를 연 채로)
 		new_run()
+		if "--foes" in OS.get_cmdline_user_args():   # 적 그림 확인용: 모든 종류를 판에 한 줄로 세움
+			var base: Dictionary = map.enemies[0]
+			var types := ["slime", "flame", "drop", "spark", "ice", "shell", "iron", "boss"]
+			map.enemies = []
+			for i in types.size():
+				var e := base.duplicate(true)
+				e.type = types[i]
+				e.x = i % map.W
+				e.y = 1 if i < map.W else 3
+				map.enemies.append(e)
+			map.doms = []
+			begin_map("적 그림 확인")
+			board.spin = "--spin" in OS.get_cmdline_user_args()
 		if "--relics" in OS.get_cmdline_user_args():   # 부적 칸 모양 확인용: 부적 셋, 코인 5개
 			for k in ["fire", "shock", "lucky"]:
 				relics[k] = true
@@ -762,8 +775,8 @@ func build_title() -> void:
 	mv.add_theme_constant_override("separation", 8)
 	menu_box.add_child(mv)
 	var t := yellow("원소 도미노")
-	t.add_theme_font_override("font", font_big)
-	t.add_theme_font_size_override("font_size", 28)
+	t.add_theme_font_override("font", font_bold)   # 제목도 갈무리11 굵게 (글꼴 통일, 12px 배수)
+	t.add_theme_font_size_override("font_size", 24)
 	mv.add_child(t)
 	var sub := small("세우고, 밀고, 모두 쓰러뜨려요")
 	sub.custom_minimum_size = Vector2(0, 0)
@@ -875,8 +888,8 @@ func mode_card(parent: Node, name_: String, col: Color, lines: Array, cb: Callab
 	pc.add_child(v)
 	var t := Label.new()
 	t.text = name_
-	t.add_theme_font_override("font", font_big)
-	t.add_theme_font_size_override("font_size", 22)
+	t.add_theme_font_override("font", font_bold)
+	t.add_theme_font_size_override("font_size", 24)
 	t.add_theme_color_override("font_color", col)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
@@ -1024,7 +1037,8 @@ func _process(delta: float) -> void:
 					sh = maxf(sh, 1.5 * (1 - (at - L) / 0.3))
 		for h in anim.hits:
 			if at >= h.t and at < h.t + 0.4:
-				sh = maxf(sh, (5.0 if h.dmg else 2.0) * (1 - (at - h.t) / 0.4))
+				var kl: bool = map.enemies[h.e].get("dead", false) and map.enemies[h.e].deadT == h.t
+				sh = maxf(sh, (9.0 if kl else (5.0 if h.dmg else 2.0)) * (1 - (at - h.t) / 0.4))
 	board.shake = sh
 	update_layout(delta, at, animating)
 	board.update_frame(at, animating, now / 1000.0)
@@ -1155,12 +1169,12 @@ func cam_zoom(f: float) -> void:
 func text_at(p: Vector2, t: String, col: Color, fsize := 16, outline := Color("#14161f")) -> void:
 	var w := 400.0
 	var pos := Vector2(round(p.x - w / 2), round(p.y))
-	# 작은 글씨는 갈무리11(12px), 큰 글씨는 갈무리14를 15px의 정수배로 → 점 크기가 고르게
+	# 글씨는 모두 갈무리11 굵게(화면 글꼴과 같게). 큰 글씨(쾅!, 전멸!, 연쇄 숫자)는 12px의 정수배 → 점 크기가 고르게
 	var f := font
 	var fs := 12
 	if fsize > 16:
-		f = font_big
-		fs = maxi(15, int(round(fsize / 15.0)) * 15)
+		f = font_bold
+		fs = maxi(24, int(round(fsize / 12.0)) * 12)
 	overlay.draw_string_outline(f, pos, t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 4, outline)
 	overlay.draw_string(f, pos, t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, col)
 
@@ -1194,11 +1208,7 @@ func _draw_overlay() -> void:
 	var at: float = anim.at if animating else 1e9
 	var W: int = map.W
 	if phase == "place":
-		# 밀기 칸 글씨
-		for y in map.H:
-			for x in W:
-				if map.cells[y * W + x].push and dom_at(x, y) == null:
-					text_at(cpos(x, y) + Vector2(0, 5), "밀기", Color("#ffd23f"))
+		# (밀기 칸 글씨는 사용자 요청으로 뺌: 노란 줄무늬만으로 시작 칸 표시)
 		# 누르고 있는 칸 테두리
 		if hover != null:
 			var pts := PackedVector2Array()
@@ -1244,7 +1254,7 @@ func _draw_overlay() -> void:
 	# 적 체력 칸
 	for e in map.enemies:
 		var dead: bool = e.get("dead", false)
-		if dead and (not animating or at > e.deadT + 1.0):
+		if dead and (not animating or at > e.deadT + 0.12):
 			continue
 		var hp_show: int = e.hp
 		if animating and e.has("hits"):
@@ -1253,7 +1263,7 @@ func _draw_overlay() -> void:
 					hp_show += h.dmg
 		var ep = board.enemy_pos(e, at, animating)
 		var big: bool = e.type == "boss"
-		var top = board.to_screen(Vector3(ep.x + 0.5, (1.25 if big else 0.8) + 0.12, ep.y + 0.55)).round()
+		var top = board.to_screen(Vector3(ep.x + 0.5, board.enemy_h(e.type) + 0.08, ep.y + 0.55)).round()
 		var n: int = e.max
 		var pw := 5.0 if n <= 4 else 3.0
 		for i in n:
@@ -1294,6 +1304,23 @@ func _draw_overlay() -> void:
 				c = Color("#ff4d6d")
 			elif f.txt == "화르륵!" or f.txt == "지글!":
 				c = Color("#ff8a3d")
+			if f.txt == "쾅!":
+				# 쾅: 크게 튀어나왔다가 줄어드는 글자 + 퍼지는 충격파 고리 + 흩어지는 별
+				var cp := cpos(f.x, f.y, 0.5)
+				var big := 60 if r < 0.08 else (45 if r < 0.2 else 30)
+				var ca := c
+				ca.a = clampf((1.6 - r) * 1.5, 0, 1)
+				text_at(cp - Vector2(0, 22 + r * 10), "쾅!", ca, big)
+				if r < 0.5:
+					var rr := 6.0 + r * 90.0
+					var wa := 1.0 - r / 0.5
+					overlay.draw_arc(cp.round(), rr, 0, TAU, 24, Color(1, 0.95, 0.8, wa), 3.0)
+					overlay.draw_arc(cp.round(), rr * 0.7, 0, TAU, 20, Color(1, 0.4, 0.3, wa * 0.8), 2.0)
+					for j in 8:
+						var an := j * TAU / 8 + 0.3
+						var sp := cp + Vector2(cos(an), sin(an) * 0.7) * (rr * 1.1)
+						overlay.draw_rect(Rect2(sp.round() - Vector2(2, 2), Vector2(4, 4)), Color(1, 0.9, 0.4, wa))
+				continue
 			text_at(cpos(f.x, f.y, 1.0) - Vector2(0, r * 14), f.txt, c)
 		# 연쇄 숫자 (콤보): 4개부터 노랑, 8개부터 빨강
 		for c in anim.combo:
@@ -1554,7 +1581,7 @@ func pix_box(pal: Array, pad := Vector2(5, 2)) -> StyleBoxTexture:
 # 작은 도트 아이콘 (글자 그림 → 그림). 글자마다 색이 정해져 있음
 const ICON_PAL := {o = "#3b1a14", r = "#e8323c", w = "#ffb3b3", y = "#f5c542", l = "#fff1a8", d = "#c98a1a",
 	b = "#9c5a2b", h = "#c98a52", g = "#ff8fb1", p = "#ffd0de", k = "#3b1a14", f = "#e8323c", s = "#8a8f9c",
-	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a"}
+	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#5a3626"}
 const ICONS := {
 	# 부적 아이콘 (9x9)
 	r_recycle = ["....o....", "...ono...", "..onnno..", "oooonoooo", "ommmnmmmo", "ommmmmmmo", "ommmmmmmo", "ooooooooo"],
@@ -1566,7 +1593,7 @@ const ICONS := {
 	heart = [".ooo.ooo.", "owwrorrro", "owrrrrrro", "orrrrrrro", ".orrrrro.", "..orrro..", "...oro...", "....o...."],
 	coin = ["..ooooo..", ".oyyyyyo.", "oyllyyydo", "oylyyyydo", "oylyyyydo", "oyyyyyddo", "oydddddo.", ".ooooooo."],
 	chest = [".ooooooooo.", "obhhhhhhhbo", "obbbbbbbbbo", "ooooooooooo", "obbbbybbbbo", "obbbbobbbbo", "obbbbbbbbbo", "ooooooooooo"],
-	slime = ["...ooo...", "..oggpo..", ".oggggpo.", "oggkggkgo", "ogggggggo", "ogggggggo", ".ooooooo."],
+	slime = ["...ooo...", "..oqqqo..", ".oqyqyqo.", ".oqqqqqo.", "..oqqqo..", "..ooooo..", "...oqo...", "..oqqqo..", ".oqqqqqo.", "ooooooooo"],   # 남은 적: 저주받은 폰
 	flag = ["oo.......", "osffffo..", "osfffffo.", "osffffo..", "osoooo...", "os.......", "os.......", "oo......."],
 }
 func icon_tex(name: String) -> ImageTexture:
@@ -1612,7 +1639,7 @@ func make_theme() -> Theme:
 	# 글꼴: 갈무리(Galmuri, 한글 도트 글꼴, SIL OFL). 사용자 선택: 기본 글씨도 갈무리11 굵게(12px). 14는 15px 배수로만 씀
 	font = pixel_font("res://fonts/Galmuri11-Bold.ttf")
 	font_bold = pixel_font("res://fonts/Galmuri11-Bold.ttf")
-	font_big = pixel_font("res://fonts/Galmuri14.ttf")
+	font_big = font_bold   # 큰 글씨도 굵게로 통일 (예전 갈무리14는 안 씀)
 	var th := Theme.new()
 	th.default_font = font
 	th.default_font_size = 12
