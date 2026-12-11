@@ -11,6 +11,7 @@ const FLOOR := {
 	boss = [Color("#3d3550"), Color("#463c5a")],
 }
 const FIXED_COL := Color("#a59d8c")
+const SHATTER_DELAY := 0.12   # 쓰러지는 한 방을 맞고 납작하게 눌린 뒤 부서지기까지
 const DOM_T := 0.32      # 도미노 두께 (넘어지는 방향 쪽)
 
 var cam: Camera3D
@@ -433,6 +434,29 @@ func build_dynamic() -> void:
 		fc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		s.add_child(fc)
 		s.set_meta("face", fc)
+		# 쓰러질 때 흩어질 조각들 (처음엔 숨김)
+		var bits := []
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(str(e.x) + "," + str(e.y) + e.type)
+		var csz := Sprites.CHUNK * Sprites.PX
+		for ch in Sprites.chunks(e.type):
+			var b := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3.ONE * csz
+			b.mesh = bm
+			var bmat := StandardMaterial3D.new()
+			bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			bmat.albedo_color = ch.c
+			b.material_override = bmat
+			b.visible = false
+			dyn.add_child(b)   # 몸(s)이 숨겨져도 조각은 보이게 따로 둠
+			# 바깥쪽 + 위로 튀는 속도, 돌아가는 빠르기
+			var out: Vector3 = ch.p
+			var ang := rng.randf() * TAU
+			var dirv := Vector3(out.x + cos(ang) * 0.6, 0, sin(ang) * 0.8).normalized()
+			bits.append({n = b, p = ch.p, v = dirv * rng.randf_range(1.2, 2.8) + Vector3(0, rng.randf_range(1.5, 3.5), 0),
+				r = Vector3(rng.randf_range(-12, 12), rng.randf_range(-12, 12), rng.randf_range(-12, 12)), sz = csz})
+		s.set_meta("bits", bits)
 		en_nodes.append(s)
 	for n in dom_nodes:
 		add_outline(n)
@@ -523,11 +547,29 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 			for h in e.hits:
 				if at >= h.t and at < h.t + 0.5:
 					flash = int((at - h.t) * 8) % 2 == 0
+		var bits: Array = s.get_meta("bits")
+		var shatter := -1.0   # 부서진 뒤 지난 시간(초 비슷한 박자)
 		if e.get("dead", false):
 			if not animating:
 				alpha = 0.0
-			elif at > e.deadT + 0.5:
-				alpha = maxf(0, 1 - (at - e.deadT - 0.5) * 1.5)
+			elif at > e.deadT + SHATTER_DELAY:
+				alpha = 0.0
+				shatter = at - e.deadT - SHATTER_DELAY
+		# 조각: 부서진 순간부터 튀어 올랐다 떨어져 바닥에서 통통, 1.4박자 뒤 사라짐
+		var ep0 := enemy_pos(e, e.deadT if e.get("dead", false) else at, animating)
+		for bt in bits:
+			var bn: MeshInstance3D = bt.n
+			bn.visible = shatter >= 0 and shatter < 1.6
+			if not bn.visible:
+				continue
+			var q := shatter * 1.6
+			var pos: Vector3 = Vector3(ep0.x + 0.5, 0, ep0.y + 0.55) + bt.p + bt.v * q + Vector3(0, -9.0 * q * q / 2, 0)
+			var floor_y: float = bt.sz / 2
+			if pos.y < floor_y:
+				pos.y = floor_y + absf(sin(q * 9)) * 0.05 * maxf(0, 1 - q)
+			bn.position = pos
+			bn.rotation = bt.r * minf(q, 0.5)
+			bn.scale = Vector3.ONE * clampf((1.6 - shatter) * 2.0, 0.0, 1.0)
 		s.visible = alpha > 0
 		(s.get_meta("shadow") as Node3D).visible = alpha > 0
 		if alpha <= 0:
@@ -541,6 +583,16 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 			for h in e.hits:
 				if at >= h.t and at < h.t + 0.3 and h.dmg:
 					kx = sin((at - h.t) * 60) * 0.06
+		# 맞으면 납작하게 눌렸다가 튕겨 돌아옴 (쓰러지는 한 방은 더 세게 눌림)
+		var sq := 0.0
+		if animating and e.has("hits"):
+			for h in e.hits:
+				var dt2: float = at - h.t
+				if dt2 >= 0 and dt2 < 0.45:
+					var killing: bool = e.get("dead", false) and e.deadT == h.t
+					var amp := 0.6 if killing else (0.4 if h.dmg else 0.15)
+					sq = maxf(sq, amp * (1.0 - dt2 / 0.45) * cos(dt2 * 22.0 if not killing else 0.0))
+		s.scale = Vector3(1 + sq * 0.6, maxf(0.3, 1 - sq), 1 + sq * 0.6)
 		var sz: float = s.get_meta("sz")
 		var hop := enemy_hop(e, at) if animating else 0.0
 		s.position = Vector3(ep.x + 0.5 + kx, sz + hop, ep.y + 0.55)

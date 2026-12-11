@@ -459,3 +459,30 @@ static func face_spot(type: String) -> Vector2:
 	var v := Vector2((h - row - 0.5) * PX, rad)
 	_mat[k] = v
 	return v
+
+# ===== 산산조각: 그림을 3x3점 덩어리로 나눈 조각들 (색, 말 안에서의 자리) =====
+const CHUNK := 3
+static func chunks(type: String) -> Array:
+	var k := "chunks" + type
+	if _mat.has(k):
+		return _mat[k]
+	var src := core(type)
+	var w := src.get_width()
+	var h := src.get_height()
+	var out := []
+	for by in range(0, h, CHUNK):
+		for bx in range(0, w, CHUNK):
+			var sum := Color(0, 0, 0, 0)
+			var n := 0
+			for y in range(by, mini(by + CHUNK, h)):
+				for x in range(bx, mini(bx + CHUNK, w)):
+					var c := src.get_pixel(x, y)
+					if c.a > 0.5:
+						sum += c
+						n += 1
+			if n >= 3:
+				var c: Color = sum / n
+				c.a = 1.0
+				out.append({c = c, p = Vector3((bx + CHUNK / 2.0 - w / 2.0) * PX, (h - by - CHUNK / 2.0) * PX, 0)})
+	_mat[k] = out
+	return out

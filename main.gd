@@ -835,7 +835,8 @@ func _process(delta: float) -> void:
 					sh = maxf(sh, 1.5 * (1 - (at - L) / 0.3))
 		for h in anim.hits:
 			if at >= h.t and at < h.t + 0.4:
-				sh = maxf(sh, (5.0 if h.dmg else 2.0) * (1 - (at - h.t) / 0.4))
+				var kl: bool = map.enemies[h.e].get("dead", false) and map.enemies[h.e].deadT == h.t
+				sh = maxf(sh, (9.0 if kl else (5.0 if h.dmg else 2.0)) * (1 - (at - h.t) / 0.4))
 	board.shake = sh
 	update_layout(delta, at, animating)
 	board.update_frame(at, animating, now / 1000.0)
@@ -1045,7 +1046,7 @@ func _draw_overlay() -> void:
 	# 적 체력 칸
 	for e in map.enemies:
 		var dead: bool = e.get("dead", false)
-		if dead and (not animating or at > e.deadT + 1.0):
+		if dead and (not animating or at > e.deadT + 0.12):
 			continue
 		var hp_show: int = e.hp
 		if animating and e.has("hits"):
@@ -1095,6 +1096,23 @@ func _draw_overlay() -> void:
 				c = Color("#ff4d6d")
 			elif f.txt == "화르륵!" or f.txt == "지글!":
 				c = Color("#ff8a3d")
+			if f.txt == "쾅!":
+				# 쾅: 크게 튀어나왔다가 줄어드는 글자 + 퍼지는 충격파 고리 + 흩어지는 별
+				var cp := cpos(f.x, f.y, 0.5)
+				var big := 60 if r < 0.08 else (45 if r < 0.2 else 30)
+				var ca := c
+				ca.a = clampf((1.6 - r) * 1.5, 0, 1)
+				text_at(cp - Vector2(0, 22 + r * 10), "쾅!", ca, big)
+				if r < 0.5:
+					var rr := 6.0 + r * 90.0
+					var wa := 1.0 - r / 0.5
+					overlay.draw_arc(cp.round(), rr, 0, TAU, 24, Color(1, 0.95, 0.8, wa), 3.0)
+					overlay.draw_arc(cp.round(), rr * 0.7, 0, TAU, 20, Color(1, 0.4, 0.3, wa * 0.8), 2.0)
+					for j in 8:
+						var an := j * TAU / 8 + 0.3
+						var sp := cp + Vector2(cos(an), sin(an) * 0.7) * (rr * 1.1)
+						overlay.draw_rect(Rect2(sp.round() - Vector2(2, 2), Vector2(4, 4)), Color(1, 0.9, 0.4, wa))
+				continue
 			text_at(cpos(f.x, f.y, 1.0) - Vector2(0, r * 14), f.txt, c)
 		# 연쇄 숫자 (콤보): 4개부터 노랑, 8개부터 빨강
 		for c in anim.combo:
