@@ -416,13 +416,15 @@ func build_dynamic() -> void:
 		# 발밑 속성 고리: 적의 속성 색 (무속성은 흰색)
 		var ring := ring_mesh(Sprites.elem_color(Sprites.elem(e)), 0.5 if big else 0.36)
 		ring.top_level = true
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		s.add_child(ring)
 		s.set_meta("ring", ring)
-		# 얼굴: 늘 카메라를 보는 성난 눈 (몸 앞쪽, 카메라 방향으로 내밀어 둠)
+		# 머리 위 V자 표시: 늘 카메라를 봄, 색 = 속성
 		var fc := MeshInstance3D.new()
 		fc.mesh = Sprites.face_mesh()
 		fc.material_override = Sprites.face_mat(Sprites.elem(e))
 		fc.top_level = true
+		fc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		s.add_child(fc)
 		s.set_meta("face", fc)
 		en_nodes.append(s)
@@ -540,11 +542,9 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		var ring: MeshInstance3D = s.get_meta("ring")
 		ring.position = Vector3(ep.x + 0.5, 0.012, ep.y + 0.55)
 		var fc: MeshInstance3D = s.get_meta("face")
-		var spot := Sprites.face_spot(e.type)
-		var head := s.position + Vector3(0, spot.x, 0)
-		var toward := cam.global_position - head
-		toward.y = 0
-		fc.position = head + toward.normalized() * (spot.y + 0.03)
+		# V자 표시: 체력 칸보다 위에 떠서 위아래로 살짝 흔들림
+		var bob := 0.04 * sin(Engine.get_process_frames() * 0.12 + i)
+		fc.position = s.position + Vector3(0, Sprites.height(e.type) + 0.42 + bob, 0)
 		fc.visible = alpha > 0
 		# 보스는 약점이 바뀌면 눈·고리 색도 바뀜
 		if e.type == "boss":

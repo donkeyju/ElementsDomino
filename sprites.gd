@@ -369,11 +369,15 @@ static func _shade(n: Vector3) -> Color:
 
 # ===== 얼굴: 어느 쪽에서 봐도 보이는 성난 눈 (늘 카메라를 봄) =====
 # 눈 색 = 적의 속성 색 → "잡아야 할 적"이고 "무슨 속성인지" 한눈에
-const FACE := [
+const FACE := [   # 머리 위 V자 표시 (아래를 가리킴 = "이게 잡을 대상")
 	"oo.......oo",
-	".ooo...ooo.",
-	".owe...ewo."[0] + "oweo.oewo" + ".",
-	"..oo...oo..",
+	"oeo.....oeo",
+	"oweo...oewo",
+	".oeeo.oeeo.",
+	"..oeeoeeo..",
+	"...oeeeo...",
+	"....oeo....",
+	".....o.....",
 ]
 const EYE_COLS := [Color("#ffcc33"), Color("#7af0ff")]   # 손 도트 그림의 눈 색
 
@@ -400,8 +404,7 @@ static func face_tex(el: String) -> ImageTexture:
 			elif ch == "w":
 				img.set_pixel(x, y, Color("#fff6e0"))   # 눈 속 반짝임
 			elif ch == "e":
-				# 무속성 적은 빨간 눈, 속성 적은 그 속성 색 눈
-				img.set_pixel(x, y, Color("#ff3b30") if el == "" else elem_color(el))
+				img.set_pixel(x, y, elem_color(el))   # 무속성은 흰색, 속성 적은 그 속성 색
 	var t := ImageTexture.create_from_image(img)
 	_mat[k] = t
 	return t
