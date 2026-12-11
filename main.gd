@@ -961,12 +961,12 @@ func cam_zoom(f: float) -> void:
 func text_at(p: Vector2, t: String, col: Color, fsize := 16, outline := Color("#14161f")) -> void:
 	var w := 400.0
 	var pos := Vector2(round(p.x - w / 2), round(p.y))
-	# 작은 글씨는 갈무리11(12px), 큰 글씨는 갈무리14를 15px의 정수배로 → 점 크기가 고르게
+	# 글씨는 모두 갈무리11 굵게(화면 글꼴과 같게). 큰 글씨(쾅!, 전멸!, 연쇄 숫자)는 12px의 정수배 → 점 크기가 고르게
 	var f := font
 	var fs := 12
 	if fsize > 16:
-		f = font_big
-		fs = maxi(15, int(round(fsize / 15.0)) * 15)
+		f = font_bold
+		fs = maxi(24, int(round(fsize / 12.0)) * 12)
 	overlay.draw_string_outline(f, pos, t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 4, outline)
 	overlay.draw_string(f, pos, t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, col)
 
