@@ -114,6 +114,9 @@ func _ready() -> void:
 	build_ui()
 	set_dir(0)
 	load_save()
+	for a in OS.get_cmdline_user_args():   # 시험용: --style=card 또는 --style=lathe 로 적 모양 바꿔 보기
+		if a.begins_with("--style="):
+			Sprites.style = a.substr(8)
 	# 시험용: 실행할 때 -- --demo 를 붙이면 정답을 놓고 자동으로 밀어 봄
 	if "--demo" in OS.get_cmdline_user_args():
 		new_run()
@@ -1058,7 +1061,9 @@ func _draw_overlay() -> void:
 					hp_show += h.dmg
 		var ep = board.enemy_pos(e, at, animating)
 		var big: bool = e.type == "boss"
-		var top = board.to_screen(Vector3(ep.x + 0.5, board.enemy_h(e.type) + 0.08, ep.y + 0.55)).round()
+		# 세운 그림은 카메라 쪽으로 기울어 서므로, 머리 위 = 발 + 카메라 위쪽 방향 × 키
+		var up: Vector3 = board.cam.global_transform.basis.y if Sprites.style == "card" else Vector3.UP
+		var top = board.to_screen(Vector3(ep.x + 0.5, 0, ep.y + 0.55) + up * (board.enemy_h(e.type) + 0.06)).round()
 		var n: int = e.max
 		var pw := 5.0 if n <= 4 else 3.0
 		for i in n:
