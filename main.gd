@@ -448,9 +448,11 @@ func run_chain(ds: Array, slow: bool) -> void:
 		var e: Dictionary = map.enemies[h.e]
 		if e.get("dead", false) and e.deadT == h.t:
 			# '쾅!'은 말이 쓰러져 다음 칸을 친 뒤 부서지는 때에 맞춤
-			kill_fx.append({x = e.x, y = e.y, t = h.t + Board.BREAK_T, txt = "쾅!", fd = e.get("fdir", -1)})
-			if all_dead and (last_kill == null or h.t + Board.BREAK_T >= last_kill):
-				last_kill = h.t + Board.BREAK_T   # 전멸 연출은 마지막 말이 부서지는 순간
+			var brk: float = e.get("brk", h.t + Board.BREAK_T)
+			var off: Vector2 = board.slide_off(e, brk)
+			kill_fx.append({x = e.x + off.x, y = e.y + off.y, t = brk, txt = "쾅!"})
+			if all_dead and (last_kill == null or brk >= last_kill):
+				last_kill = brk   # 전멸 연출은 마지막 말이 부서지는 순간
 				last_kill_pos = Vector3(e.x + 0.5, 0.4, e.y + 0.55)
 	var ev := []
 	for i in o.falls.size():

@@ -566,12 +566,14 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 			if not animating:
 				alpha = 0.0
 			else:
-				tip = clampf((at - e.deadT) / TIP_T, 0.0, 1.0)
-				if at > e.deadT + BREAK_T:
+				var brk: float = e.get("brk", e.deadT + BREAK_T)
+				if e.get("fmode", "tip") == "tip":
+					tip = clampf((at - e.deadT) / TIP_T, 0.0, 1.0)
+				if at > brk:
 					alpha = 0.0
-					shatter = at - e.deadT - BREAK_T
+					shatter = at - brk
 		# 조각: 부서진 순간부터 튀어 올랐다 떨어져 바닥에서 통통, 1.4박자 뒤 사라짐
-		var ep0 := enemy_pos(e, e.deadT if e.get("dead", false) else at, animating)
+		var ep0 := enemy_pos(e, e.deadT if e.get("dead", false) else at, animating) + slide_off(e, e.get("brk", 0.0))
 		for bt in bits:
 			var bn: MeshInstance3D = bt.n
 			bn.visible = shatter >= 0 and shatter < 1.6
@@ -595,6 +597,11 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		if spin:
 			s.rotation.y = Engine.get_process_frames() * 0.12
 		var ep := enemy_pos(e, at, animating)
+		var lean := 0.0
+		if animating and e.get("dead", false) and e.get("fmode", "") == "slide":
+			ep += slide_off(e, at)
+			# 밀려가는 동안 앞으로 살짝 기울었다가, 부딪히면 뒤로 젖혀짐
+			lean = 0.35 if at < e.ftc else -0.25
 		var kx := 0.0
 		if animating and e.has("hits"):
 			for h in e.hits:
@@ -611,7 +618,11 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 					sq = maxf(sq, amp * (1.0 - dt2 / 0.45) * cos(dt2 * 22.0 if not killing else 0.0))
 		s.scale = Vector3(1 + sq * 0.6, maxf(0.3, 1 - sq), 1 + sq * 0.6)
 		# 쓰러지는 말: 맞은 방향(fdir)으로 바닥에 눕기. 방향 없이 쓰러지면 화면 앞쪽으로
-		if tip > 0:
+		if lean != 0.0:
+			var fv2: Vector2i = Rules.D8[maxi(0, e.get("fdir", 2))]
+			var ax2 := Vector3.UP.cross(Vector3(fv2.x, 0, fv2.y).normalized()).normalized()
+			s.basis = Basis(ax2, lean) * Basis.from_scale(s.scale)
+		elif tip > 0:
 			var fd: int = e.get("fdir", -1)
 			var fv: Vector2i = Rules.D8[fd if fd >= 0 else 2]
 			var dir3 := Vector3(fv.x, 0, fv.y).normalized()
@@ -718,6 +729,21 @@ func enemy_pos(e: Dictionary, at: float, animating: bool) -> Vector2:
 				ey = lerpf(ey, a.y, qq)
 			break
 	return Vector2(ex, ey)
+
+# 쓰러진 말이 밀려간 거리: 맞은 때 → 부딪힌 때(ftc)까지 점점 빠르게 밀려가고, 부딪힌 뒤엔 반동으로 살짝 튕겨 돌아옴
+func slide_off(e: Dictionary, at: float) -> Vector2:
+	if e.get("fmode", "") != "slide" or not e.get("dead", false):
+		return Vector2.ZERO
+	var to: Vector2 = e.fto
+	var t0: float = e.deadT
+	var tc: float = e.ftc
+	if at <= t0:
+		return Vector2.ZERO
+	if at < tc:
+		var q := (at - t0) / maxf(0.01, tc - t0)
+		return to * q * q
+	var r := clampf((at - tc) / 0.2, 0.0, 1.0)
+	return to * (1.0 - 0.3 * sin(r * PI * 0.5))
 
 # 밀릴 때 살짝 뛰어오르는 높이
 func enemy_hop(e: Dictionary, at: float) -> float:
