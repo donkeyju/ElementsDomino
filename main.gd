@@ -1189,6 +1189,22 @@ func arrow(a: Vector2, b: Vector2, col: Color, w := 1.0, dashed := false) -> voi
 	var hs := 5.0 + w
 	overlay.draw_colored_polygon(PackedVector2Array([b, b - Vector2(hs, 0).rotated(ang - 0.5), b - Vector2(hs, 0).rotated(ang + 0.5)]), col)
 
+# 말 모양 표시: 작은 칸 그림. 가운데 아래 회색 = 말, 노란 칸 = 쓰러지며 칠 곳 (아래에서 위로 맞았을 때)
+const GLYPH := {
+	pawn = [Vector2i(0, -1)],
+	bishop = [Vector2i(-1, -1), Vector2i(1, -1)],
+	knight = [Vector2i(-1, -2), Vector2i(1, -2)],
+	rook = [Vector2i(0, -1), Vector2i(0, -2)],
+}
+func piece_glyph(p: Vector2, pc: String) -> void:
+	var c := 3.0
+	var cells: Array = GLYPH.get(pc, GLYPH.pawn)
+	var o := p.round() + Vector2(c + 1, 2 * (c + 1))   # 말 자리 (그림 아래 가운데)
+	overlay.draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(3 * (c + 1) + 1, 3 * (c + 1) + 1)), Color(0.08, 0.09, 0.12, 0.85))
+	overlay.draw_rect(Rect2(o, Vector2(c, c)), Color("#a9adbb"))
+	for q in cells:
+		overlay.draw_rect(Rect2(o + Vector2(q) * (c + 1), Vector2(c, c)), Color("#ffd23f"))
+
 func cpos(x: float, y: float, z := 0.0) -> Vector2:
 	return board.to_screen(Vector3(x + 0.5, z, y + 0.5))
 
@@ -1270,6 +1286,8 @@ func _draw_overlay() -> void:
 			var r := Rect2(top.x - n * (pw + 1) / 2.0 + i * (pw + 1), top.y - 4, pw, 3)
 			overlay.draw_rect(r.grow(1), Color("#14161f"))
 			overlay.draw_rect(r, Color("#ff4d6d") if i < hp_show else Color("#3a3d4a"))
+		if not big:
+			piece_glyph(Vector2(top.x + n * (pw + 1) / 2.0 + 3, top.y - 11), Rules.FOES.get(e.type, {}).get("pc", "pawn"))
 	if animating:
 		# 물에 밀린 적: 지나간 자리에 물줄기와 물방울
 		for e in map.enemies:
