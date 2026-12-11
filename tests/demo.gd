@@ -22,11 +22,12 @@ func _process(_d: float) -> void:
 	if t == 5 and "--side" in OS.get_cmdline_user_args():
 		main.toggle_side()
 	if "--title" in OS.get_cmdline_user_args():
-		if t == 10:
-			main.get_viewport().get_texture().get_image().save_png("/tmp/shot_title_sel.png")
-			main.show_title(false)
-		if t == 14:
-			main.get_viewport().get_texture().get_image().save_png("/tmp/shot_title.png")
+		var shots := {10: ["/tmp/shot_title_sel.png", "menu"], 60: ["/tmp/shot_menu.png", "intro"], 90: ["/tmp/shot_intro.png", ""], 200: ["/tmp/shot_modes.png", ""]}
+		if shots.has(t):
+			main.get_viewport().get_texture().get_image().save_png(shots[t][0])
+			if shots[t][1] != "":
+				main.show_screen(shots[t][1])
+		if t == 200:
 			get_tree().quit()
 		return
 	if t == 20:

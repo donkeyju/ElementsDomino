@@ -53,8 +53,17 @@ var tries := 0           # 이번 스테이지에서 다시 한 횟수
 var stars := {}          # 스테이지별로 얻은 별 (비트: 1=전멸, 2=한 번에, 4=도미노 목표)
 var level_cache := {}    # 한 번 만든 스테이지 맵 (같은 번호는 항상 같은 맵)
 var title: Control       # 처음 화면
-var title_main: VBoxContainer
+var title_main: VBoxContainer   # (예전 모드 고르기, 지금은 안 씀)
 var title_sel: VBoxContainer
+var screen := ""         # 처음 화면 단계: menu 메인 / intro 영상 / modes 모드 고르기 / levels 스테이지 고르기 / "" 게임 중
+var title_bg: ColorRect
+var menu_box: Control
+var intro_box: Control
+var intro_player: VideoStreamPlayer
+var modes_box: Control
+var flash_rect: ColorRect
+var flash_t := -1.0      # 하얗게 밝아지기 시작한 때
+var menu_yaw := 0.0
 var title_grid: GridContainer
 var title_info: Label
 
@@ -132,7 +141,7 @@ func _ready() -> void:
 				relic_tip = "fire"
 				ui()
 	else:
-		show_title(false)
+		show_screen("menu")
 
 # =====================================================================
 # 판 진행
@@ -150,6 +159,7 @@ func sort_hand() -> void:
 func new_run() -> void:
 	mode = "challenge"
 	title.visible = false
+	screen = ""
 	hp = 5
 	max_hp = 5
 	coins = 0
@@ -210,6 +220,7 @@ func start_level(i: int) -> void:
 	level = i
 	tries = 0
 	title.visible = false
+	screen = ""
 	close_modal()
 	relics = {}
 	hand = Rules.level_hand(i)
@@ -596,17 +607,110 @@ func write_save() -> void:
 func unlocked(i: int) -> bool:
 	return i == 0 or (int(stars.get(i - 1, 0)) & 1) != 0
 
-# ----- 처음 화면: 모드 고르기, 스테이지 고르기 -----
+# ----- 처음 화면 흐름 -----
+#  메인(왼쪽 버튼 3개, 뒤에 판이 천천히 돎) → [Game Start] → 게임 영상 2초 → 하얗게 밝아짐 → 모드 고르기(좌우 두 칸)
+#  → 스테이지 모드면 스테이지 고르기
 func show_title(select: bool) -> void:
+	show_screen("levels" if select else "menu")
+
+func show_screen(n: String) -> void:
 	anim = null
 	close_modal()
 	res_panel.visible = false
 	side_open = false
+	screen = n
 	title.visible = true
-	title_main.visible = not select
-	title_sel.visible = select
-	if select:
+	title_bg.visible = n != "menu"
+	menu_box.visible = n == "menu"
+	intro_box.visible = n == "intro"
+	modes_box.visible = n == "modes"
+	title_sel.visible = n == "levels"
+	if n == "menu":
+		load_showcase()
+	if n == "intro":
+		intro_player.play()
+	else:
+		intro_player.stop()
+	if n == "levels":
 		refresh_levels()
+
+# 메인 화면 뒤에 보이는 판: 마지막 스테이지 맵에 정답 도미노를 세워 둔 모습
+func load_showcase() -> void:
+	var i := Rules.LEVELS.size() - 1
+	if not level_cache.has(i):
+		level_cache[i] = Rules.gen_level(i)
+	map = level_cache[i].duplicate(true)
+	for t in map.sol:
+		for x in t:
+			map.doms.append({x = x.x, y = x.y, dir = x.dir, p = x.p})
+	phase = "place"
+	show_sol = false
+	board.build_terrain(map)
+	board.build_dynamic()
+	board.build_trail([])
+	board.show_solution(false)
+	snap_camera()
+	menu_yaw = 0.0
+	cam_man = null
+
+# 메인 화면: 판이 천천히 돌아가는 카메라 (오른쪽 빈 곳에 판이 보이게 살짝 옆으로)
+func menu_camera(delta: float) -> void:
+	menu_yaw += delta * 0.12
+	var vp := get_viewport().get_visible_rect().size
+	var full = board.fit_params(Rect2(vp.x * 0.36, 10, vp.x * 0.62, vp.y - 20), vp, 38.0)
+	var sz: float = maxf(map.W, map.H) * 1.05 * vp.y / (vp.x * 0.6)
+	var shift: float = (vp.x * 0.68 - vp.x / 2.0) * sz / vp.y   # 판을 화면 오른쪽에 두려면 카메라가 보는 곳을 왼쪽으로
+	var bx := Vector3(cos(menu_yaw), 0, -sin(menu_yaw))
+	cam_man = {focus = Vector3(map.W / 2.0, 0.3, map.H / 2.0) - bx * shift, size = sz, yaw = menu_yaw, pitch = 38.0}
+
+func intro_done() -> void:
+	if screen != "intro" or flash_t >= 0:
+		return
+	flash_t = clock
+
+# 하얗게 밝아졌다가(0.25초) 모드 고르기 화면이 나타나며 다시 맑아짐(0.6초)
+func update_flash() -> void:
+	if flash_t < 0:
+		flash_rect.visible = false
+		return
+	var q := clock - flash_t
+	flash_rect.visible = true
+	if q < 250.0:
+		flash_rect.color.a = q / 250.0
+	else:
+		if screen == "intro":
+			show_screen("modes")
+		flash_rect.color.a = maxf(0.0, 1.0 - (q - 250.0) / 600.0)
+		if q > 850.0:
+			flash_t = -1.0
+
+func open_dev() -> void:
+	clear_modal("개발자")
+	add_text("시험용 도구예요.", true)
+	var row := HBoxContainer.new()
+	modal_box.add_child(row)
+	var opt := OptionButton.new()
+	for i in range(1, 10):
+		opt.add_item("도전 · 보스" if i == 9 else "도전 · %d스테이지" % i, i)
+	row.add_child(opt)
+	mk_btn("이동", func():
+		close_modal()
+		new_run()
+		stage = opt.get_selected_id()
+		dev_fill()
+		start_stage(), row)
+	var r2 := HBoxContainer.new()
+	modal_box.add_child(r2)
+	mk_btn("스테이지 전부 열기", func():
+		for i in Rules.LEVELS.size():
+			stars[i] = int(stars.get(i, 0)) | 1
+		write_save()
+		say("스테이지를 모두 열었어요."), r2)
+	mk_btn("별 기록 지우기", func():
+		stars.clear()
+		write_save(), r2)
+	mk_btn("닫기", close_modal, modal_box)
+	modal.visible = true
 
 func refresh_levels() -> void:
 	for c in title_grid.get_children():
@@ -634,43 +738,101 @@ func build_title() -> void:
 	title.set_anchors_preset(Control.PRESET_FULL_RECT)
 	title.mouse_filter = Control.MOUSE_FILTER_STOP
 	ui_root.add_child(title)
-	var bg := ColorRect.new()
-	bg.color = Color("#141620")
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	title.add_child(bg)
-	var cc := CenterContainer.new()
-	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	title.add_child(cc)
-	var stack := Control.new()
-	cc.add_child(stack)
-	# 모드 고르기
-	title_main = VBoxContainer.new()
-	title_main.add_theme_constant_override("separation", 8)
-	title_main.alignment = BoxContainer.ALIGNMENT_CENTER
-	cc.add_child(title_main)
+	title_bg = ColorRect.new()
+	title_bg.color = Color("#141620")
+	title_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title.add_child(title_bg)
+	# --- 메인: 왼쪽에 세로로 버튼 3개, 오른쪽은 비워서 뒤의 판이 보이게 ---
+	menu_box = Control.new()
+	menu_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.add_child(menu_box)
+	var shade := ColorRect.new()   # 왼쪽만 살짝 어둡게 (글씨가 잘 보이게)
+	shade.color = Color(0.05, 0.06, 0.09, 0.72)
+	shade.anchor_bottom = 1.0
+	shade.anchor_right = 0.36
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_box.add_child(shade)
+	var mv := VBoxContainer.new()
+	mv.anchor_bottom = 1.0
+	mv.anchor_right = 0.36
+	mv.offset_left = 16
+	mv.offset_right = -12
+	mv.alignment = BoxContainer.ALIGNMENT_CENTER
+	mv.add_theme_constant_override("separation", 8)
+	menu_box.add_child(mv)
 	var t := yellow("원소 도미노")
 	t.add_theme_font_override("font", font_big)
-	t.add_theme_font_size_override("font_size", 30)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_main.add_child(t)
-	var sub := Label.new()
-	sub.text = "도미노를 세우고, 한 번에 밀어서 적을 모두 쓰러뜨려요"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_color_override("font_color", Color("#a9adbb"))
-	title_main.add_child(sub)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 10)
-	title_main.add_child(row)
-	var b1 := mk_btn("스테이지 모드\n정해진 퍼즐 · 별 3개", func(): show_title(true), row)
-	b1.custom_minimum_size = Vector2(170, 56)
-	b1.add_theme_stylebox_override("normal", flat(Color("#ffd23f"), Color("#7a5a00"), 1))
-	b1.add_theme_stylebox_override("hover", flat(Color("#ffe066"), Color("#7a5a00"), 1))
+	t.add_theme_font_size_override("font_size", 28)
+	mv.add_child(t)
+	var sub := small("세우고, 밀고, 모두 쓰러뜨려요")
+	sub.custom_minimum_size = Vector2(0, 0)
+	mv.add_child(sub)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 8)
+	mv.add_child(gap)
+	var gs := mk_btn("Game Start", func(): show_screen("intro"), mv)
+	gs.custom_minimum_size = Vector2(0, 30)
+	gs.add_theme_stylebox_override("normal", flat(Color("#ffd23f"), Color("#7a5a00"), 1))
+	gs.add_theme_stylebox_override("hover", flat(Color("#ffe066"), Color("#7a5a00"), 1))
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-		b1.add_theme_color_override(k, Color("#2a1a00"))
-	var b2 := mk_btn("도전 모드\n무작위 맵 · 체력 · 캡슐", new_run, row)
-	b2.custom_minimum_size = Vector2(170, 56)
-	# 스테이지 고르기
+		gs.add_theme_color_override(k, Color("#2a1a00"))
+	mk_btn("조작 설명", func(): help.visible = true, mv).custom_minimum_size = Vector2(0, 26)
+	mk_btn("개발자", open_dev, mv).custom_minimum_size = Vector2(0, 26)
+	# --- 시작 영상 (누르면 건너뛰기) ---
+	intro_box = Control.new()
+	intro_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title.add_child(intro_box)
+	intro_player = VideoStreamPlayer.new()
+	intro_player.stream = load("res://intro/intro.ogv")
+	intro_player.expand = true
+	intro_player.set_anchors_preset(Control.PRESET_FULL_RECT)
+	intro_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	intro_player.finished.connect(intro_done)
+	intro_box.add_child(intro_player)
+	intro_box.gui_input.connect(func(ev):
+		if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and ev.pressed:
+			intro_done())
+	var skip := small("누르면 건너뛰기")
+	skip.custom_minimum_size = Vector2(0, 0)
+	skip.anchor_left = 1.0
+	skip.anchor_right = 1.0
+	skip.anchor_top = 1.0
+	skip.anchor_bottom = 1.0
+	skip.offset_left = -110
+	skip.offset_top = -20
+	intro_box.add_child(skip)
+	# --- 모드 고르기: 화면을 좌우 두 칸으로 ---
+	modes_box = Control.new()
+	modes_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title.add_child(modes_box)
+	var hb := HBoxContainer.new()
+	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hb.offset_left = 8
+	hb.offset_right = -8
+	hb.offset_top = 28
+	hb.offset_bottom = -8
+	hb.add_theme_constant_override("separation", 8)
+	modes_box.add_child(hb)
+	mode_card(hb, "스테이지 모드", Color("#ffd23f"), [
+		"정해진 퍼즐 %d판" % Rules.LEVELS.size(),
+		"판마다 새 장치를 하나씩 배워요",
+		"별 3개: 전멸 · 한 번에 · 목표 개수",
+		"다시 하기는 공짜",
+	], func(): show_screen("levels"))
+	mode_card(hb, "도전 모드", Color("#ff6b3d"), [
+		"무작위 맵 8판 + 보스",
+		"체력 5, 남은 적만큼 줄어요",
+		"코인으로 캡슐을 뽑아 가방을 키워요",
+		"매번 다른 판",
+	], new_run)
+	var back := mk_btn("← 처음 화면", func(): show_screen("menu"), modes_box)
+	back.position = Vector2(8, 4)
+	# --- 스테이지 고르기 ---
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.add_child(cc)
 	title_sel = VBoxContainer.new()
 	title_sel.add_theme_constant_override("separation", 6)
 	cc.add_child(title_sel)
@@ -679,16 +841,56 @@ func build_title() -> void:
 	var ht := yellow("스테이지 고르기")
 	ht.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hd.add_child(ht)
-	mk_btn("← 처음으로", func(): show_title(false), hd)
+	mk_btn("← 모드 고르기", func(): show_screen("modes"), hd)
 	title_grid = GridContainer.new()
-	title_grid.columns = 6
+	title_grid.columns = 5
 	title_grid.add_theme_constant_override("h_separation", 4)
 	title_grid.add_theme_constant_override("v_separation", 4)
 	title_sel.add_child(title_grid)
 	title_info = Label.new()
 	title_info.add_theme_color_override("font_color", Color("#a9adbb"))
 	title_sel.add_child(title_info)
-	stack.queue_free()
+	# 하얗게 밝아지는 막 (맨 위)
+	flash_rect = ColorRect.new()
+	flash_rect.color = Color(1, 1, 1, 0)
+	flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash_rect.visible = false
+	title.add_child(flash_rect)
+
+# 모드 소개 칸 하나 (칸 어디를 눌러도 들어감)
+func mode_card(parent: Node, name_: String, col: Color, lines: Array, cb: Callable) -> void:
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.add_theme_stylebox_override("panel", flat(Color("#1b1d26"), col, 2, Vector2(12, 10)))
+	pc.mouse_filter = Control.MOUSE_FILTER_STOP
+	pc.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
+			cb.call())
+	parent.add_child(pc)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(v)
+	var t := Label.new()
+	t.text = name_
+	t.add_theme_font_override("font", font_big)
+	t.add_theme_font_size_override("font_size", 22)
+	t.add_theme_color_override("font_color", col)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	for ln in lines:
+		var l := Label.new()
+		l.text = ln
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.add_theme_color_override("font_color", Color("#d8d4c8"))
+		v.add_child(l)
+	var go := Label.new()
+	go.text = "눌러서 시작 ▶"
+	go.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	go.add_theme_color_override("font_color", col)
+	v.add_child(go)
 
 # =====================================================================
 # 캡슐 기계 뽑기
@@ -864,13 +1066,19 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	side.size = Vector2(SIDE_W, vp.y - DOCK_H * dock_t)
 	side.visible = side_t > 0.01
 	side_btn.position = Vector2(vp.x - side_btn.size.x - 4, 4)
-	side_btn.visible = side_t < 0.5
+	side_btn.visible = side_t < 0.5 and not title.visible
+	dock.visible = not title.visible
+	hud.visible = not title.visible
+	msg.visible = not title.visible
+	update_flash()
+	if title.visible and screen == "menu":
+		menu_camera(delta)
 	hud.modulate.a = lerpf(hud.modulate.a, 0.0 if animating else 1.0, k * 2)
 	side_btn.modulate.a = hud.modulate.a
 	# 안내 글: 위 상태줄 바로 아래 왼쪽에 글 길이만큼만 잠깐 (2초) 떴다가 빠르게 사라짐 → 판을 오래 가리지 않음
 	var ma := 1.0 if (clock - msg_t < 2000.0 and not animating and not res_panel.visible) else 0.0
 	msg.modulate.a = lerpf(msg.modulate.a, ma, k * (3 if ma > 0.5 else 8))
-	msg.visible = msg.modulate.a > 0.02
+	msg.visible = msg.modulate.a > 0.02 and not title.visible
 	msg.position = Vector2(4, 26)
 	msg.size = Vector2(msg.custom_minimum_size.x, 0)
 	res_panel.position = Vector2(6, 24)
@@ -979,7 +1187,7 @@ func targets_of(d: Dictionary) -> Array:
 	return [Vector2i(d.x, d.y) + f]
 
 func _draw_overlay() -> void:
-	if map.is_empty():
+	if map.is_empty() or title.visible:
 		return
 	var now := clock
 	var animating := anim != null
@@ -1529,6 +1737,7 @@ func build_ui() -> void:
 	hs.add_child(rt)
 	mk_btn("닫기", func(): help.visible = false, hv)
 	build_title()
+	ui_root.move_child(title, modal.get_index())   # 설명·개발자 창이 처음 화면 위에 뜨도록
 
 # ----- 오른쪽 메뉴 -----
 # 카드(묶음) 여러 개: 가방 / 부적 / 설정 / 이번 판 / 개발자
