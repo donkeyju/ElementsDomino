@@ -23,8 +23,8 @@ func _init() -> void:
 		var t0 := Time.get_ticks_msec()
 		# 적힌 정답보다 적은 개수로 깨지는지만 찾아봄 (큰 판은 찾는 횟수에 한도)
 		sv.limit_nodes = 400000 if given.size() > 10 else 3000000
-		var best = sv.solve(given.size() - 1)
-		if best == null and sv.nodes <= sv.limit_nodes:
+		var best = sv.solve(given.size() - 1 if given.size() > 0 else hand_n)
+		if best == null and sv.nodes <= sv.limit_nodes and given.size() > 0:
 			best = given
 		var ms := Time.get_ticks_msec() - t0
 		var bs: String = "한도까지 더 짧은 정답 없음" if best == null else "%d개: %s" % [best.size(), sv.key_of(best)]

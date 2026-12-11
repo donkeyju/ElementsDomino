@@ -75,10 +75,50 @@ func probe(placed: Array) -> Array:
 			if stand_ok(int(b.x), int(b.y), occ) and dv >= 0:
 				fr.append([int(b.x), int(b.y), dv])
 		# 마지막 칸 다음 칸(굴러가다 멈춘 앞)에도 놓아 볼 수 있음
+	# 쓰러진 말이 친 칸 (말 모양대로)
+	for ef in out.efalls:
+		if ef.v == null:
+			continue
+		var e: Dictionary = m.enemies[ef.e]
+		for c in piece_cells(e, ef.v, s, ef.t):
+			if stand_ok(c.x, c.y, occ):
+				var dv := Vector2i(signi(c.x - e.x), signi(c.y - e.y))
+				fr.append([c.x, c.y, Rules.D8.find(dv)])
 	for k in m.cells.size():
 		if m.cells[k].push and not occ.has(k):
 			fr.append([k % m.W, k / m.W, -1])
 	return [win, fr, false]
+
+func piece_cells(e: Dictionary, v: Vector2i, s, t: float) -> Array:
+	var p := Vector2i(e.x, e.y)
+	var hi := Rules.D8.find(v)
+	match e.get("pc", "pawn"):
+		"pawn":
+			return [p + v]
+		"bishop":
+			return [p + Rules.D8[(hi + 1) % 8], p + Rules.D8[(hi + 7) % 8]]
+		"knight":
+			var r := []
+			for a in Rules.knight_cells(v):
+				r.append(p + a)
+			return r
+		"rook":
+			# 룩: 빈 칸을 미끄러져 가다 처음 부딪힌 것을 침 → 지나가는 빈 칸 어디에 도미노를 놓아도 맞음
+			var r := []
+			var c := p
+			var T := t
+			for j in 20:
+				var n := c + v
+				if s.wall_at(n.x, n.y, T + 0.3) or s.live_at(n.x, n.y):
+					break
+				var tt: String = m.cells[n.y * m.W + n.x].t
+				if tt == "hole" or Rules.LIQ.has(tt):
+					break
+				r.append(n)
+				c = n
+				T += 0.3
+			return r
+	return []
 
 func key_of(placed: Array) -> String:
 	var a := []
