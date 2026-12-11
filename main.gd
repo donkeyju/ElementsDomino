@@ -662,8 +662,8 @@ func build_title() -> void:
 	title_main.alignment = BoxContainer.ALIGNMENT_CENTER
 	cc.add_child(title_main)
 	var t := yellow("원소 도미노")
-	t.add_theme_font_override("font", font_big)
-	t.add_theme_font_size_override("font_size", 30)
+	t.add_theme_font_override("font", font_bold)   # 제목도 갈무리11 굵게 (글꼴 통일)
+	t.add_theme_font_size_override("font_size", 36)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_main.add_child(t)
 	var sub := Label.new()
@@ -1431,7 +1431,7 @@ func make_theme() -> Theme:
 	# 글꼴: 갈무리(Galmuri, 한글 도트 글꼴, SIL OFL). 사용자 선택: 기본 글씨도 갈무리11 굵게(12px). 14는 15px 배수로만 씀
 	font = pixel_font("res://fonts/Galmuri11-Bold.ttf")
 	font_bold = pixel_font("res://fonts/Galmuri11-Bold.ttf")
-	font_big = pixel_font("res://fonts/Galmuri14.ttf")
+	font_big = font_bold   # 큰 글씨도 굵게로 통일 (예전 갈무리14는 안 씀)
 	var th := Theme.new()
 	th.default_font = font
 	th.default_font_size = 12

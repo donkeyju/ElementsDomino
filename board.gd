@@ -137,6 +137,17 @@ func box(parent: Node3D, sz: Vector3, p: Vector3, c: Color, unshaded := false) -
 	parent.add_child(mi)
 	return mi
 
+# 도미노 몸 재질: 면 방향별 3단계 명암 (block_shade.gdshader)
+var _bmats := {}
+func block_mat(c: Color) -> ShaderMaterial:
+	if _bmats.has(c):
+		return _bmats[c]
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://block_shade.gdshader")
+	sm.set_shader_parameter("col", c)
+	_bmats[c] = sm
+	return sm
+
 # 속성 고리: 납작한 둥근 띠 (빛 계산 없이 또렷한 색)
 func ring_mesh(c: Color, r: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -344,26 +355,26 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 		if ghost_alpha < 1.0:
 			for pt in parts:
 				pt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			for pt in parts:
+				pt.material_override = block_mat(col)
 		parent.add_child(pivot)
 		return pivot
 	var body := box(tilt, Vector3(T, h, Wd), Vector3(-T / 2, h / 2, 0), col)
+	if ghost_alpha >= 1.0:
+		body.material_override = block_mat(col)   # 면마다 3단계 명암
 	if ghost_alpha < 1.0:
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# 크기 표시 점: 1칸=점 1개, 2칸=점 2개(위아래), 갈래=Y 모양 점 3개
 	var dots := []
 	if p.k == "big":
-		dots = [Vector2(0, 0.25), Vector2(0, 0.75)]
+		dots = [Vector2(0, 0.33), Vector2(0, 0.67)]
 	elif p.k == "split":
 		dots = [Vector2(-0.1, 0.7), Vector2(0.1, 0.7), Vector2(0, 0.4)]
 	else:
-		dots = [Vector2(0, 0.75)]
+		dots = [Vector2(0, 0.55)]
 	var dc := Color("#1b1d26")
 	dc.a = ghost_alpha
-	# 진짜 도미노 패처럼 가운데 가로줄 (앞뒤 면)
-	for side in [-1, 1]:
-		box(tilt, Vector3(0.01, 0.035, Wd * 0.8), Vector3(-T / 2 + side * (T / 2 + 0.003), h * 0.5, 0), dc)
-		# 옆 모서리에도 같은 줄 → 옆에서 봐도 도미노 패
-		box(tilt, Vector3(T * 0.7, 0.035, 0.01), Vector3(-T / 2, h * 0.5, side * (Wd / 2 + 0.003)), dc)
 	for side in [-1, 1]:
 		for dpt in dots:
 			var q := 0.09 if not fixed else 0.08
