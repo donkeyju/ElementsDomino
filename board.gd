@@ -388,8 +388,10 @@ func build_dynamic() -> void:
 		var s := Sprite3D.new()
 		s.texture = Sprites.tex(e.type, false)
 		var big: bool = e.type == "boss"
-		var sz := 1.25 if big else 0.8
-		s.pixel_size = sz / s.texture.get_width()
+		# 모든 적 그림을 같은 점 크기로 (그림 1점 = 0.024칸) → 킹은 자연스럽게 더 큼
+		s.pixel_size = 0.024
+		var sz: float = s.texture.get_height() * s.pixel_size   # 세운 높이
+		s.set_meta("w", s.texture.get_width() * s.pixel_size)
 		s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 		s.shaded = false
@@ -398,7 +400,7 @@ func build_dynamic() -> void:
 		s.set_meta("sz", sz)
 		dyn.add_child(s)
 		# 그림자 대신 발밑 동그란 그늘
-		var sh := disc(s, sz * 0.4, 0.01, Vector3.ZERO, Color(0, 0, 0, 0.35))
+		var sh := disc(s, 0.5 if big else 0.32, 0.01, Vector3.ZERO, Color(0, 0, 0, 0.35))
 		sh.top_level = true
 		s.set_meta("shadow", sh)
 		en_nodes.append(s)
@@ -572,6 +574,10 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 
 # 물에 밀린 적: 밀린 때에 맞춰 0.5박자 동안 미끄러지듯 이동 (처음엔 빠르게, 끝엔 천천히)
 const KNOCK_T := 0.5
+# 적 그림의 세운 높이 (체력 칸을 머리 위에 두는 데 씀)
+func enemy_h(type: String) -> float:
+	return Sprites.tex(type, false).get_height() * 0.024
+
 func enemy_pos(e: Dictionary, at: float, animating: bool) -> Vector2:
 	if not animating or not e.has("path"):
 		return Vector2(e.x, e.y)

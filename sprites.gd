@@ -75,10 +75,32 @@ static func outline(m: Array) -> Array:
 	return o
 
 # 적 종류별 텍스처. flash=true면 맞았을 때 번쩍이는 흰색 그림
-static func tex(type: String, flash: bool) -> ImageTexture:
+# 적 그림: art/enemies/<종류>.png (저주받은 보드게임 말, 배경 투명 도트 그림)
+# 맞았을 때(flash)는 같은 모양을 하얗게 칠한 그림을 씀
+static func tex(type: String, flash: bool) -> Texture2D:
 	var k := type + ("!" if flash else "")
 	if _cache.has(k):
 		return _cache[k]
+	var path := "res://art/enemies/%s.png" % type
+	var t: Texture2D
+	if ResourceLoader.exists(path):
+		t = load(path)
+		if flash:
+			var img := t.get_image()
+			img.decompress()
+			img.convert(Image.FORMAT_RGBA8)
+			for y in img.get_height():
+				for x in img.get_width():
+					if img.get_pixel(x, y).a > 0.5:
+						img.set_pixel(x, y, Color.WHITE)
+			t = ImageTexture.create_from_image(img)
+	else:
+		t = old_tex(type, flash)
+	_cache[k] = t
+	return t
+
+# 예전 8x8 글자 그림 (그림 파일이 없는 적에만 씀)
+static func old_tex(type: String, flash: bool) -> ImageTexture:
 	var m := outline(epx(epx(SPR[type])))
 	var col: Color = Rules.FOES[type].c
 	var n := m.size()
@@ -97,9 +119,7 @@ static func tex(type: String, flash: bool) -> ImageTexture:
 			elif ch == "d": c = Color("#ffd23f")
 			c.a = 1.0
 			img.set_pixel(x, y, c)
-	var t := ImageTexture.create_from_image(img)
-	_cache[k] = t
-	return t
+	return ImageTexture.create_from_image(img)
 
 # 밀기 칸의 노란 줄무늬 텍스처
 static func stripes() -> ImageTexture:

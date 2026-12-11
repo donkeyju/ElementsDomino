@@ -121,6 +121,18 @@ func _ready() -> void:
 	elif "--shot" in OS.get_cmdline_user_args():
 		# 시험용 화면 찍기: 처음 화면을 건너뛰고 도전 모드로 바로 시작 (--side 를 붙이면 메뉴를 연 채로)
 		new_run()
+		if "--foes" in OS.get_cmdline_user_args():   # 적 그림 확인용: 모든 종류를 판에 한 줄로 세움
+			var base: Dictionary = map.enemies[0]
+			var types := ["slime", "flame", "drop", "spark", "ice", "shell", "iron", "boss"]
+			map.enemies = []
+			for i in types.size():
+				var e := base.duplicate(true)
+				e.type = types[i]
+				e.x = i % map.W
+				e.y = 1 if i < map.W else 3
+				map.enemies.append(e)
+			map.doms = []
+			begin_map("적 그림 확인")
 		if "--relics" in OS.get_cmdline_user_args():   # 부적 칸 모양 확인용: 부적 셋, 코인 5개
 			for k in ["fire", "shock", "lucky"]:
 				relics[k] = true
@@ -1045,7 +1057,7 @@ func _draw_overlay() -> void:
 					hp_show += h.dmg
 		var ep = board.enemy_pos(e, at, animating)
 		var big: bool = e.type == "boss"
-		var top = board.to_screen(Vector3(ep.x + 0.5, (1.25 if big else 0.8) + 0.12, ep.y + 0.55)).round()
+		var top = board.to_screen(Vector3(ep.x + 0.5, board.enemy_h(e.type) + 0.08, ep.y + 0.55)).round()
 		var n: int = e.max
 		var pw := 5.0 if n <= 4 else 3.0
 		for i in n:
@@ -1346,7 +1358,7 @@ func pix_box(pal: Array, pad := Vector2(5, 2)) -> StyleBoxTexture:
 # 작은 도트 아이콘 (글자 그림 → 그림). 글자마다 색이 정해져 있음
 const ICON_PAL := {o = "#3b1a14", r = "#e8323c", w = "#ffb3b3", y = "#f5c542", l = "#fff1a8", d = "#c98a1a",
 	b = "#9c5a2b", h = "#c98a52", g = "#ff8fb1", p = "#ffd0de", k = "#3b1a14", f = "#e8323c", s = "#8a8f9c",
-	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a"}
+	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#5a3626"}
 const ICONS := {
 	# 부적 아이콘 (9x9)
 	r_recycle = ["....o....", "...ono...", "..onnno..", "oooonoooo", "ommmnmmmo", "ommmmmmmo", "ommmmmmmo", "ooooooooo"],
@@ -1358,7 +1370,7 @@ const ICONS := {
 	heart = [".ooo.ooo.", "owwrorrro", "owrrrrrro", "orrrrrrro", ".orrrrro.", "..orrro..", "...oro...", "....o...."],
 	coin = ["..ooooo..", ".oyyyyyo.", "oyllyyydo", "oylyyyydo", "oylyyyydo", "oyyyyyddo", "oydddddo.", ".ooooooo."],
 	chest = [".ooooooooo.", "obhhhhhhhbo", "obbbbbbbbbo", "ooooooooooo", "obbbbybbbbo", "obbbbobbbbo", "obbbbbbbbbo", "ooooooooooo"],
-	slime = ["...ooo...", "..oggpo..", ".oggggpo.", "oggkggkgo", "ogggggggo", "ogggggggo", ".ooooooo."],
+	slime = ["...ooo...", "..oqqqo..", ".oqyqyqo.", ".oqqqqqo.", "..oqqqo..", "..ooooo..", "...oqo...", "..oqqqo..", ".oqqqqqo.", "ooooooooo"],   # 남은 적: 저주받은 폰
 	flag = ["oo.......", "osffffo..", "osfffffo.", "osffffo..", "osoooo...", "os.......", "os.......", "oo......."],
 }
 func icon_tex(name: String) -> ImageTexture:
