@@ -11,7 +11,9 @@ const FLOOR := {
 	boss = [Color("#3d3550"), Color("#463c5a")],
 }
 const FIXED_COL := Color("#a59d8c")
-const SHATTER_DELAY := 0.12   # 쓰러지는 한 방을 맞고 납작하게 눌린 뒤 부서지기까지
+const SHATTER_DELAY := 0.12   # (예전 값, 안 씀)
+const TIP_T := 1.0       # 말이 쓰러져 다음 칸에 닿기까지 (박자)
+const BREAK_T := 1.25    # 맞은 뒤 산산조각 나는 때 (박자): 쓰러져 누운 모습을 잠깐 보여 준 뒤
 const DOM_T := 0.32      # 도미노 두께 (넘어지는 방향 쪽)
 
 var cam: Camera3D
@@ -564,10 +566,10 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 			if not animating:
 				alpha = 0.0
 			else:
-				tip = clampf((at - e.deadT) / 1.0, 0.0, 1.0)
-				if at > e.deadT + 1.0:
+				tip = clampf((at - e.deadT) / TIP_T, 0.0, 1.0)
+				if at > e.deadT + BREAK_T:
 					alpha = 0.0
-					shatter = at - e.deadT - 1.0
+					shatter = at - e.deadT - BREAK_T
 		# 조각: 부서진 순간부터 튀어 올랐다 떨어져 바닥에서 통통, 1.4박자 뒤 사라짐
 		var ep0 := enemy_pos(e, e.deadT if e.get("dead", false) else at, animating)
 		for bt in bits:
@@ -605,7 +607,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 				var dt2: float = at - h.t
 				if dt2 >= 0 and dt2 < 0.45:
 					var killing: bool = e.get("dead", false) and e.deadT == h.t
-					var amp := 0.6 if killing else (0.4 if h.dmg else 0.15)
+					var amp := 0.15 if killing else (0.4 if h.dmg else 0.15)   # 쓰러지는 한 방은 납작해지지 않게
 					sq = maxf(sq, amp * (1.0 - dt2 / 0.45) * cos(dt2 * 22.0 if not killing else 0.0))
 		s.scale = Vector3(1 + sq * 0.6, maxf(0.3, 1 - sq), 1 + sq * 0.6)
 		# 쓰러지는 말: 맞은 방향(fdir)으로 바닥에 눕기. 방향 없이 쓰러지면 화면 앞쪽으로
@@ -614,7 +616,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 			var fv: Vector2i = Rules.D8[fd if fd >= 0 else 2]
 			var dir3 := Vector3(fv.x, 0, fv.y).normalized()
 			var axis := Vector3.UP.cross(dir3).normalized()
-			var ang := PI / 2 * (tip * tip if tip < 1.0 else 1.0)
+			var ang := PI / 2 * (1.0 - pow(1.0 - tip, 2.0))   # 처음에 휙 기울고 끝에 바닥에 닿음
 			s.basis = Basis(axis, ang).scaled(s.scale) if false else Basis(axis, ang) * Basis.from_scale(s.scale)
 		else:
 			s.basis = Basis.from_scale(s.scale)
