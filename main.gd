@@ -773,27 +773,19 @@ func build_title() -> void:
 	# 위쪽 빈 어두운 곳에 제목
 	var tv := VBoxContainer.new()
 	tv.anchor_right = 1.0
-	tv.offset_top = 14
+	tv.offset_top = 20
 	tv.alignment = BoxContainer.ALIGNMENT_BEGIN
 	tv.add_theme_constant_override("separation", 0)
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_box.add_child(tv)
-	var t := yellow("원소 도미노")
+	var t := yellow("Elements Domino")
 	t.add_theme_font_override("font", font_bold)   # 제목도 갈무리11 굵게 (글꼴 통일, 12px 배수)
-	t.add_theme_font_size_override("font_size", 24)
+	t.add_theme_font_size_override("font_size", 36)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.add_theme_color_override("font_shadow_color", Color("#1c1009"))
 	t.add_theme_constant_override("shadow_offset_x", 2)
 	t.add_theme_constant_override("shadow_offset_y", 2)
 	tv.add_child(t)
-	var sub := Label.new()
-	sub.text = "세우고, 밀고, 모두 쓰러뜨려요"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_color_override("font_color", Color("#e4cfa3"))
-	sub.add_theme_color_override("font_shadow_color", Color("#1c1009"))
-	sub.add_theme_constant_override("shadow_offset_x", 1)
-	sub.add_theme_constant_override("shadow_offset_y", 1)
-	tv.add_child(sub)
 	# 아래 가운데: 버튼 판 (그림에 찍혀 있던 Start/Options/Quit 글자를 덮음)
 	var mp := PanelContainer.new()
 	mp.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(5, 4)))
