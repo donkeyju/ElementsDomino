@@ -59,17 +59,17 @@ const THEME_ORDER := ["normal", "pond", "elec", "lava"]
 # foes = 이 판에 나올 수 있는 적 종류 (없으면 lv 기준), boss_lines = 보스로 가는 줄 수(나머지 줄은 졸개),
 # bhp_min = 보스 최소 체력, kind = "mid"(중간보스) / "boss"(보스)
 const LEVELS := [
-	# ----- 테마1 노말: 기본 블럭만. 판이 갈수록 맵이 커지고 바위·구멍·회색 도미노·구슬·스위치와 문이 늘어요 -----
-	{n = "첫 연쇄", W = 6, H = 4, ch = 1, len = [3, 3], rocks = 0, holes = 0, pre = 0.0, th = "normal", lv = 1, hand = ["n", "n", "n"], tip = "밀기 칸에서 적까지 도미노를 줄 세워요."},
-	{n = "비스듬히", W = 7, H = 5, ch = 1, len = [4, 5], rocks = 2, holes = 0, pre = 0.0, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n"], tip = "45도씩 꺾여요. 등을 맞아야 넘어져요."},
-	{n = "긴 복도", W = 10, H = 4, ch = 1, len = [6, 7], rocks = 3, holes = 1, pre = 0.3, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n"], tip = "회색 도미노는 그대로 이어 써요."},
-	{n = "구슬", W = 7, H = 7, ch = 1, len = [5, 6], rocks = 3, holes = 2, pre = 0.25, ball = 0.7, need_ball = 1, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n"], tip = "구슬은 굴러가서 처음 닿은 걸 쳐요."},
-	{n = "두 줄 밀기", W = 9, H = 6, ch = 2, len = [3, 5], rocks = 4, holes = 2, pre = 0.3, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n", "n"], tip = "두 줄이 한 번에 밀려요."},
-	{n = "스위치와 문", W = 10, H = 6, ch = 1, len = [7, 9], rocks = 4, holes = 2, pre = 0.3, th = "normal", lv = 1, door = 1.0, need_door = 1, hand = ["n", "n", "n", "n", "n", "n"], tip = "스위치를 넘어뜨려야 문이 열려요."},
-	{n = "높은 탑", W = 7, H = 9, ch = 2, len = [4, 6], rocks = 6, holes = 3, pre = 0.35, ball = 0.5, need_ball = 1, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n", "n", "n"], tip = "두 줄과 구슬로 위아래를 쳐요."},
-	{n = "돌 미로", W = 12, H = 7, ch = 2, len = [5, 7], rocks = 9, holes = 4, pre = 0.35, ball = 0.45, need_ball = 1, door = 1.0, need_door = 1, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n", "n", "n", "n"], tip = "바위 사이로 구슬과 문을 써요."},
-	{n = "성문지기", kind = "mid", W = 11, H = 8, ch = 3, len = [3, 5], boss = true, boss_lines = 2, bhp_min = 2, rocks = 7, holes = 4, pre = 0.3, ball = 0.5, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n", "n", "n", "n"], tip = "중간보스! 큰 말은 두 번 맞아야 해요."},
-	{n = "저주받은 킹", kind = "boss", W = 13, H = 9, ch = 4, len = [3, 5], boss = true, boss_lines = 3, bhp_min = 3, rocks = 10, holes = 6, pre = 0.3, ball = 0.5, door = 1.0, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n", "n", "n", "n", "n", "n"], tip = "보스! 킹은 세 번 맞아야 쓰러져요."},
+	# ----- 테마1 노말: 기본 블럭만. 구슬과 스위치·문이 핵심 (손으로 그린 맵) -----
+	{n = "첫 연쇄", th = "normal", map = ["......", ".P...E", "......", "......"], hand = ["n", "n", "n", "n"], sol = "1,1,0 2,1,0 3,1,0 4,1,0", tip = "밀기 칸에서 적까지 도미노를 줄 세워요."},
+	{n = "비스듬히", th = "normal", map = [".....E.", "..###..", ".......", ".P.....", "......."], hand = ["n", "n", "n", "n", "n", "n"], sol = "1,3,0 2,3,0 3,3,7 4,2,7 5,1,6", tip = "45도씩 꺾여요. 등을 맞아야 넘어져요."},
+	{n = "구슬", th = "normal", map = [".........", ".P.O....E", ".........", "....#....", "........."], hand = ["n", "n", "n"], sol = "1,1,0 2,1,0", tip = "구슬은 굴러가서 처음 닿은 걸 쳐요."},
+	{n = "잠긴 방", th = "normal", map = [".........", ".P.s.....", ".........", "......###", "......DE#", "......###"], hand = ["n", "n", "n", "n", "n", "n", "n"], sol = "1,1,0 2,1,0 3,1,1 4,2,2 4,3,1 5,4,0", tip = "스위치 위 도미노가 넘어지면 문이 열려요."},
+	{n = "구르는 열쇠", th = "normal", map = [".....######", ".P.O..s.DE#", ".....######", "...........", "..........."], hand = ["n", "n", "n"], sol = "1,1,0 2,1,0", tip = "구슬이 스위치를 밟아도 문이 열려요."},
+	{n = "문 너머 구슬", th = "normal", map = [".......#..E", ".......#...", "...s...#O..", ".P.....D...", ".......#...", ".......#..."], hand = ["n", "n", "n", "n", "n", "n", "n"], sol = "1,3,7 2,2,0 3,2,1 4,3,1 5,4,0 6,4,7", tip = "문을 비스듬히 지나도 돼요."},
+	{n = "구슬 갈아타기", th = "normal", map = ["............", ".P.O........", ".........oo.", ".oo....O.oo.", ".oo.........", ".oo.........", ".......E...."], hand = ["n", "n", "n", "n", "n"], sol = "1,1,0 2,1,0 6,1,1 7,2,2", tip = "구슬에 맞은 도미노도 넘어져요."},
+	{n = "시간차", th = "normal", map = ["...........###", ".P.O...s...D.E", "...........###", "..............", "......P.......", "..............", "####D#########", "....E........."], hand = ["n", "n", "n", "n", "n", "n", "n", "n", "n", "n"], sol = "1,1,0 2,1,0 6,4,6 6,3,5 5,2,4 4,2,3 3,3,2 3,4,1 4,5,2", tip = "문이 열리기 전에 닿으면 막혀요."},
+	{n = "성문지기", th = "normal", kind = "mid", bhp = 2, map = [".......####", ".P.O.s.D.B#", ".......#..#", ".......##D#", "...........", "...........", "......P...."], hand = ["n", "n", "n", "n", "n", "n", "n", "n"], sol = "1,1,0 2,1,0 6,6,0 7,6,7 8,5,7 9,4,6 9,2,6", tip = "중간보스! 큰 말은 두 번 맞아야 쓰러져요."},
+	{n = "저주받은 킹", th = "normal", kind = "boss", bhp = 3, map = ["P............", ".............", "....#####....", "....#...#....", "..O.D.B.D....", "....#...#....", "....##D##....", "......O......", ".............", ".P...s......P"], hand = ["n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n"], sol = "1,9,0 2,9,0 3,9,0 4,9,0 5,9,7 6,8,6 12,9,5 11,8,5 10,7,6 10,6,6 10,5,5 9,4,4 7,4,4 0,0,2 0,1,2 0,2,2 0,3,1 1,4,0", tip = "보스! 킹은 세 번 맞아야 쓰러져요."},
 	# ----- 테마2~4: 아직 맛보기 2판씩 (나중에 10판씩 채울 예정) -----
 	{n = "연못", W = 9, H = 6, ch = 1, len = [5, 7], rocks = 2, holes = 1, pre = 0.4, th = "pond", sp = 0.7, lv = 3, hand = ["n", "n", "n", "n:water", "n:water", "big"], tip = "물 연쇄만 물을 건너요. 긴 도미노는 2칸을 쳐요."},
 	{n = "연못의 반사벽", W = 9, H = 7, ch = 1, len = [5, 7], rocks = 2, holes = 1, pre = 0.35, ball = 0.8, need_ball = 1, mir = 0.9, need_mir = 1, th = "pond", sp = 0.4, lv = 3, hand = ["n", "n", "n", "n", "n:water", "split"], tip = "반사벽은 구슬만 튕겨요. 도미노는 막혀요. Y자는 두 칸을 쳐요."},
@@ -1242,7 +1242,52 @@ static func level_hand(i: int) -> Array:
 		n += 1
 	return h
 
+# 손으로 그린 맵 읽기. 글자 하나가 한 칸:
+#  . 바닥  # 바위  o 구멍  P 밀기 칸  E 적(폰)  B 보스  O 구슬  s 스위치  D 문  0~7 회색 도미노(보는 방향)
+#  정답(sol)은 "x,y,방향 x,y,방향 ..." (방향 0=→ 1=↘ 2=↓ 3=↙ 4=← 5=↖ 6=↑ 7=↗)
+static func parse_level(L: Dictionary, hand: Array) -> Dictionary:
+	var rows: Array = L.map
+	var W: int = rows[0].length()
+	var H: int = rows.size()
+	var cells := []
+	var ens := []
+	var balls := []
+	var doms := []
+	for y in H:
+		for x in W:
+			var ch: String = rows[y][x]
+			var c := {t = "f", push = false}
+			match ch:
+				"#": c.t = "rock"
+				"o": c.t = "hole"
+				"s": c.t = "sw"
+				"D": c.t = "door"
+				"P": c.push = true
+				"E": ens.append({x = x, y = y, type = "slime", hp = 1, max = 1})
+				"B":
+					var bh: int = L.get("bhp", 3)
+					ens.append({x = x, y = y, type = "boss", imm = "", weak = "", hp = bh, max = bh, kind = L.get("kind", "boss")})
+				"O": balls.append({x = x, y = y})
+				_:
+					if ch >= "0" and ch <= "7":
+						doms.append({x = x, y = y, dir = int(ch), p = FIXP.duplicate(), fixed = true})
+			cells.append(c)
+	var tl := []
+	var used := {}
+	for part in String(L.get("sol", "")).split(" ", false):
+		var a: PackedStringArray = part.split(",")
+		var pi := -1
+		for j in hand.size():
+			if not used.has(j):
+				pi = j
+				break
+		used[pi] = true
+		tl.append({x = int(a[0]), y = int(a[1]), dir = int(a[2]), pi = pi, turn = 0, p = hand[pi]})
+	return {W = W, H = H, cells = cells, enemies = ens, balls = balls, theme = L.th, doms = doms, sol = [tl]}
+
 static func gen_level(i: int) -> Dictionary:
+	if LEVELS[i].has("map"):
+		return parse_level(LEVELS[i], level_hand(i))
 	var cfg: Dictionary = LEVELS[i].duplicate(true)
 	var hand := level_hand(i)
 	seed(7919 * (i + 1) + 13)
