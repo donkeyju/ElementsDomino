@@ -559,13 +559,10 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 				if at >= h.t and at < h.t + 0.5:
 					flash = int((at - h.t) * 8) % 2 == 0
 		var bits: Array = s.get_meta("bits")
-		var shatter := -1.0   # 부서진 뒤 지난 시간(초 비슷한 박자)
+		var shatter := -1.0   # (예전: 부서진 뒤 지난 시간. 이제 말은 부서지지 않고 쓰러져 누움)
+		var tip := 0.0        # 쓰러진 정도 0~1
 		if e.get("dead", false):
-			if not animating:
-				alpha = 0.0
-			elif at > e.deadT + SHATTER_DELAY:
-				alpha = 0.0
-				shatter = at - e.deadT - SHATTER_DELAY
+			tip = 1.0 if not animating else clampf((at - e.deadT) / 0.5, 0.0, 1.0)
 		# 조각: 부서진 순간부터 튀어 올랐다 떨어져 바닥에서 통통, 1.4박자 뒤 사라짐
 		var ep0 := enemy_pos(e, e.deadT if e.get("dead", false) else at, animating)
 		for bt in bits:
@@ -604,6 +601,16 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 					var amp := 0.6 if killing else (0.4 if h.dmg else 0.15)
 					sq = maxf(sq, amp * (1.0 - dt2 / 0.45) * cos(dt2 * 22.0 if not killing else 0.0))
 		s.scale = Vector3(1 + sq * 0.6, maxf(0.3, 1 - sq), 1 + sq * 0.6)
+		# 쓰러지는 말: 맞은 방향(fdir)으로 바닥에 눕기. 방향 없이 쓰러지면 화면 앞쪽으로
+		if tip > 0:
+			var fd: int = e.get("fdir", -1)
+			var fv: Vector2i = Rules.D8[fd if fd >= 0 else 2]
+			var dir3 := Vector3(fv.x, 0, fv.y).normalized()
+			var axis := Vector3.UP.cross(dir3).normalized()
+			var ang := PI / 2 * (tip * tip if tip < 1.0 else 1.0)
+			s.basis = Basis(axis, ang).scaled(s.scale) if false else Basis(axis, ang) * Basis.from_scale(s.scale)
+		else:
+			s.basis = Basis.from_scale(s.scale)
 		var sz: float = s.get_meta("sz")
 		var hop := enemy_hop(e, at) if animating else 0.0
 		s.position = Vector3(ep.x + 0.5 + kx, sz + hop, ep.y + 0.55)
@@ -614,7 +621,8 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		# V자 표시: 체력 칸보다 위에 떠서 위아래로 살짝 흔들림
 		var bob := 0.04 * sin(Engine.get_process_frames() * 0.12 + i)
 		fc.position = s.position + Vector3(0, Sprites.height(e.type) + 0.34 + bob, 0)
-		fc.visible = alpha > 0
+		fc.visible = alpha > 0 and not e.get("dead", false)
+		ring.visible = not e.get("dead", false)
 		# 보스는 약점이 바뀌면 눈·고리 색도 바뀜
 		if e.type == "boss":
 			var el := Sprites.elem(e)
