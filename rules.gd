@@ -29,13 +29,14 @@ const KIND := {
 }
 # 적: hp 체력, imm 면역 속성, weak 약점 속성, lv 등장 스테이지
 const FOES := {
-	"slime": {n = "말랑이", hp = 1, imm = "", weak = "", c = Color("#ff8fb1"), lv = 1},
-	"flame": {n = "불씨", hp = 1, imm = "fire", weak = "water", c = Color("#ff7a2f"), lv = 2},
-	"drop": {n = "물방울", hp = 1, imm = "water", weak = "elec", c = Color("#4fb6ff"), lv = 2},
-	"spark": {n = "찌릿", hp = 1, imm = "elec", weak = "fire", c = Color("#ffe14d"), lv = 3},
-	"shell": {n = "껍질돌이", hp = 2, imm = "", weak = "elec", c = Color("#9aa3b5"), lv = 4},
-	"iron": {n = "쇠갑옷", hp = 2, imm = "fire", weak = "elec", c = Color("#8b93a7"), lv = 6},
-	"ice": {n = "얼음돌이", hp = 2, imm = "water", weak = "fire", c = Color("#a5f3fc"), lv = 8},
+	# pc = 쓰러지는 모양: pawn 폰(맞은 방향 1칸), bishop 비숍(대각 두 칸), knight 나이트(L자 두 칸), rook 룩(직선 끝까지)
+	"slime": {n = "말랑이", hp = 1, imm = "", weak = "", c = Color("#ff8fb1"), lv = 1, pc = "pawn"},
+	"flame": {n = "불씨", hp = 1, imm = "fire", weak = "water", c = Color("#ff7a2f"), lv = 2, pc = "pawn"},
+	"drop": {n = "물방울", hp = 1, imm = "water", weak = "elec", c = Color("#4fb6ff"), lv = 2, pc = "bishop"},
+	"spark": {n = "찌릿", hp = 1, imm = "elec", weak = "fire", c = Color("#ffe14d"), lv = 3, pc = "pawn"},
+	"shell": {n = "껍질돌이", hp = 2, imm = "", weak = "elec", c = Color("#9aa3b5"), lv = 4, pc = "bishop"},
+	"iron": {n = "쇠갑옷", hp = 2, imm = "fire", weak = "elec", c = Color("#8b93a7"), lv = 6, pc = "knight"},
+	"ice": {n = "얼음돌이", hp = 2, imm = "water", weak = "fire", c = Color("#a5f3fc"), lv = 8, pc = "rook"},
 	"boss": {n = "왕 큐브", hp = 0, imm = "", weak = "", c = Color("#c86bff"), lv = 99},
 }
 # 스테이지 설정 (가로 화면, 시제품과 같은 크기)
@@ -76,7 +77,7 @@ const LEVELS := [
 	{n = "전기공사", W = 10, H = 7, ch = 1, len = [7, 9], rocks = 3, holes = 2, pre = 0.45, th = "elec", sp = 0.7, lv = 6, hand = ["n", "n", "n", "n", "n:elec", "n:elec", "n:water"], tip = "전기가 전선에 닿으면 이어진 전선 끝까지 한 번에 가요."},
 	{n = "잠긴 공사장", W = 10, H = 7, ch = 1, len = [7, 9], rocks = 3, holes = 1, pre = 0.4, ball = 0.5, th = "elec", sp = 0.5, lv = 6, door = 1.0, need_door = 1, mir = 0.6, hand = ["n", "n", "n", "n", "n", "n:elec", "n:elec", "split"], tip = "스위치, 문, 전선을 차례로 지나가요."},
 	{n = "용암", W = 11, H = 8, ch = 2, len = [5, 7], rocks = 4, holes = 2, pre = 0.45, ball = 0.2, th = "lava", sp = 0.7, lv = 8, hand = ["n", "n", "n", "n", "n:fire", "n:fire", "big", "split"], tip = "불은 나무를 타고 번지고, 용암은 불만 건너요."},
-	{n = "종합 시험", W = 11, H = 8, ch = 2, len = [5, 8], rocks = 4, holes = 2, pre = 0.4, ball = 0.8, th = "lava", sp = 0.4, lv = 8, mir = 0.9, need_mir = 1, door = 1.0, need_door = 1, hand = ["n", "n", "n", "n", "n:fire", "n:fire", "big", "split"], tip = "지금까지 나온 걸 모두 써요."},
+	{n = "종합 시험", W = 11, H = 8, ch = 2, len = [5, 8], rocks = 4, holes = 2, pre = 0.4, ball = 0.8, th = "lava", sp = 0.4, lv = 8, mir = 0.9, need_mir = 1, door = 1.0, need_door = 1, hand = ["n", "n", "n", "n:fire", "n:fire", "big", "split"], tip = "지금까지 나온 걸 모두 써요."},
 ]
 
 const TNAME := {normal = "노말", pond = "연못", elec = "전기공사", lava = "용암", boss = "보스"}
@@ -121,6 +122,14 @@ const RELICS := {
 static func dir_diff(a: int, b: int) -> int:
 	var x := absi(a - b) % 8
 	return mini(x, 8 - x)
+
+# 나이트가 쓰러지며 치는 L자 두 칸 (맞은 방향 v 기준)
+#  똑바로 맞으면: 앞으로 2칸 + 양옆 1칸.  대각선으로 맞으면: (2,1)과 (1,2) 두 칸
+static func knight_cells(v: Vector2i) -> Array:
+	if v.x == 0 or v.y == 0:
+		var sd := Vector2i(-v.y, v.x)
+		return [v * 2 + sd, v * 2 - sd]
+	return [Vector2i(v.x * 2, v.y), Vector2i(v.x, v.y * 2)]
 
 static func R(n: int) -> int:
 	return randi() % n if n > 0 else 0
@@ -174,7 +183,7 @@ class Sim:
 	var burnt := {}
 	var mirs := {}          # 반사벽에서 같은 방향으로 두 번 꺾이지 않게 (끝없이 도는 것 방지)
 	var press_t := -1.0     # 스위치가 눌린 때 (-1 = 안 눌림)
-	var out := {lines = [], hits = [], fx = [], falls = [], rolls = [], moves = [], wobbles = [], maxT = 0.0, press = -1.0}
+	var out := {lines = [], hits = [], fx = [], falls = [], rolls = [], moves = [], wobbles = [], efalls = [], maxT = 0.0, press = -1.0}
 
 	func _init(map: Dictionary, rel: Dictionary) -> void:
 		m = map
@@ -195,7 +204,7 @@ class Sim:
 			pos.append(Vector2i(e.x, e.y))
 			if not e.get("dead", false):
 				en_at[e.y * W + e.x] = i
-				hp[i] = 999 if e.type == "?" else e.hp
+				hp[i] = e.get("hp", 999) if e.type == "?" else e.hp
 
 	func inb(x: int, y: int) -> bool:
 		return x >= 0 and y >= 0 and x < W and y < H
@@ -237,9 +246,59 @@ class Sim:
 		out.hits.append({e = e, el = el, t = t, dmg = dmg})
 		out.maxT = maxf(out.maxT, t)
 		var en: Dictionary = m.enemies[e]
-		# 물에 맞은 적은 쓰러지든 버티든 1칸 밀려남 (보스 제외)
-		if el == "water" and v != null and not en.get("boss", false) and en.type != "boss":
+		var boss: bool = en.get("boss", false) or en.type == "boss"
+		if hp[e] <= 0 and not boss:
+			# 쓰러진 말: 맞은 방향이 있으면 말 모양대로 다음 칸을 쳐서 연쇄를 이어 감
+			var vv = null
+			if v != null and v != Vector2i.ZERO:
+				vv = Vector2i(signi(v.x), signi(v.y))
+			out.efalls.append({e = e, t = t, v = vv})
+			if vv != null:
+				piece_fall(e, el, t, vv)
+			return
+		# 버틴 말이 물에 맞으면 1칸 밀려남 (보스 제외)
+		if el == "water" and v != null and not boss:
 			knock(e, v, t)
+
+	# 말 종류: 정해진 칸(e.pc) 또는 적 종류표의 pc. 자리표시("?")는 pc가 없으면 폰
+	func pc_of(e: int) -> String:
+		var o: Dictionary = m.enemies[e]
+		if o.has("pc"):
+			return o.pc
+		return FOES.get(o.type, {}).get("pc", "pawn")
+
+	# 말이 쓰러지며 치는 칸들. v = 맞은 방향(8방향 중 하나)
+	func piece_fall(e: int, el: String, t: float, v: Vector2i) -> void:
+		var p: Vector2i = pos[e]
+		var hi := D8.find(v)
+		match pc_of(e):
+			"pawn":
+				touch(p.x, p.y, p.x + v.x, p.y + v.y, el, t, 1, false)
+			"bishop":
+				for dd in [1, 7]:
+					var a: Vector2i = D8[(hi + dd) % 8]
+					touch(p.x, p.y, p.x + a.x, p.y + a.y, el, t, 1, false)
+			"knight":
+				for a in Rules.knight_cells(v):
+					touch(p.x, p.y, p.x + a.x, p.y + a.y, el, t, 1, false)
+			"rook":
+				# 맞은 방향으로 미끄러지듯 쓰러지며, 막힐 때까지 지나가는 칸을 모두 침
+				var x := p.x
+				var y := p.y
+				var T := t
+				for j in 20:
+					var nx := x + v.x
+					var ny := y + v.y
+					if not inb(nx, ny):
+						break
+					var c: Dictionary = m.cells[ny * W + nx]
+					if c.t == "rock" or c.t == "wood" or c.t == "mir" or c.t == "hole" or LIQ.has(c.t) or (c.t == "door" and not door_open(T + 0.4)):
+						break
+					touch(x, y, nx, ny, el, T, 0.4, false)
+					x = nx
+					y = ny
+					T += 0.4
+				out.maxT = maxf(out.maxT, T + 0.5)
 
 	func knock(e: int, v: Vector2i, t: float) -> void:
 		var p: Vector2i = pos[e]
@@ -654,6 +713,9 @@ class Sim:
 				if e.hp <= 0 and not e.get("dead", false):
 					e.dead = true
 					e.deadT = h.t
+			for ef in out.efalls:
+				var e: Dictionary = m.enemies[ef.e]
+				e.fdir = D8.find(ef.v) if ef.v != null else -1
 		return out
 
 
@@ -683,6 +745,7 @@ class Gen:
 	var sw_line := -1   # 스위치를 넣은 줄 번호
 	var n_door := 0
 	var n_ball := 0
+	var link_pc := {}   # 연쇄 중간에 놓인 말 자리 → 말 모양
 
 	func key(x: int, y: int) -> int:
 		return y * W + x
@@ -761,6 +824,55 @@ class Gen:
 				return "stop"
 			return {c = z}
 		return null
+
+	# 말을 연쇄 고리로 끼우기. t = 말 자리, d = 말이 맞는 방향
+	#  성공: {c = 다음 도미노 자리, hf = 그 도미노가 맞는 방향}, "stop" = 줄 끝, null = 실패
+	func link_step(t: Vector2i, d: int, i: int, steps: int):
+		var lvl: int = cfg.get("lv", st + 1)
+		var pcs := []
+		for k in FOES:
+			if k != "boss" and FOES[k].lv <= lvl and not (FOES[k].pc in pcs):
+				pcs.append(FOES[k].pc)
+		var pc: String = Rules.pick(pcs)
+		var f: Vector2i = D8[d]
+		var end := i >= steps - 2 and randf() < 0.5
+		var outs := []   # 말이 칠 칸들
+		match pc:
+			"pawn":
+				outs = [t + f]
+			"bishop":
+				outs = [t + D8[(d + 1) % 8], t + D8[(d + 7) % 8]]
+			"knight":
+				for a in Rules.knight_cells(f):
+					outs.append(t + a)
+			"rook":
+				var L := 1 + Rules.R(3)
+				for j in range(1, L):
+					if not is_free(t + f * j):
+						return null
+				outs = [t + f * L]
+		for o in outs:
+			if not is_free(o):
+				return null
+		if pc == "rook":
+			for j in range(1, (outs[0] - t).length() as int):
+				rs(t + f * j)
+		ph(t)
+		link_pc[key(t.x, t.y)] = pc
+		if end:
+			for o in outs:
+				ph(o)
+			return "stop"
+		var n1: Vector2i = outs[Rules.R(outs.size())]
+		for o in outs:
+			if o != n1:
+				if randf() < 0.6:
+					ph(o)
+				else:
+					rs(o)
+		rs(n1)
+		var dv := n1 - t
+		return {c = n1, hf = D8.find(Vector2i(signi(dv.x), signi(dv.y)))}
 
 	func run_t(t: Vector2i, f: Vector2i, n: int, tt: String) -> bool:
 		for j in n:
@@ -913,6 +1025,17 @@ class Gen:
 						break
 					if not is_free(t):
 						return null
+					# 연쇄 중간의 말: 맞아서 쓰러지며 말 모양대로 다음 칸을 침
+					if not last and boss == null and randf() < cfg.get("link", 0.3):
+						var r2 = link_step(t, d, i, steps)
+						if typeof(r2) == TYPE_STRING and r2 == "stop":
+							break
+						if typeof(r2) == TYPE_DICTIONARY:
+							c = r2.c
+							hf = r2.hf
+							d = hf
+							i += 1
+							continue
 					# 문: 스위치를 지난 뒤에만 열려 있으니, 스위치 다음에 문을 지나가게
 					if not last and aim == null and d % 2 == 0 and sw_line == ti and n_door == 0 and cells[key(c.x, c.y)].t != "sw" and randf() < 0.7:
 						var z := t + f
@@ -1074,7 +1197,7 @@ class Gen:
 		if n_mir < cfg.get("need_mir", 0) or n_door < cfg.get("need_door", 0) or n_ball < cfg.get("need_ball", 0):
 			return null
 		# 스테이지 모드: 가방의 도미노를 거의 다 써야 하는 맵만 (가방 수 - 1개 이상)
-		if cfg.has("need_mir") or cfg.has("need_door") or cfg.has("tip"):
+		if (cfg.has("need_mir") or cfg.has("need_door") or cfg.has("tip")) and not cfg.get("loose", false):
 			var used := 0
 			for t in sol:
 				for x in t:
@@ -1118,7 +1241,11 @@ class Gen:
 		# 정답대로 한 번에 밀어서 확인
 		var ens := []
 		for p in phs:
-			ens.append({x = p.x, y = p.y, type = "?", hits = []})
+			var pe := {x = p.x, y = p.y, type = "?", hits = []}
+			if link_pc.has(key(p.x, p.y)):
+				pe.hp = 1
+				pe.pc = link_pc[key(p.x, p.y)]
+			ens.append(pe)
 		if boss != null:
 			ens.append({x = boss.x, y = boss.y, type = "?", hits = [], boss = true})
 		var built := build_doms(sol)
@@ -1159,6 +1286,8 @@ class Gen:
 				continue
 			var ok := []
 			for k in pool:
+				if e.has("pc") and FOES[k].pc != e.pc:
+					continue
 				var sum := 0
 				for el in els:
 					sum += Rules.dmg_of({type = k}, el, relics)
@@ -1292,10 +1421,18 @@ static func gen_level(i: int) -> Dictionary:
 	var hand := level_hand(i)
 	seed(7919 * (i + 1) + 13)
 	var r = {}
-	for a in 12000:
-		var g = try_gen(i + 1, cfg, hand, true, {})
-		if g != null:
-			r = g
+	# 잘 안 만들어지면 조건을 조금씩 풀어 줌 (가방 거의 다 쓰기 → 반사벽 필수)
+	for stage_try in 3:
+		if stage_try == 1:
+			cfg.loose = true
+		if stage_try == 2:
+			cfg.erase("need_mir")
+		for a in 8000:
+			var g = try_gen(i + 1, cfg, hand, true, {})
+			if g != null:
+				r = g
+				break
+		if not r.is_empty():
 			break
 	randomize()
 	return r

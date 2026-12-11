@@ -11,6 +11,8 @@ const FLOOR := {
 	boss = [Color("#3d3550"), Color("#463c5a")],
 }
 const FIXED_COL := Color("#a59d8c")
+const SHATTER_DELAY := 0.12   # 쓰러지는 한 방을 맞고 납작하게 눌린 뒤 부서지기까지
+const DOM_T := 0.32      # 도미노 두께 (넘어지는 방향 쪽)
 
 var cam: Camera3D
 var terrain: Node3D
@@ -18,6 +20,7 @@ var dyn: Node3D
 var fxn: Node3D
 var m: Dictionary = {}
 var dom_nodes := []      # m.doms와 같은 순서의 도미노 노드
+var spin := false       # 시험용: 적 말을 빙글빙글 돌려 입체 확인
 var en_nodes := []       # m.enemies와 같은 순서의 적 그림
 var ball_nodes := []
 var trail_nodes := []    # [노드, 나타나는 때]
@@ -132,6 +135,33 @@ func box(parent: Node3D, sz: Vector3, p: Vector3, c: Color, unshaded := false) -
 	mi.position = p
 	mi.material_override = mat(c, unshaded)
 	parent.add_child(mi)
+	return mi
+
+# 도미노 몸 재질: 면 방향별 3단계 명암 (block_shade.gdshader)
+var _bmats := {}
+func block_mat(c: Color) -> ShaderMaterial:
+	if _bmats.has(c):
+		return _bmats[c]
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://block_shade.gdshader")
+	sm.set_shader_parameter("col", c)
+	_bmats[c] = sm
+	return sm
+
+# 속성 고리: 납작한 둥근 띠 (빛 계산 없이 또렷한 색)
+func ring_mesh(c: Color, r: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = r - 0.05
+	tm.outer_radius = r
+	tm.rings = 16
+	tm.ring_segments = 4
+	mi.mesh = tm
+	mi.scale = Vector3(1, 0.15, 1)
+	var mm := StandardMaterial3D.new()
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.albedo_color = c
+	mi.material_override = mm
 	return mi
 
 func disc(parent: Node3D, r: float, h: float, p: Vector3, c: Color) -> MeshInstance3D:
@@ -301,8 +331,8 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 	var tilt := Node3D.new()
 	tilt.name = "tilt"
 	pivot.add_child(tilt)
-	var T := 0.3 if fixed else 0.24
-	var Wd := 0.4 if fixed else 0.7
+	var T := 0.36 if fixed else DOM_T   # 두께: 옆에서 봐도 가는 기둥처럼 안 보이게 조금 두껍게
+	var Wd := 0.84 if fixed else 0.9   # 넓적하게: 기둥이 아니라 도미노 패로 보이게 (칸 폭 1.0, 옆 칸과 0.1 틈)
 	var h: float = Rules.KIND[p.k].h
 	var col: Color = FIXED_COL if fixed else Rules.EL[p.el].c
 	col.a = ghost_alpha
@@ -325,9 +355,14 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 		if ghost_alpha < 1.0:
 			for pt in parts:
 				pt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			for pt in parts:
+				pt.material_override = block_mat(col)
 		parent.add_child(pivot)
 		return pivot
 	var body := box(tilt, Vector3(T, h, Wd), Vector3(-T / 2, h / 2, 0), col)
+	if ghost_alpha >= 1.0:
+		body.material_override = block_mat(col)   # 면마다 3단계 명암
 	if ghost_alpha < 1.0:
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# 크기 표시 점: 1칸=점 1개, 2칸=점 2개(위아래), 갈래=Y 모양 점 3개
@@ -352,7 +387,7 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 #  그 뒤: 앞에 도미노가 있으면 그 도미노가 넘어지는 동안 기대어 따라 눕고(lean),
 #        없으면 바닥까지 떨어져 살짝 튕김
 static func fall_angle(p: float, h: float, reach: float, lean: bool) -> float:
-	var thc := asin(clampf((reach - 0.27) / h, 0.0, 1.0))
+	var thc := asin(clampf((reach - DOM_T - 0.03) / h, 0.0, 1.0))
 	if p < 1.0:
 		return thc * p * p
 	var q := p - 1.0
@@ -385,22 +420,52 @@ func build_dynamic() -> void:
 	for d in m.doms:
 		dom_nodes.append(make_domino(dyn, d.p, d.get("fixed", false)))
 	for e in m.enemies:
-		var s := Sprite3D.new()
-		s.texture = Sprites.tex(e.type, false)
+		# 적: 체스 말 모양 3D (Pieces.build). 원점은 말 바닥 가운데
+		var s := Pieces.build(e.type)   # 진짜 체스 말 모양 3D (pieces.gd)
 		var big: bool = e.type == "boss"
-		var sz := 1.25 if big else 0.8
-		s.pixel_size = sz / s.texture.get_width()
-		s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		s.shaded = false
-		s.double_sided = true
-		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
-		s.set_meta("sz", sz)
+		s.set_meta("sz", 0.0)
 		dyn.add_child(s)
-		# 그림자 대신 발밑 동그란 그늘
-		var sh := disc(s, sz * 0.4, 0.01, Vector3.ZERO, Color(0, 0, 0, 0.35))
+		# 발밑 동그란 그늘
+		var sh := disc(s, 0.5 if big else 0.32, 0.01, Vector3.ZERO, Color(0, 0, 0, 0.35))
 		sh.top_level = true
 		s.set_meta("shadow", sh)
+		# 발밑 속성 고리: 적의 속성 색 (무속성은 흰색)
+		var ring := ring_mesh(Sprites.elem_color(Sprites.elem(e)), 0.5 if big else 0.36)
+		ring.top_level = true
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		s.add_child(ring)
+		s.set_meta("ring", ring)
+		# 머리 위 V자 표시: 늘 카메라를 봄, 색 = 속성
+		var fc := MeshInstance3D.new()
+		fc.mesh = Sprites.face_mesh()
+		fc.material_override = Sprites.face_mat(Sprites.elem(e))
+		fc.top_level = true
+		fc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		s.add_child(fc)
+		s.set_meta("face", fc)
+		# 쓰러질 때 흩어질 조각들 (처음엔 숨김)
+		var bits := []
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(str(e.x) + "," + str(e.y) + e.type)
+		var csz := Sprites.CHUNK * Sprites.PX
+		for ch in Sprites.chunks(e.type):
+			var b := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3.ONE * csz
+			b.mesh = bm
+			var bmat := StandardMaterial3D.new()
+			bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			bmat.albedo_color = ch.c
+			b.material_override = bmat
+			b.visible = false
+			dyn.add_child(b)   # 몸(s)이 숨겨져도 조각은 보이게 따로 둠
+			# 바깥쪽 + 위로 튀는 속도, 돌아가는 빠르기
+			var out: Vector3 = ch.p
+			var ang := rng.randf() * TAU
+			var dirv := Vector3(out.x + cos(ang) * 0.6, 0, sin(ang) * 0.8).normalized()
+			bits.append({n = b, p = ch.p, v = dirv * rng.randf_range(1.2, 2.8) + Vector3(0, rng.randf_range(1.5, 3.5), 0),
+				r = Vector3(rng.randf_range(-12, 12), rng.randf_range(-12, 12), rng.randf_range(-12, 12)), sz = csz})
+		s.set_meta("bits", bits)
 		en_nodes.append(s)
 	for n in dom_nodes:
 		add_outline(n)
@@ -484,34 +549,92 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 					tl.rotation.x = 0.2 * sin(q * 28.0) * (1.0 - q / 0.8)
 	for i in en_nodes.size():
 		var e: Dictionary = m.enemies[i]
-		var s: Sprite3D = en_nodes[i]
+		var s: Node3D = en_nodes[i]
 		var alpha := 1.0
 		var flash := false
 		if animating and e.has("hits"):
 			for h in e.hits:
 				if at >= h.t and at < h.t + 0.5:
 					flash = int((at - h.t) * 8) % 2 == 0
+		var bits: Array = s.get_meta("bits")
+		var shatter := -1.0   # 부서진 뒤 지난 시간
+		var tip := 0.0        # 쓰러진 정도 0~1
+		# 말: 맞으면 1박자 동안 맞은 방향으로 쓰러져 다음 칸을 친 뒤, 산산조각 나며 사라짐 (도미노와 구분)
 		if e.get("dead", false):
 			if not animating:
 				alpha = 0.0
-			elif at > e.deadT + 0.5:
-				alpha = maxf(0, 1 - (at - e.deadT - 0.5) * 1.5)
+			else:
+				tip = clampf((at - e.deadT) / 1.0, 0.0, 1.0)
+				if at > e.deadT + 1.0:
+					alpha = 0.0
+					shatter = at - e.deadT - 1.0
+		# 조각: 부서진 순간부터 튀어 올랐다 떨어져 바닥에서 통통, 1.4박자 뒤 사라짐
+		var ep0 := enemy_pos(e, e.deadT if e.get("dead", false) else at, animating)
+		for bt in bits:
+			var bn: MeshInstance3D = bt.n
+			bn.visible = shatter >= 0 and shatter < 1.6
+			if not bn.visible:
+				continue
+			var q := shatter * 1.6
+			var pos: Vector3 = Vector3(ep0.x + 0.5, 0, ep0.y + 0.55) + bt.p + bt.v * q + Vector3(0, -9.0 * q * q / 2, 0)
+			var floor_y: float = bt.sz / 2
+			if pos.y < floor_y:
+				pos.y = floor_y + absf(sin(q * 9)) * 0.05 * maxf(0, 1 - q)
+			bn.position = pos
+			bn.rotation = bt.r * minf(q, 0.5)
+			bn.scale = Vector3.ONE * clampf((1.6 - shatter) * 2.0, 0.0, 1.0)
 		s.visible = alpha > 0
 		(s.get_meta("shadow") as Node3D).visible = alpha > 0
 		if alpha <= 0:
 			continue
-		s.texture = Sprites.tex(e.type, flash)
-		s.modulate = Color(1, 1, 1, alpha)
+		if s.get_meta("fl", false) != flash:
+			Pieces.set_flash(s, flash)
+			s.set_meta("fl", flash)
+		if spin:
+			s.rotation.y = Engine.get_process_frames() * 0.12
 		var ep := enemy_pos(e, at, animating)
 		var kx := 0.0
 		if animating and e.has("hits"):
 			for h in e.hits:
 				if at >= h.t and at < h.t + 0.3 and h.dmg:
 					kx = sin((at - h.t) * 60) * 0.06
+		# 맞으면 납작하게 눌렸다가 튕겨 돌아옴 (쓰러지는 한 방은 더 세게 눌림)
+		var sq := 0.0
+		if animating and e.has("hits"):
+			for h in e.hits:
+				var dt2: float = at - h.t
+				if dt2 >= 0 and dt2 < 0.45:
+					var killing: bool = e.get("dead", false) and e.deadT == h.t
+					var amp := 0.6 if killing else (0.4 if h.dmg else 0.15)
+					sq = maxf(sq, amp * (1.0 - dt2 / 0.45) * cos(dt2 * 22.0 if not killing else 0.0))
+		s.scale = Vector3(1 + sq * 0.6, maxf(0.3, 1 - sq), 1 + sq * 0.6)
+		# 쓰러지는 말: 맞은 방향(fdir)으로 바닥에 눕기. 방향 없이 쓰러지면 화면 앞쪽으로
+		if tip > 0:
+			var fd: int = e.get("fdir", -1)
+			var fv: Vector2i = Rules.D8[fd if fd >= 0 else 2]
+			var dir3 := Vector3(fv.x, 0, fv.y).normalized()
+			var axis := Vector3.UP.cross(dir3).normalized()
+			var ang := PI / 2 * (tip * tip if tip < 1.0 else 1.0)
+			s.basis = Basis(axis, ang).scaled(s.scale) if false else Basis(axis, ang) * Basis.from_scale(s.scale)
+		else:
+			s.basis = Basis.from_scale(s.scale)
 		var sz: float = s.get_meta("sz")
 		var hop := enemy_hop(e, at) if animating else 0.0
-		s.position = Vector3(ep.x + 0.5 + kx, sz / 2 + hop, ep.y + 0.55)
+		s.position = Vector3(ep.x + 0.5 + kx, sz + hop, ep.y + 0.55)
 		(s.get_meta("shadow") as Node3D).position = Vector3(ep.x + 0.5, 0.006, ep.y + 0.55)
+		var ring: MeshInstance3D = s.get_meta("ring")
+		ring.position = Vector3(ep.x + 0.5, 0.012, ep.y + 0.55)
+		var fc: MeshInstance3D = s.get_meta("face")
+		# V자 표시: 체력 칸보다 위에 떠서 위아래로 살짝 흔들림
+		var bob := 0.04 * sin(Engine.get_process_frames() * 0.12 + i)
+		fc.position = s.position + Vector3(0, Pieces.height(e.type) + 0.30 + bob, 0)
+		fc.visible = alpha > 0 and not e.get("dead", false)
+		ring.visible = not e.get("dead", false)
+		# 보스는 약점이 바뀌면 눈·고리 색도 바뀜
+		if e.type == "boss":
+			var el := Sprites.elem(e)
+			fc.material_override = Sprites.face_mat(el)
+			(ring.material_override as StandardMaterial3D).albedo_color = Sprites.elem_color(el)
 	for i in ball_nodes.size():
 		var b: Dictionary = m.balls[i]
 		var mi: MeshInstance3D = ball_nodes[i]
@@ -572,6 +695,10 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 
 # 물에 밀린 적: 밀린 때에 맞춰 0.5박자 동안 미끄러지듯 이동 (처음엔 빠르게, 끝엔 천천히)
 const KNOCK_T := 0.5
+# 적 그림의 세운 높이 (체력 칸을 머리 위에 두는 데 씀)
+func enemy_h(type: String) -> float:
+	return Pieces.height(type)
+
 func enemy_pos(e: Dictionary, at: float, animating: bool) -> Vector2:
 	if not animating or not e.has("path"):
 		return Vector2(e.x, e.y)
