@@ -11,6 +11,7 @@ const FLOOR := {
 	boss = [Color("#3d3550"), Color("#463c5a")],
 }
 const FIXED_COL := Color("#a59d8c")
+const DOM_T := 0.32      # 도미노 두께 (넘어지는 방향 쪽)
 
 var cam: Camera3D
 var terrain: Node3D
@@ -318,8 +319,8 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 	var tilt := Node3D.new()
 	tilt.name = "tilt"
 	pivot.add_child(tilt)
-	var T := 0.3 if fixed else 0.24
-	var Wd := 0.4 if fixed else 0.7
+	var T := 0.36 if fixed else DOM_T   # 두께: 옆에서 봐도 가는 기둥처럼 안 보이게 조금 두껍게
+	var Wd := 0.84 if fixed else 0.9   # 넓적하게: 기둥이 아니라 도미노 패로 보이게 (칸 폭 1.0, 옆 칸과 0.1 틈)
 	var h: float = Rules.KIND[p.k].h
 	var col: Color = FIXED_COL if fixed else Rules.EL[p.el].c
 	col.a = ghost_alpha
@@ -350,13 +351,18 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 	# 크기 표시 점: 1칸=점 1개, 2칸=점 2개(위아래), 갈래=Y 모양 점 3개
 	var dots := []
 	if p.k == "big":
-		dots = [Vector2(0, 0.33), Vector2(0, 0.67)]
+		dots = [Vector2(0, 0.25), Vector2(0, 0.75)]
 	elif p.k == "split":
 		dots = [Vector2(-0.1, 0.7), Vector2(0.1, 0.7), Vector2(0, 0.4)]
 	else:
-		dots = [Vector2(0, 0.55)]
+		dots = [Vector2(0, 0.75)]
 	var dc := Color("#1b1d26")
 	dc.a = ghost_alpha
+	# 진짜 도미노 패처럼 가운데 가로줄 (앞뒤 면)
+	for side in [-1, 1]:
+		box(tilt, Vector3(0.01, 0.035, Wd * 0.8), Vector3(-T / 2 + side * (T / 2 + 0.003), h * 0.5, 0), dc)
+		# 옆 모서리에도 같은 줄 → 옆에서 봐도 도미노 패
+		box(tilt, Vector3(T * 0.7, 0.035, 0.01), Vector3(-T / 2, h * 0.5, side * (Wd / 2 + 0.003)), dc)
 	for side in [-1, 1]:
 		for dpt in dots:
 			var q := 0.09 if not fixed else 0.08
@@ -369,7 +375,7 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 #  그 뒤: 앞에 도미노가 있으면 그 도미노가 넘어지는 동안 기대어 따라 눕고(lean),
 #        없으면 바닥까지 떨어져 살짝 튕김
 static func fall_angle(p: float, h: float, reach: float, lean: bool) -> float:
-	var thc := asin(clampf((reach - 0.27) / h, 0.0, 1.0))
+	var thc := asin(clampf((reach - DOM_T - 0.03) / h, 0.0, 1.0))
 	if p < 1.0:
 		return thc * p * p
 	var q := p - 1.0
