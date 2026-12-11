@@ -56,7 +56,7 @@ var title: Control       # 처음 화면
 var title_main: VBoxContainer   # (예전 모드 고르기, 지금은 안 씀)
 var title_sel: VBoxContainer
 var screen := ""         # 처음 화면 단계: menu 메인 / intro 영상 / modes 모드 고르기 / levels 스테이지 고르기 / "" 게임 중
-var title_bg: ColorRect
+var title_bg: Control
 var menu_box: Control
 var intro_box: Control
 var intro_player: VideoStreamPlayer
@@ -155,6 +155,9 @@ func _ready() -> void:
 				ui()
 	else:
 		show_screen("menu")
+		for a in OS.get_cmdline_user_args():   # 시험용: -- --screen=modes 로 그 화면부터
+			if a.begins_with("--screen="):
+				show_screen(a.substr(9))
 
 # =====================================================================
 # 판 진행
@@ -741,8 +744,13 @@ func refresh_levels() -> void:
 		b.custom_minimum_size = Vector2(70, 46)
 		b.text = "%d\n%s" % [i + 1, (star(m, 1) + star(m, 2) + star(m, 4)) if ok else "잠김"]
 		b.disabled = not ok
-		if m != 0 and star_n(m) == 3:
-			b.add_theme_color_override("font_color", Color("#ffd23f"))
+		b.add_theme_stylebox_override("normal", pix_box(STONE))
+		b.add_theme_stylebox_override("hover", pix_box(STONE_H))
+		b.add_theme_stylebox_override("pressed", pix_box(STONE_P))
+		b.add_theme_stylebox_override("disabled", pix_box(STONE_D))
+		b.add_theme_color_override("font_color", Color("#ffd23f") if star_n(m) == 3 else Color("#e4cfa3"))
+		b.add_theme_color_override("font_hover_color", Color("#fff0a0"))
+		b.add_theme_color_override("font_disabled_color", Color("#6e6874"))
 		var idx := i
 		b.pressed.connect(func(): start_level(idx))
 		b.mouse_entered.connect(func(): title_info.text = "%d. %s · %s" % [idx + 1, Rules.LEVELS[idx].n, Rules.TNAME[Rules.LEVELS[idx].th]])
@@ -754,10 +762,24 @@ func build_title() -> void:
 	title.set_anchors_preset(Control.PRESET_FULL_RECT)
 	title.mouse_filter = Control.MOUSE_FILTER_STOP
 	ui_root.add_child(title)
-	title_bg = ColorRect.new()
-	title_bg.color = Color("#141620")
+	# 모드 고르기·스테이지 고르기 배경: 시작화면 그림을 어둡게 깔아 같은 분위기로
+	title_bg = Control.new()
 	title_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title.add_child(title_bg)
+	var tbg := TextureRect.new()
+	tbg.texture = load("res://art/title/title_bg.png")
+	tbg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tbg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tbg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tbg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_bg.add_child(tbg)
+	var dim := ColorRect.new()
+	dim.color = Color(0.07, 0.05, 0.08, 0.68)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_bg.add_child(dim)
 	# --- 메인: 왼쪽에 세로로 버튼 3개, 오른쪽은 비워서 뒤의 판이 보이게 ---
 	menu_box = Control.new()
 	menu_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -843,28 +865,33 @@ func build_title() -> void:
 	modes_box = Control.new()
 	modes_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	title.add_child(modes_box)
+	var mcc := CenterContainer.new()   # 두 칸을 가운데에 모아, 둘레로 배경 그림이 보이게
+	mcc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mcc.offset_top = 22
+	mcc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	modes_box.add_child(mcc)
 	var hb := HBoxContainer.new()
-	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hb.offset_left = 8
-	hb.offset_right = -8
-	hb.offset_top = 28
-	hb.offset_bottom = -8
-	hb.add_theme_constant_override("separation", 8)
-	modes_box.add_child(hb)
+	hb.add_theme_constant_override("separation", 12)
+	mcc.add_child(hb)
 	mode_card(hb, "스테이지 모드", Color("#ffd23f"), [
 		"정해진 퍼즐 %d판" % Rules.LEVELS.size(),
 		"판마다 새 장치를 하나씩 배워요",
 		"별 3개: 전멸 · 한 번에 · 목표 개수",
 		"다시 하기는 공짜",
 	], func(): show_screen("levels"))
-	mode_card(hb, "도전 모드", Color("#ff6b3d"), [
+	mode_card(hb, "도전 모드", Color("#ff8a4a"), [
 		"무작위 맵 8판 + 보스",
 		"체력 5, 남은 적만큼 줄어요",
 		"코인으로 캡슐을 뽑아 가방을 키워요",
 		"매번 다른 판",
 	], new_run)
 	var back := mk_btn("← 처음 화면", func(): show_screen("menu"), modes_box)
-	back.position = Vector2(8, 4)
+	back.position = Vector2(8, 5)
+	var mh := shadow_label("모드 선택", Color("#ffd23f"))
+	mh.anchor_right = 1.0
+	mh.offset_top = 6
+	mh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	modes_box.add_child(mh)
 	# --- 스테이지 고르기 ---
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -875,7 +902,7 @@ func build_title() -> void:
 	cc.add_child(title_sel)
 	var hd := HBoxContainer.new()
 	title_sel.add_child(hd)
-	var ht := yellow("스테이지 고르기")
+	var ht := shadow_label("스테이지 고르기", Color("#ffd23f"))
 	ht.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hd.add_child(ht)
 	mk_btn("← 모드 고르기", func(): show_screen("modes"), hd)
@@ -883,9 +910,8 @@ func build_title() -> void:
 	title_grid.columns = 5
 	title_grid.add_theme_constant_override("h_separation", 4)
 	title_grid.add_theme_constant_override("v_separation", 4)
-	title_sel.add_child(title_grid)
-	title_info = Label.new()
-	title_info.add_theme_color_override("font_color", Color("#a9adbb"))
+	title_sel.add_child(slab(title_grid, Vector2(6, 6)))
+	title_info = shadow_label("", Color("#e4cfa3"))
 	title_sel.add_child(title_info)
 	# 하얗게 밝아지는 막 (맨 위)
 	flash_rect = ColorRect.new()
@@ -897,37 +923,65 @@ func build_title() -> void:
 
 # 모드 소개 칸 하나 (칸 어디를 눌러도 들어감)
 func mode_card(parent: Node, name_: String, col: Color, lines: Array, cb: Callable) -> void:
-	var pc := PanelContainer.new()
-	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.add_theme_stylebox_override("panel", flat(Color("#1b1d26"), col, 2, Vector2(12, 10)))
-	pc.mouse_filter = Control.MOUSE_FILTER_STOP
-	pc.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
-			cb.call())
-	parent.add_child(pc)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 6)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pc.add_child(v)
-	var t := Label.new()
-	t.text = name_
-	t.add_theme_font_override("font", font_bold)
+	var pc := slab(v, Vector2(12, 10))
+	pc.custom_minimum_size = Vector2(218, 176)
+	pc.mouse_filter = Control.MOUSE_FILTER_STOP
+	pc.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
+			cb.call())
+	pc.mouse_entered.connect(func(): pc.add_theme_stylebox_override("panel", pix_box(WOOD_H, Vector2(3, 3))))
+	pc.mouse_exited.connect(func(): pc.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(3, 3))))
+	parent.add_child(pc)
+	var t := shadow_label(name_, col)
 	t.add_theme_font_size_override("font_size", 24)
-	t.add_theme_color_override("font_color", col)
+	t.add_theme_constant_override("shadow_offset_x", 2)
+	t.add_theme_constant_override("shadow_offset_y", 2)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
+	var line := ColorRect.new()   # 제목 아래 가는 금줄
+	line.color = Color(col, 0.5)
+	line.custom_minimum_size = Vector2(0, 1)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(line)
 	for ln in lines:
 		var l := Label.new()
 		l.text = ln
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.add_theme_color_override("font_color", Color("#d8d4c8"))
+		l.add_theme_color_override("font_color", Color("#e4cfa3"))
 		v.add_child(l)
 	var go := Label.new()
 	go.text = "눌러서 시작 ▶"
 	go.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	go.add_theme_color_override("font_color", col)
+	go.add_theme_color_override("font_color", Color("#2a1a00"))
+	go.add_theme_stylebox_override("normal", pix_box(GOLD, Vector2(8, 2)))
+	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(go)
+
+# 나무 테두리 안에 어두운 돌판 (시작화면 그림의 돌바닥·나무 상자 느낌)
+func slab(inner: Control, pad: Vector2) -> PanelContainer:
+	var outer := PanelContainer.new()
+	outer.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(3, 3)))
+	var stone := PanelContainer.new()
+	stone.add_theme_stylebox_override("panel", pix_box(SLAB, pad))
+	stone.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	outer.add_child(stone)
+	stone.add_child(inner)
+	return outer
+
+# 그림자 진 글씨 (어두운 배경 위 제목용)
+func shadow_label(t: String, col: Color) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_override("font", font_bold)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_shadow_color", Color("#1c1009"))
+	l.add_theme_constant_override("shadow_offset_x", 1)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	return l
 
 # =====================================================================
 # 캡슐 기계 뽑기
@@ -1587,6 +1641,11 @@ const WOOD_P := [Color("#8a5629"), Color("#2f1b0e"), Color("#6e4320"), Color("#a
 const WOOD_D := [Color("#6b4a33"), Color("#2f1b0e"), Color("#7f5a3f"), Color("#5a3d29")]
 const DARKWOOD := [Color("#5a3920"), Color("#1c1009"), Color("#734a2a"), Color("#462c17")]
 const TRAY := [Color("#3a2414"), Color("#1c1009"), Color("#2a190d"), Color("#4a2e17")]
+const STONE := [Color("#4e4954"), Color("#17131a"), Color("#68626e"), Color("#3a3640")]
+const STONE_H := [Color("#5e5864"), Color("#17131a"), Color("#7a7480"), Color("#48434e")]
+const STONE_P := [Color("#3a3640"), Color("#17131a"), Color("#2e2a33"), Color("#4e4954")]
+const STONE_D := [Color("#2c2830"), Color("#17131a"), Color("#353139"), Color("#24212a")]
+const SLAB := [Color("#2a2530"), Color("#120e14"), Color("#37313d"), Color("#211d26")]
 const GOLD := [Color("#f5c542"), Color("#5a3a08"), Color("#fff0a0"), Color("#c9921f")]
 const GOLD_H := [Color("#ffd75e"), Color("#5a3a08"), Color("#fff6c0"), Color("#d9a22f")]
 const GOLD_P := [Color("#d9a22f"), Color("#5a3a08"), Color("#b58318"), Color("#f5c542")]
