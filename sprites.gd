@@ -370,14 +370,12 @@ static func _shade(n: Vector3) -> Color:
 # ===== 얼굴: 어느 쪽에서 봐도 보이는 성난 눈 (늘 카메라를 봄) =====
 # 눈 색 = 적의 속성 색 → "잡아야 할 적"이고 "무슨 속성인지" 한눈에
 const FACE := [   # 머리 위 V자 표시 (아래를 가리킴 = "이게 잡을 대상")
-	"oo.......oo",
-	"oeo.....oeo",
-	"oweo...oewo",
-	".oeeo.oeeo.",
-	"..oeeoeeo..",
-	"...oeeeo...",
-	"....oeo....",
-	".....o.....",
+	"oo.....oo",
+	"oweo.oewo",
+	".oeeoeeo.",
+	"..oeeeo..",
+	"...oeo...",
+	"....o....",
 ]
 const EYE_COLS := [Color("#ffcc33"), Color("#7af0ff")]   # 손 도트 그림의 눈 색
 

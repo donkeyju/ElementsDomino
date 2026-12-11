@@ -999,11 +999,7 @@ func _draw_overlay() -> void:
 	var at: float = anim.at if animating else 1e9
 	var W: int = map.W
 	if phase == "place":
-		# 밀기 칸 글씨
-		for y in map.H:
-			for x in W:
-				if map.cells[y * W + x].push and dom_at(x, y) == null:
-					text_at(cpos(x, y) + Vector2(0, 5), "밀기", Color("#ffd23f"))
+		# (밀기 칸 글씨는 사용자 요청으로 뺌: 노란 줄무늬만으로 시작 칸 표시)
 		# 누르고 있는 칸 테두리
 		if hover != null:
 			var pts := PackedVector2Array()

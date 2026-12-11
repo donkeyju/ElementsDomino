@@ -544,7 +544,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		var fc: MeshInstance3D = s.get_meta("face")
 		# V자 표시: 체력 칸보다 위에 떠서 위아래로 살짝 흔들림
 		var bob := 0.04 * sin(Engine.get_process_frames() * 0.12 + i)
-		fc.position = s.position + Vector3(0, Sprites.height(e.type) + 0.42 + bob, 0)
+		fc.position = s.position + Vector3(0, Sprites.height(e.type) + 0.34 + bob, 0)
 		fc.visible = alpha > 0
 		# 보스는 약점이 바뀌면 눈·고리 색도 바뀜
 		if e.type == "boss":
