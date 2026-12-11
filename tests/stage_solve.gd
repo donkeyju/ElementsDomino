@@ -15,10 +15,10 @@ func _init() -> void:
 			continue
 		var m := Rules.gen_level(i)
 		var hand_n: int = L.hand.size()
-		var sv = Solver.new(m)
+		var sv = Solver.new(m, L.hand)
 		var given := []
 		for s in m.sol[0]:
-			given.append({x = s.x, y = s.y, dir = s.dir})
+			given.append({x = s.x, y = s.y, dir = s.dir, k = s.p.k})
 		var ok_given: bool = given.size() > 0 and sv.probe(given)[0]
 		var t0 := Time.get_ticks_msec()
 		# 적힌 정답보다 적은 개수로 깨지는지만 찾아봄 (큰 판은 찾는 횟수에 한도)

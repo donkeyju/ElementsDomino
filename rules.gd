@@ -56,31 +56,39 @@ const STAGES := [
 # ===== 스테이지 모드: 정해진 맵(씨앗 번호로 항상 같은 맵)과 정해진 가방 =====
 # n=이름, hand=가방("n"=1칸 "big"=2칸 "split"=갈래, ":"뒤는 속성), lv=나오는 적 수준, tip=처음 안내
 # 테마 고르기 화면에 나오는 순서 (테마마다 판이 따로 있어요)
-const THEME_ORDER := ["normal", "pond", "elec", "lava"]
+const THEME_ORDER := ["tutorial", "normal", "pond", "elec", "lava"]
 # foes = 이 판에 나올 수 있는 적 종류 (없으면 lv 기준), boss_lines = 보스로 가는 줄 수(나머지 줄은 졸개),
 # bhp_min = 보스 최소 체력, kind = "mid"(중간보스) / "boss"(보스)
 const LEVELS := [
-	# ----- 테마1 노말: 기본 블럭만. 구슬과 스위치·문이 핵심 (손으로 그린 맵) -----
-	{n = "첫 연쇄", th = "normal", map = ["......", ".P...p", "......", "......"], hand = ["n", "n", "n", "n"], sol = "1,1,0 2,1,0 3,1,0 4,1,0", tip = "밀기 칸에서 적까지 도미노를 줄 세워요."},
-	{n = "말 이어 치기", th = "normal", map = ["........", ".P..p...", "....#...", "....#...", "......p."], hand = ["n", "n", "n", "n", "n"], sol = "1,1,7 2,0,0 3,0,1 5,2,1 6,3,2", tip = "쓰러진 폰은 맞은 쪽으로 한 칸을 쳐요."},
-	{n = "비숍 갈래", th = "normal", map = [".........", ".......p.", ".........", ".P...b...", ".........", ".......p."], hand = ["n", "n", "n", "n", "n", "n"], sol = "1,3,0 2,3,0 3,3,0 4,3,0 6,2,7 6,4,1", tip = "비숍은 비스듬히 두 칸을 쳐요."},
-	{n = "구슬", th = "normal", map = ["..........", ".P.O...p..", ".......#..", "..........", ".........p", ".........."], hand = ["n", "n", "n", "n", "n"], sol = "1,1,0 2,1,0 8,1,1 9,2,2 9,3,2", tip = "구슬은 굴러가서 처음 닿은 걸 쳐요."},
-	{n = "나이트 점프", th = "normal", map = [".......o...", ".......op..", ".P....no...", ".......op..", ".......o..."], hand = ["n", "n", "n", "n", "n"], sol = "1,2,0 2,2,0 3,2,0 4,2,0 5,2,0", tip = "나이트는 L자로 뛰어넘어 쳐요."},
-	{n = "잠긴 방", th = "normal", map = ["....P.....", "..........", "....b.....", "...s......", ".......###", ".......Dp#", ".......###"], hand = ["n", "n", "n", "n", "n"], sol = "4,0,2 4,1,2 5,3,2 5,4,1 6,5,0", tip = "스위치를 눌러야 문이 열려요."},
-	{n = "룩 돌진", th = "normal", map = ["............", "...r.....O.p", "............", "..oooooooo..", ".P.........."], hand = ["n", "n", "n", "n"], sol = "1,4,6 1,3,6 1,2,7 2,1,0", tip = "룩은 빈 칸을 미끄러져 처음 닿은 걸 쳐요."},
-	{n = "구르는 열쇠", th = "normal", map = [".....#######", ".P.O..s.D..#", ".....####..#", "..........b.", "............", "........n...", "......p....."], hand = ["n", "n", "n", "n", "n"], sol = "1,1,0 2,1,0 9,1,1 10,2,2 9,4,3", tip = "구슬이 스위치를 밟아도 문이 열려요."},
-	{n = "성문지기", th = "normal", kind = "mid", bhp = 2, map = ["............", "..PO...s...p", ".....P......", ".....b......", "............", "............", "............", "....#D#.....", "....DB#.....", "....###....."], hand = ["n", "n", "n", "n", "n", "n", "n", "n", "n", "n"], sol = "2,1,0 5,2,2 6,4,2 6,5,3 5,6,2 4,4,3 3,5,3 2,6,2 2,7,1 3,8,0", tip = "중간보스! 큰 말은 두 번 맞아야 쓰러져요."},
-	{n = "저주받은 킹", th = "normal", kind = "boss", bhp = 3, map = ["...P..........", "..............", "......O.......", ".....#D###....", ".....#...#....", ".....#...#....", ".Psr.DB..#....", ".....#####....", ".......n......", "............P."], hand = ["n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "n"], sol = "3,0,0 4,0,0 5,0,1 6,1,2 1,6,0 2,6,0 12,9,4 11,9,4 10,9,4 9,9,4 8,9,5", tip = "보스! 킹은 세 번 맞아야 쓰러져요."},
+	# ----- 튜토리얼과 테마1 노말 (손으로 그린 맵, 기본 블럭 + 문 넘을 땐 2칸) -----
+	{n = "첫 연쇄", th = "normal", tm = "tutorial", map = ["......", ".P...p", "......", "......"], hand = ["n", "n", "n", "n"], sol = "1,1,0 2,1,0 3,1,0 4,1,0", tip = "밀기 칸에서 적까지 도미노를 줄 세워요."},
+	{n = "말 이어 치기", th = "normal", tm = "tutorial", map = ["........", ".P..p...", "....#...", "....#...", "......p."], hand = ["n", "n", "n", "n", "n"], sol = "1,1,7 2,0,0 3,0,1 5,2,1 6,3,2", tip = "쓰러진 폰은 맞은 쪽으로 한 칸을 쳐요."},
+	{n = "비숍 갈래", th = "normal", tm = "tutorial", map = [".........", ".......p.", ".........", ".P...b...", ".........", ".......p."], hand = ["n", "n", "n", "n", "n", "n"], sol = "1,3,0 2,3,0 3,3,0 4,3,0 6,2,7 6,4,1", tip = "비숍은 비스듬히 두 칸을 쳐요."},
+	{n = "구슬", th = "normal", tm = "tutorial", map = ["..........", ".P.O...p..", ".......#..", "..........", ".........p", ".........."], hand = ["n", "n", "n", "n", "n"], sol = "1,1,0 2,1,0 8,1,1 9,2,2 9,3,2", tip = "구슬은 굴러가서 처음 닿은 걸 쳐요."},
+	{n = "나이트", th = "normal", tm = "tutorial", map = ["...........", "........p..", ".P....n....", "........p..", "..........."], hand = ["n", "n", "n", "n", "n"], sol = "1,2,0 2,2,0 3,2,0 4,2,0 5,2,0", tip = "나이트는 L자 두 칸을 쳐요. 벽은 못 넘어요."},
+	{n = "룩 돌진", th = "normal", tm = "tutorial", map = ["............", "...r.....O.p", "............", "..oooooooo..", ".P.........."], hand = ["n", "n", "n", "n"], sol = "1,4,6 1,3,6 1,2,7 2,1,0", tip = "룩은 빈 칸을 미끄러져 처음 닿은 걸 쳐요."},
+	{n = "잠긴 방", th = "normal", tm = "tutorial", map = ["....P.....", "..........", "....b.....", "...s......", ".......###", ".......Dp#", ".......###"], hand = ["n", "n", "n", "n", "big"], sol = "4,0,2 4,1,2 5,3,2 5,4,1 6,5,0,b", tip = "버튼은 쳐야 눌려요. 열린 문은 2칸 도미노로 넘어요."},
+	{n = "구르는 열쇠", th = "normal", tm = "tutorial", map = [".....#######", ".P.O..s.D..#", ".....####..#", "..........b.", "............", "........n...", "......p....."], hand = ["n", "n", "n", "n", "n"], sol = "1,1,0 2,1,0 9,1,1 10,2,2 9,4,3", tip = "구슬이 버튼을 밟고 열린 문을 지나가요."},
+	{n = "갈림길", th = "normal", map = ["...p..p..", ".....o...", "....o..bp", "#........", ".bO...#..", "P...##..."], hand = ["n", "n", "n", "n", "n", "n", "n"], sol = "0,5,7 1,2,7 1,3,6 2,1,7 5,4,7 6,3,7 7,1,5", tip = "구슬과 비숍으로 모두 쓰러뜨려요."},
+	{n = "흩어진 말", th = "normal", map = [".........#", "......p..o", ".........#", "..Pb......", "..........", "..o.n...b.", ".......p.p"], hand = ["n", "n", "n", "n", "n", "n", "n", "n"], sol = "2,3,0 4,2,7 4,4,2 5,1,0 7,1,1 8,2,2 8,3,2 8,4,2", tip = "말마다 치는 방향을 잘 골라요."},
+	{n = "얽힌 연쇄", th = "normal", map = ["#..P......", "o...b.o#.p", "....b..n..", ".........p", ".#........", ".#p....#..", "....#.p..."], hand = ["n", "n", "n", "n", "n", "n", "n", "n"], sol = "2,4,2 3,0,1 3,3,3 5,1,1 5,3,1 6,2,0 6,4,2 6,5,2", tip = "나이트와 비숍을 이어 봐요."},
+	{n = "룩의 길", th = "normal", map = [".#......s...", "p...D.p.b...", "..b.....#.#.", "..O.......r.", "..........oP", "o....#......", "..p#......#.", ".........o.."], hand = ["n", "n", "n", "big", "n"], sol = "1,2,5 11,4,5 3,1,3 5,1,4,b 7,1,4", tip = "룩·구슬·문을 모두 써요."},
+	{n = "좁은 문", th = "normal", map = ["..#...#.....", ".#o.........", ".#.o..#..sOP", "......n.....", ".....o....o.", ".p...p......", ".pbD.....#..", ".p.#......#."], hand = ["n", "n", "n", "n", "big", "n"], sol = "11,2,4 2,5,3 3,5,4 4,4,3 4,6,4,b 7,2,3", tip = "버튼을 치고 2칸 도미노로 문을 넘어요."},
+	{n = "두 갈래 열쇠", th = "normal", map = [".......OP...", ".sbo......#.", "..no........", "#...........", "...p...#....", ".n.....Dp...", "..#.........", "p.p...#.o..."], hand = ["n", "n", "n", "big", "n", "n"], sol = "1,4,2 3,0,3 4,5,1 5,6,0,b 7,6,7 8,0,4", tip = "한 갈래는 버튼, 한 갈래는 문으로."},
+	{n = "돌 사이", th = "normal", map = ["....s..#...", "....b.O...p", "..n........", "...ob..D.o.", "P........p.", "....p...##.", "..#........"], hand = ["n", "n", "n", "n", "n", "n", "big", "n"], sol = "0,3,7 0,4,6 1,2,0 4,4,2 5,1,0 5,3,0 6,3,0,b 8,3,1", tip = "가장 적은 도미노로 길을 찾아요."},
+	{n = "큰 판", th = "normal", map = ["..........###.", "P....s........", "...bb....#.##.", "...noO........", "..#......o...#", ".#..n.......o.", ".p....p...#.Dp", ".##..p......#.", "............##"], hand = ["n", "n", "n", "big", "n", "n", "n"], sol = "0,1,0 1,1,0 10,7,7 11,6,0,b 2,1,1 2,5,3 9,7,0", tip = "여덟 말을 한 번에."},
+	{n = "성문지기", th = "normal", kind = "mid", bhp = 2, map = ["............", "..PO...s...p", ".....P......", ".....b......", "............", "............", "............", "....#D#.....", "....DB#.....", "....###....."], hand = ["n", "n", "n", "n", "n", "n", "n", "n", "big", "big"], sol = "2,1,0 5,2,2 6,4,2 6,5,3 5,6,2,b 4,4,3 3,5,3 2,6,2 2,7,1 3,8,0,b", tip = "중간보스! 두 갈래로 두 문을 넘어요."},
+	{n = "저주받은 킹", th = "normal", kind = "boss", bhp = 3, map = ["...P..........", "..............", "......O.......", ".....#D###....", ".....#...#....", ".....#...#....", ".P.rsDB..#....", ".....#D###....", "..............", "........n...P."], hand = ["n", "n", "n", "n", "n", "n", "n", "n", "n", "n", "big"], sol = "3,0,0 4,0,0 5,0,1 6,1,2 1,6,0 2,6,0 12,9,4 11,9,4 10,9,4 9,9,4 6,8,6,b", tip = "보스! 킹은 세 번 맞아야 쓰러져요."},
 	# ----- 테마2~4: 아직 맛보기 2판씩 (나중에 10판씩 채울 예정) -----
 	{n = "연못", W = 9, H = 6, ch = 1, len = [5, 7], rocks = 2, holes = 1, pre = 0.4, th = "pond", sp = 0.7, lv = 3, hand = ["n", "n", "n", "n:water", "n:water", "big"], tip = "물 연쇄만 물을 건너요. 긴 도미노는 2칸을 쳐요."},
 	{n = "연못의 반사벽", W = 9, H = 7, ch = 1, len = [5, 7], rocks = 2, holes = 1, pre = 0.35, ball = 0.8, need_ball = 1, mir = 0.9, need_mir = 1, th = "pond", sp = 0.4, lv = 3, hand = ["n", "n", "n", "n", "n:water", "split"], tip = "반사벽은 구슬만 튕겨요. 도미노는 막혀요. Y자는 두 칸을 쳐요."},
 	{n = "전기공사", W = 10, H = 7, ch = 1, len = [7, 9], rocks = 3, holes = 2, pre = 0.45, th = "elec", sp = 0.7, lv = 6, hand = ["n", "n", "n", "n", "n:elec", "n:elec", "n:water"], tip = "전기가 전선에 닿으면 이어진 전선 끝까지 한 번에 가요."},
-	{n = "잠긴 공사장", W = 10, H = 7, ch = 1, len = [7, 9], rocks = 3, holes = 1, pre = 0.4, ball = 0.5, th = "elec", sp = 0.5, lv = 6, door = 1.0, need_door = 1, mir = 0.6, hand = ["n", "n", "n", "n", "n", "n:elec", "n:elec", "split"], tip = "스위치, 문, 전선을 차례로 지나가요."},
+	{n = "잠긴 공사장", W = 10, H = 7, ch = 1, len = [7, 9], rocks = 3, holes = 1, pre = 0.4, ball = 0.5, th = "elec", sp = 0.5, lv = 6, door = 1.0, need_door = 1, mir = 0.6, hand = ["n", "n", "n", "n", "n", "n:elec", "n:elec", "big"], tip = "스위치, 문, 전선을 차례로 지나가요."},
 	{n = "용암", W = 11, H = 8, ch = 2, len = [5, 7], rocks = 4, holes = 2, pre = 0.45, ball = 0.2, th = "lava", sp = 0.7, lv = 8, hand = ["n", "n", "n", "n", "n:fire", "n:fire", "big", "split"], tip = "불은 나무를 타고 번지고, 용암은 불만 건너요."},
 	{n = "종합 시험", W = 11, H = 8, ch = 2, len = [5, 8], rocks = 4, holes = 2, pre = 0.4, ball = 0.8, th = "lava", sp = 0.4, lv = 8, mir = 0.9, need_mir = 1, door = 1.0, need_door = 1, hand = ["n", "n", "n", "n:fire", "n:fire", "big", "split"], tip = "지금까지 나온 걸 모두 써요."},
 ]
 
-const TNAME := {normal = "노말", pond = "연못", elec = "전기공사", lava = "용암", boss = "보스"}
+const TNAME := {tutorial = "튜토리얼", normal = "노말", pond = "연못", elec = "전기공사", lava = "용암", boss = "보스"}
 const THE := {pond = "water", elec = "elec", lava = "fire"}     # 테마 속성
 const TFOE := {pond = "flame", elec = "iron", lava = "ice"}     # 테마 적
 # 장식 지형: 빈 칸에 덩어리로 깔림 [지형, 크기]
@@ -92,7 +100,7 @@ const DECOR := {
 }
 const DOOR_T := 0.3   # 스위치가 눌리고 문이 열리기까지 걸리는 박자
 const LIQ := {water = "water", lava = "fire"}  # 액체 칸: 이 속성 연쇄만 건너감
-const NOSTAND := {hole = 1, rock = 1, water = 1, lava = 1, wood = 1, mir = 1, door = 1}  # 세울 수 없는 칸
+const NOSTAND := {hole = 1, rock = 1, water = 1, lava = 1, wood = 1, mir = 1, door = 1, sw = 1}  # 버튼 위에도 못 세움  # 세울 수 없는 칸
 # 막는 칸 (구슬, 밀려나는 적이 못 지나감)
 const WALL := {rock = 1, wood = 1, mir = 1, door = 1}
 
@@ -285,6 +293,18 @@ class Sim:
 		var c: Dictionary = m.cells[y * W + x]
 		return WALL.has(c.t) and not (c.t == "door" and door_open(t))
 
+	# 나이트 L자 길이 막혔나: 긴 쪽으로 두 칸 간 뒤 옆으로 한 칸. 지나는 두 칸이 벽·구멍·액체면 막힘
+	func knight_blocked(p: Vector2i, a: Vector2i, t: float) -> bool:
+		var step := Vector2i(signi(a.x), 0) if absi(a.x) == 2 else Vector2i(0, signi(a.y))
+		for j in [1, 2]:
+			var q: Vector2i = p + step * j
+			if wall_at(q.x, q.y, t + 0.4):
+				return true
+			var tt: String = m.cells[q.y * W + q.x].t
+			if tt == "hole" or LIQ.has(tt):
+				return true
+		return false
+
 	# 쓰러진 말: 맞은 방향으로 밀려가 앞의 것에 '쿵' 부딪혀 치고, 튕겨 나며 산산조각
 	#  부딪힐 것이 없으면 그 자리에서 넘어지며 부서짐
 	#  기록(efalls): mode slide/tip, to = 밀려간 거리(칸), tc = 부딪힌 때, brk = 부서지는 때
@@ -299,7 +319,10 @@ class Sim:
 			"bishop":
 				cells = [D8[(hi + 1) % 8], D8[(hi + 7) % 8]]
 			"knight":
-				cells = Rules.knight_cells(v)
+				# 나이트는 벽·구멍·물·용암을 뛰어넘지 못해요: L자 길 중간이 막히면 그 칸은 못 침
+				for a in Rules.knight_cells(v):
+					if not knight_blocked(p, a, t):
+						cells.append(a)
 			"rook":
 				# 맞은 방향으로 빈 칸을 미끄러져 가다가, 처음 부딪힌 것을 침
 				var x := p.x
@@ -316,23 +339,34 @@ class Sim:
 					x = nx
 					y = ny
 					T += 0.3
+					# 미끄러지며 버튼을 지나가면 눌림
+					if c.t == "sw":
+						press(ny * W + nx, T)
 				var hit_live := live_at(x + v.x, y + v.y)
 				var tc := T + 0.3
 				if hit_live:
 					touch(x, y, x + v.x, y + v.y, el, T, 0.3, false)
-				var d := Vector2(x - p.x, y - p.y) + Vector2(v) * 0.42
+				var d := Vector2(x - p.x, y - p.y) + Vector2(v) * (0.42 if hit_live else 0.2)   # 벽 앞이면 덜 파고듦
 				out.efalls[idx].merge({mode = "slide", to = d, tc = tc, brk = tc + 0.2}, true)
 				out.maxT = maxf(out.maxT, tc + 1.0)
 				return
 		var contact := false
+		var live := false
 		for a in cells:
+			if live_at(p.x + a.x, p.y + a.y):
+				live = true
 			if live_at(p.x + a.x, p.y + a.y) or wall_at(p.x + a.x, p.y + a.y, t + 0.4):
 				contact = true
-		if contact:
+		if live:
 			# 밀려가 부딪히는 데 0.4박자, 그 순간 앞 칸들을 침
 			for a in cells:
 				touch(p.x, p.y, p.x + a.x, p.y + a.y, el, t, 0.4, false)
 			out.efalls[idx].merge({mode = "slide", to = Vector2(v) * 0.42, tc = t + 0.4, brk = t + 0.6}, true)
+		elif contact:
+			# 앞이 벽뿐이면 벽으로 파고들지 않고 그 자리에서 넘어지며 부서짐
+			for a in cells:
+				touch(p.x, p.y, p.x + a.x, p.y + a.y, el, t, 0.4, false)
+			out.efalls[idx].merge({mode = "tip", brk = t + 1.0}, true)
 		else:
 			for a in cells:
 				touch(p.x, p.y, p.x + a.x, p.y + a.y, el, t, 1.0, false)
@@ -580,14 +614,13 @@ class Sim:
 				line(x0, y0, x, y, el, "rock", t)
 			return "block"
 		if c.t == "door":
-			# 문: 닫혀 있으면 막고, 열려 있으면 연쇄가 문을 지나 건너편을 침
+			# 문: 닫혀 있으면 바위처럼 막음. 열려 있으면 그냥 빈 바닥 (1칸 도미노는 아무것도 못 침,
+			#  2칸 도미노는 문 칸 너머 칸까지 닿고, 구슬·룩은 굴러 지나감)
 			if soft or not door_open(t + dt):
 				if not soft:
 					line(x0, y0, x, y, el, "rock", t)
 				return "block"
-			line(x0, y0, x, y, el, "go", t)
-			touch(x, y, x + vx, y + vy, el, t + dt * 0.5, dt, false)
-			return "block"
+			return ""
 		if c.t == "wood":
 			if el == "fire":
 				line(x0, y0, x, y, el, "go", t)
@@ -682,9 +715,6 @@ class Sim:
 					el = own
 			var fall := {d = di, t = t, el = el, dir = d.dir, twist = twist}
 			out.falls.append(fall)
-			# 스위치 위에 선 도미노가 넘어지면 스위치가 눌림
-			if m.cells[d.y * W + d.x].t == "sw":
-				press(d.y * W + d.x, t + 0.5)
 			out.maxT = maxf(out.maxT, t + 1)
 			# 회색(중립) 도미노는 맞은 방향 그대로 넘어감
 			var from = it.from
@@ -1052,10 +1082,6 @@ class Gen:
 					pi = avail.pop_back()
 					p = hand[pi]
 				turn.append({x = c.x, y = c.y, pi = pi, dir = d, fixed = fx, fp = p})
-				# 스위치: 이 도미노가 선 칸을 스위치로 (넘어지면 문이 열림)
-				if sw_line < 0 and i >= 1 and i <= steps - 3 and aim == null and not cells[key(c.x, c.y)].push and randf() < cfg.get("door", 0.0):
-					cells[key(c.x, c.y)].t = "sw"
-					sw_line = ti
 				prev_k = p.k
 				if p.el != "":
 					cel = "" if (cel == "fire" and p.el == "water") or (cel == "water" and p.el == "fire") else p.el
@@ -1078,21 +1104,6 @@ class Gen:
 							c = r2.c
 							hf = r2.hf
 							d = hf
-							i += 1
-							continue
-					# 문: 스위치를 지난 뒤에만 열려 있으니, 스위치 다음에 문을 지나가게
-					if not last and aim == null and d % 2 == 0 and sw_line == ti and n_door == 0 and cells[key(c.x, c.y)].t != "sw" and randf() < 0.7:
-						var z := t + f
-						if is_free(z):
-							setc(t, "door")
-							rs(t)
-							n_door += 1
-							if i >= steps - 2:
-								ph(z)
-								break
-							rs(z)
-							c = z
-							hf = d
 							i += 1
 							continue
 					if not last and aim == null and d % 2 == 0 and cel != "" and THE.get(cfg.th, "") == cel and randf() < cfg.get("sp", 0.0):
@@ -1136,6 +1147,10 @@ class Gen:
 							rs(t)
 							for j in range(1, L + 1):
 								rs(t + f * j)
+							# 버튼: 구슬이 굴러 지나가는 칸에 (지나가면 눌려서 문이 열림)
+							if sw_line < 0 and aim == null and randf() < cfg.get("door", 0.0):
+								setc(t + f * (1 + Rules.R(L)), "sw")
+								sw_line = ti
 							var z := t + f * (L + 1)
 							if mp.x != -99:
 								setc(mp, "mir")
@@ -1188,7 +1203,12 @@ class Gen:
 						ph(b)
 					else:
 						var r := randf()
-						if r < 0.45:
+						if sw_line == ti and n_door == 0 and d % 2 == 0 and randf() < 0.7:
+							# 문: 버튼을 지난 뒤, 2칸 도미노가 열린 문 칸을 넘어 다음 칸을 침
+							setc(a, "door")
+							rs(a)
+							n_door += 1
+						elif r < 0.45:
 							setc(a, "hole")
 							rs(a)
 						elif r < 0.75:
@@ -1392,17 +1412,21 @@ static func try_gen(st: int, cfg: Dictionary, hand: Array, strict: bool, relics:
 	return g.try_gen(strict)
 
 
+# 판이 속한 묶음 (테마 고르기 칸): tm이 있으면 그것(예: 튜토리얼), 없으면 테마
+static func group_of(i: int) -> String:
+	return LEVELS[i].get("tm", LEVELS[i].th)
+
 # 테마 하나에 속한 판 번호들 (LEVELS 안의 순서)
 static func theme_levels(th: String) -> Array:
 	var r := []
 	for i in LEVELS.size():
-		if LEVELS[i].th == th:
+		if group_of(i) == th:
 			r.append(i)
 	return r
 
 # 저장용 판 이름표: 테마_몇째판 (예: normal_3)
 static func level_id(i: int) -> String:
-	var th: String = LEVELS[i].th
+	var th: String = group_of(i)
 	return "%s_%d" % [th, theme_levels(th).find(i) + 1]
 
 # 스테이지 모드 맵: 같은 번호면 항상 같은 맵 (씨앗 번호를 정해 두고 만듦)
@@ -1417,7 +1441,7 @@ static func level_hand(i: int) -> Array:
 
 # 손으로 그린 맵 읽기. 글자 하나가 한 칸:
 #  . 바닥  # 바위  o 구멍  P 밀기 칸  p(E) 폰  b 비숍  n 나이트  r 룩  B 보스  O 구슬  s 스위치  D 문  0~7 회색 도미노(보는 방향)
-#  정답(sol)은 "x,y,방향 x,y,방향 ..." (방향 0=→ 1=↘ 2=↓ 3=↙ 4=← 5=↖ 6=↑ 7=↗)
+#  정답(sol)은 "x,y,방향 x,y,방향 ..." (방향 0=→ 1=↘ 2=↓ 3=↙ 4=← 5=↖ 6=↑ 7=↗), 2칸 도미노는 "x,y,방향,b"
 static func parse_level(L: Dictionary, hand: Array) -> Dictionary:
 	var rows: Array = L.map
 	var W: int = rows[0].length()
@@ -1453,9 +1477,10 @@ static func parse_level(L: Dictionary, hand: Array) -> Dictionary:
 	var used := {}
 	for part in String(L.get("sol", "")).split(" ", false):
 		var a: PackedStringArray = part.split(",")
+		var want := "big" if a.size() > 3 and a[3] == "b" else "n"   # 넷째 칸 b = 2칸 도미노
 		var pi := -1
 		for j in hand.size():
-			if not used.has(j):
+			if not used.has(j) and hand[j].k == want:
 				pi = j
 				break
 		used[pi] = true
@@ -1475,6 +1500,7 @@ static func gen_level(i: int) -> Dictionary:
 			cfg.loose = true
 		if stage_try == 2:
 			cfg.erase("need_mir")
+			cfg.erase("need_door")
 		for a in 8000:
 			var g = try_gen(i + 1, cfg, hand, true, {})
 			if g != null:

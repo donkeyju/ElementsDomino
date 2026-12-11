@@ -253,7 +253,7 @@ func start_level(i: int) -> void:
 		for x in t:
 			x.p = hand[x.pi]
 	var L: Dictionary = Rules.LEVELS[i]
-	cur_theme = L.th
+	cur_theme = Rules.group_of(i)
 	begin_map("스테이지 %d · %s. %s" % [i + 1, L.n, L.tip])
 
 # 정답에 쓰인 내 도미노 수 (별 목표)
@@ -358,7 +358,8 @@ func click_cell(x: int, y: int, dir) -> void:
 		"lava": return say("용암칸에 세우면 녹아요. 불 연쇄만 건너가요.")
 		"wood": return say("나무더미에는 세울 수 없어요. 불이 닿으면 타면서 번져요.")
 		"mir": return say("반사벽에는 세울 수 없어요. 구슬만 튕기고, 도미노 연쇄는 막혀요.")
-		"door": return say("닫힌 문이에요. 스위치(보라 버튼)를 누르면 열리고, 연쇄가 문을 지나가요.")
+		"door": return say("닫힌 문이에요. 버튼이 눌리면 열려서 빈 바닥이 돼요. 2칸 도미노·구슬·룩이 지나가요.")
+		"sw": return say("버튼 위에는 세울 수 없어요. 도미노가 쓰러져 닿거나 구슬·룩이 지나가면 눌려요.")
 	for e in map.enemies:
 		if not e.get("dead", false) and e.x == x and e.y == y:
 			return say("적이 있는 칸이에요.")
@@ -598,7 +599,7 @@ func end_level() -> void:
 	ui()
 	var line := "%s 전멸  %s 한 번에  %s 도미노 %d개 이하 (이번 %d개)" % [star(got, 1), star(got, 2), star(got, 4), pr, used]
 	say("전멸! 별 %d개" % star_n(got))
-	var has_next: bool = level + 1 < Rules.LEVELS.size() and Rules.LEVELS[level + 1].th == Rules.LEVELS[level].th
+	var has_next: bool = level + 1 < Rules.LEVELS.size() and Rules.group_of(level + 1) == Rules.group_of(level)
 	if has_next:
 		btn_list.append(["다음 스테이지", func(): start_level(level + 1)])
 	else:
@@ -645,7 +646,7 @@ func theme_open(th: String) -> bool:
 
 # 판이 열렸는지: 테마가 열렸고, 같은 테마의 앞 판을 깼으면
 func unlocked(i: int) -> bool:
-	var th: String = Rules.LEVELS[i].th
+	var th: String = Rules.group_of(i)
 	if not theme_open(th):
 		return false
 	var ls: Array = Rules.theme_levels(th)
@@ -797,8 +798,8 @@ func refresh_levels() -> void:
 func refresh_themes() -> void:
 	for c in themes_row.get_children():
 		c.queue_free()
-	const TCOL := {normal = Color("#efe6d2"), pond = Color("#3aa0ff"), elec = Color("#ffd23f"), lava = Color("#ff6b3d")}
-	const TDESC := {normal = "기본 블럭만", pond = "물을 건너요", elec = "전선 따라", lava = "불이 번져요"}
+	const TCOL := {tutorial = Color("#9fe0a0"), normal = Color("#efe6d2"), pond = Color("#3aa0ff"), elec = Color("#ffd23f"), lava = Color("#ff6b3d")}
+	const TDESC := {tutorial = "규칙 익히기", normal = "기본 블럭", pond = "물을 건너요", elec = "전선 따라", lava = "불이 번져요"}
 	for k in Rules.THEME_ORDER.size():
 		var th: String = Rules.THEME_ORDER[k]
 		var ls: Array = Rules.theme_levels(th)
@@ -821,7 +822,7 @@ func refresh_themes() -> void:
 		v.add_theme_constant_override("separation", 6)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pc.add_child(v)
-		var lines := [["테마 %d" % (k + 1), Color("#a9adbb")], [Rules.TNAME[th], col], [TDESC[th], Color("#d8d4c8")]]
+		var lines := [["연습" if th == "tutorial" else "테마 %d" % k, Color("#a9adbb")], [Rules.TNAME[th], col], [TDESC[th], Color("#d8d4c8")]]
 		if open:
 			lines.append(["%d판" % ls.size(), Color("#d8d4c8")])
 			lines.append(["★ %d/%d" % [got, ls.size() * 3], Color("#ffd23f")])
@@ -958,7 +959,7 @@ func build_title() -> void:
 	mcc.add_child(hb)
 	mode_card(hb, "스테이지 모드", Color("#ffd23f"), [
 		"테마를 골라 정해진 퍼즐을 풀어요",
-		"테마마다 판 10개, 마지막은 보스",
+		"튜토리얼 뒤 테마마다 판 10개",
 		"별 3개: 전멸 · 한 번에 · 목표 개수",
 		"다시 하기는 공짜",
 	], func(): show_screen("themes"))
@@ -2574,7 +2575,8 @@ const HELP := """[color=#ffd23f]조작법[/color]
 - 나무더미: 불이 닿으면 이어진 나무를 타고 옆으로 번져요. 용암칸은 불만 건너요.
 - 보스: 맞을 때마다 약점이 정해진 순서로 바뀌어요.
 - [color=#a8e6ff]반사벽[/color]: 비스듬한 은빛 벽. [b]구슬만[/b] 튕겨요. 똑바로(동서남북) 굴러온 구슬이 90도 꺾여요. 도미노 연쇄는 바위처럼 막혀요.
-- [color=#b39dff]스위치와 문[/color]: 스위치 위의 도미노가 넘어지거나 스위치 칸에 도미노가 쓰러지면 문이 모두 열려요. 닫힌 문은 막고, 열린 문은 연쇄가 지나가 건너편을 쳐요. 스위치를 먼저 지나가야 해요.
+- [color=#b39dff]버튼과 문[/color]: 버튼 위에는 못 세워요. 도미노나 말이 쓰러지며 버튼 칸에 닿거나, 구슬·룩이 지나가면 문이 모두 열려요. 닫힌 문은 바위처럼 막고, 열린 문은 빈 바닥이에요: 1칸 도미노는 못 넘고, 2칸 도미노·구슬·룩은 지나가요.
+- 말: 폰은 맞은 쪽 한 칸, 비숍은 비스듬히 두 칸, 나이트는 L자 두 칸(벽·구멍은 못 넘음), 룩은 미끄러져 처음 닿은 것을 쳐요.
 
 [color=#ffd23f]두 가지 모드[/color]
 - 스테이지 모드: 정해진 퍼즐 10개. 별 3개 = 전멸, 다시 하기 없이 한 번에 전멸, 목표 개수 이하의 도미노로 전멸. 다시 하기는 공짜예요.

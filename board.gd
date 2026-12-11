@@ -598,7 +598,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 			s.rotation.y = Engine.get_process_frames() * 0.12
 		var ep := enemy_pos(e, at, animating)
 		var lean := 0.0
-		if animating and e.get("dead", false) and e.get("fmode", "") == "slide":
+		if animating and e.get("dead", false) and e.get("fmode", "") == "slide" and at >= e.deadT:
 			ep += slide_off(e, at)
 			# 밀려가는 동안 앞으로 살짝 기울었다가, 부딪히면 뒤로 젖혀짐
 			lean = 0.35 if at < e.ftc else -0.25
