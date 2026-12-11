@@ -18,6 +18,7 @@ var dyn: Node3D
 var fxn: Node3D
 var m: Dictionary = {}
 var dom_nodes := []      # m.doms와 같은 순서의 도미노 노드
+var spin := false       # 시험용: 적 말을 빙글빙글 돌려 입체 확인
 var en_nodes := []       # m.enemies와 같은 순서의 적 그림
 var ball_nodes := []
 var trail_nodes := []    # [노드, 나타나는 때]
@@ -385,21 +386,14 @@ func build_dynamic() -> void:
 	for d in m.doms:
 		dom_nodes.append(make_domino(dyn, d.p, d.get("fixed", false)))
 	for e in m.enemies:
-		var s := Sprite3D.new()
-		s.texture = Sprites.tex(e.type, false)
+		# 적: 그림으로 만든 3D 말 (Sprites.mesh). 메시 원점은 말 바닥 가운데
+		var s := MeshInstance3D.new()
+		s.mesh = Sprites.mesh(e.type)
+		s.material_override = Sprites.mat(e.type, false)
 		var big: bool = e.type == "boss"
-		# 모든 적 그림을 같은 점 크기로 (그림 1점 = 0.024칸) → 킹은 자연스럽게 더 큼
-		s.pixel_size = 0.024
-		var sz: float = s.texture.get_height() * s.pixel_size   # 세운 높이
-		s.set_meta("w", s.texture.get_width() * s.pixel_size)
-		s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		s.shaded = false
-		s.double_sided = true
-		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
-		s.set_meta("sz", sz)
+		s.set_meta("sz", 0.0)
 		dyn.add_child(s)
-		# 그림자 대신 발밑 동그란 그늘
+		# 발밑 동그란 그늘
 		var sh := disc(s, 0.5 if big else 0.32, 0.01, Vector3.ZERO, Color(0, 0, 0, 0.35))
 		sh.top_level = true
 		s.set_meta("shadow", sh)
@@ -486,7 +480,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 					tl.rotation.x = 0.2 * sin(q * 28.0) * (1.0 - q / 0.8)
 	for i in en_nodes.size():
 		var e: Dictionary = m.enemies[i]
-		var s: Sprite3D = en_nodes[i]
+		var s: MeshInstance3D = en_nodes[i]
 		var alpha := 1.0
 		var flash := false
 		if animating and e.has("hits"):
@@ -502,8 +496,9 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		(s.get_meta("shadow") as Node3D).visible = alpha > 0
 		if alpha <= 0:
 			continue
-		s.texture = Sprites.tex(e.type, flash)
-		s.modulate = Color(1, 1, 1, alpha)
+		s.material_override = Sprites.mat(e.type, flash, alpha)
+		if spin:
+			s.rotation.y = Engine.get_process_frames() * 0.12
 		var ep := enemy_pos(e, at, animating)
 		var kx := 0.0
 		if animating and e.has("hits"):
@@ -512,7 +507,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 					kx = sin((at - h.t) * 60) * 0.06
 		var sz: float = s.get_meta("sz")
 		var hop := enemy_hop(e, at) if animating else 0.0
-		s.position = Vector3(ep.x + 0.5 + kx, sz / 2 + hop, ep.y + 0.55)
+		s.position = Vector3(ep.x + 0.5 + kx, sz + hop, ep.y + 0.55)
 		(s.get_meta("shadow") as Node3D).position = Vector3(ep.x + 0.5, 0.006, ep.y + 0.55)
 	for i in ball_nodes.size():
 		var b: Dictionary = m.balls[i]
@@ -576,7 +571,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 const KNOCK_T := 0.5
 # 적 그림의 세운 높이 (체력 칸을 머리 위에 두는 데 씀)
 func enemy_h(type: String) -> float:
-	return Sprites.tex(type, false).get_height() * 0.024
+	return Sprites.height(type)
 
 func enemy_pos(e: Dictionary, at: float, animating: bool) -> Vector2:
 	if not animating or not e.has("path"):

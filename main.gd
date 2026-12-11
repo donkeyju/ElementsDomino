@@ -133,6 +133,7 @@ func _ready() -> void:
 				map.enemies.append(e)
 			map.doms = []
 			begin_map("적 그림 확인")
+			board.spin = "--spin" in OS.get_cmdline_user_args()
 		if "--relics" in OS.get_cmdline_user_args():   # 부적 칸 모양 확인용: 부적 셋, 코인 5개
 			for k in ["fire", "shock", "lucky"]:
 				relics[k] = true
