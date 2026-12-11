@@ -140,8 +140,6 @@ static func stripes() -> ImageTexture:
 # 나이트(말 머리)는 둥글지 않아서 그림을 두께 있게 뽑아낸 블록으로 만들어요.
 const PX := 0.045          # 그림 1점 = 0.045칸 (손으로 찍은 16점 폭 말이 칸의 약 3/4)
 const SEG := 8             # 둘레를 8조각으로 깎아 각진 도트 느낌
-# 적 모양: "card" = 늘 카메라 쪽으로 도는 세운 그림 판(위아래로는 안 기울어짐), "lathe" = 돌려 깎은 3D 말
-static var style := "card"
 const FLAT := ["iron"]     # 둥글지 않은 말: 두께 있는 판으로
 
 static var _mesh := {}
@@ -209,20 +207,10 @@ static func _body(src: Image, x: int, y: int, d: int):
 	return null
 
 static func mat(type: String, flash: bool, alpha := 1.0) -> StandardMaterial3D:
-	var k := "%s%s%s%.2f" % [style, type, flash, snappedf(alpha, 0.05)]
+	var k := "%s%s%.2f" % [type, flash, snappedf(alpha, 0.05)]
 	if _mat.has(k):
 		return _mat[k]
 	var mm := StandardMaterial3D.new()
-	if style == "card":
-		mm.albedo_texture = tex(type, flash)
-		mm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		mm.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR if alpha >= 1.0 else BaseMaterial3D.TRANSPARENCY_ALPHA
-		mm.albedo_color.a = alpha
-		_mat[k] = mm
-		return mm
 	if flash:
 		mm.albedo_color = Color.WHITE
 		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -244,26 +232,14 @@ static func mat(type: String, flash: bool, alpha := 1.0) -> StandardMaterial3D:
 
 # 말 높이(칸 단위)
 static func height(type: String) -> float:
-	return tex(type, false).get_height() * (card_px() if style == "card" else PX)
+	return tex(type, false).get_height() * PX
 
-# 세운 그림 크기: 그림이 클수록(원본에서 줄인 큰 그림) 점을 작게 → 말 키가 비슷하게
-static func card_px() -> float:
-	return 1.0 / tex("slime", false).get_height()
-
-static func mesh(type: String) -> Mesh:
-	var mk := style + type
-	if _mesh.has(mk):
-		return _mesh[mk]
-	if style == "card":
-		var t := tex(type, false)
-		var q := QuadMesh.new()
-		q.size = Vector2(t.get_width(), t.get_height()) * card_px()
-		q.center_offset = Vector3(0, q.size.y / 2, 0)
-		_mesh[mk] = q
-		return q
+static func mesh(type: String) -> ArrayMesh:
+	if _mesh.has(type):
+		return _mesh[type]
 	var src: Image = core(type)
 	var am := _flat_mesh(src) if FLAT.has(type) else _lathe_mesh(src)
-	_mesh[mk] = am
+	_mesh[type] = am
 	return am
 
 # 선반 깎기: 줄마다 [왼쪽 끝, 오른쪽 끝]을 재서 원기둥 층으로
