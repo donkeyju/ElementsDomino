@@ -135,6 +135,22 @@ func box(parent: Node3D, sz: Vector3, p: Vector3, c: Color, unshaded := false) -
 	parent.add_child(mi)
 	return mi
 
+# 속성 고리: 납작한 둥근 띠 (빛 계산 없이 또렷한 색)
+func ring_mesh(c: Color, r: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = r - 0.05
+	tm.outer_radius = r
+	tm.rings = 16
+	tm.ring_segments = 4
+	mi.mesh = tm
+	mi.scale = Vector3(1, 0.15, 1)
+	var mm := StandardMaterial3D.new()
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.albedo_color = c
+	mi.material_override = mm
+	return mi
+
 func disc(parent: Node3D, r: float, h: float, p: Vector3, c: Color) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -397,6 +413,18 @@ func build_dynamic() -> void:
 		var sh := disc(s, 0.5 if big else 0.32, 0.01, Vector3.ZERO, Color(0, 0, 0, 0.35))
 		sh.top_level = true
 		s.set_meta("shadow", sh)
+		# 발밑 속성 고리: 적의 속성 색 (무속성은 흰색)
+		var ring := ring_mesh(Sprites.elem_color(Sprites.elem(e)), 0.5 if big else 0.36)
+		ring.top_level = true
+		s.add_child(ring)
+		s.set_meta("ring", ring)
+		# 얼굴: 늘 카메라를 보는 성난 눈 (몸 앞쪽, 카메라 방향으로 내밀어 둠)
+		var fc := MeshInstance3D.new()
+		fc.mesh = Sprites.face_mesh()
+		fc.material_override = Sprites.face_mat(Sprites.elem(e))
+		fc.top_level = true
+		s.add_child(fc)
+		s.set_meta("face", fc)
 		en_nodes.append(s)
 	for n in dom_nodes:
 		add_outline(n)
@@ -509,6 +537,20 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		var hop := enemy_hop(e, at) if animating else 0.0
 		s.position = Vector3(ep.x + 0.5 + kx, sz + hop, ep.y + 0.55)
 		(s.get_meta("shadow") as Node3D).position = Vector3(ep.x + 0.5, 0.006, ep.y + 0.55)
+		var ring: MeshInstance3D = s.get_meta("ring")
+		ring.position = Vector3(ep.x + 0.5, 0.012, ep.y + 0.55)
+		var fc: MeshInstance3D = s.get_meta("face")
+		var spot := Sprites.face_spot(e.type)
+		var head := s.position + Vector3(0, spot.x, 0)
+		var toward := cam.global_position - head
+		toward.y = 0
+		fc.position = head + toward.normalized() * (spot.y + 0.03)
+		fc.visible = alpha > 0
+		# 보스는 약점이 바뀌면 눈·고리 색도 바뀜
+		if e.type == "boss":
+			var el := Sprites.elem(e)
+			fc.material_override = Sprites.face_mat(el)
+			(ring.material_override as StandardMaterial3D).albedo_color = Sprites.elem_color(el)
 	for i in ball_nodes.size():
 		var b: Dictionary = m.balls[i]
 		var mi: MeshInstance3D = ball_nodes[i]

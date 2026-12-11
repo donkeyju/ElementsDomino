@@ -366,3 +366,95 @@ static func _shade(n: Vector3) -> Color:
 	var l := n.dot(Vector3(-0.5, 0.7, 0.6).normalized())
 	var k := 1.0 if l > 0.45 else (0.82 if l > -0.1 else 0.64)
 	return Color(k, k, k)
+
+# ===== 얼굴: 어느 쪽에서 봐도 보이는 성난 눈 (늘 카메라를 봄) =====
+# 눈 색 = 적의 속성 색 → "잡아야 할 적"이고 "무슨 속성인지" 한눈에
+const FACE := [
+	"oo.......oo",
+	".ooo...ooo.",
+	".owe...ewo."[0] + "oweo.oewo" + ".",
+	"..oo...oo..",
+]
+const EYE_COLS := [Color("#ffcc33"), Color("#7af0ff")]   # 손 도트 그림의 눈 색
+
+# 적의 속성: 그 속성에는 끄떡없는(면역) 성질이 곧 그 적의 속성. 보스는 지금 약점 색
+static func elem(e: Dictionary) -> String:
+	if e.get("type", "") == "boss":
+		return e.get("weak", "")
+	return Rules.FOES[e.type].imm
+
+static func elem_color(el: String) -> Color:
+	return Color("#f2ead8") if el == "" else Rules.EL[el].c
+
+static func face_tex(el: String) -> ImageTexture:
+	var k := "face" + el
+	if _mat.has(k):
+		return _mat[k]
+	var img := Image.create(FACE[0].length(), FACE.size(), false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in FACE.size():
+		for x in FACE[y].length():
+			var ch: String = FACE[y][x]
+			if ch == "o":
+				img.set_pixel(x, y, Color("#140e12"))
+			elif ch == "w":
+				img.set_pixel(x, y, Color("#fff6e0"))   # 눈 속 반짝임
+			elif ch == "e":
+				# 무속성 적은 빨간 눈, 속성 적은 그 속성 색 눈
+				img.set_pixel(x, y, Color("#ff3b30") if el == "" else elem_color(el))
+	var t := ImageTexture.create_from_image(img)
+	_mat[k] = t
+	return t
+
+static func face_mat(el: String) -> StandardMaterial3D:
+	var k := "facemat" + el
+	if _mat.has(k):
+		return _mat[k]
+	var mm := StandardMaterial3D.new()
+	mm.albedo_texture = face_tex(el)
+	mm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mat[k] = mm
+	return mm
+
+static func face_mesh() -> QuadMesh:
+	if _mesh.has("face"):
+		return _mesh["face"]
+	var q := QuadMesh.new()
+	q.size = Vector2(FACE[0].length(), FACE.size()) * PX
+	_mesh["face"] = q
+	return q
+
+# 얼굴 자리: x = 높이(바닥에서), y = 그 높이에서 몸 반지름
+static func face_spot(type: String) -> Vector2:
+	var k := "spot" + type
+	if _mat.has(k):
+		return _mat[k]
+	var src := core(type)
+	var w := src.get_width()
+	var h := src.get_height()
+	var row := int(h * 0.3)
+	for y in h:
+		var hit := false
+		for x in w:
+			var c := src.get_pixel(x, y)
+			for ec in EYE_COLS:
+				if c.a > 0.5 and absf(c.r - ec.r) + absf(c.g - ec.g) + absf(c.b - ec.b) < 0.02:
+					hit = true
+		if hit:
+			row = y
+			break
+	var l := -1
+	var r := -1
+	for x in w:
+		if src.get_pixel(x, row).a > 0.5:
+			if l < 0:
+				l = x
+			r = x
+	var rad := (r + 1 - l) / 2.0 * PX if not FLAT.has(type) else 0.13
+	var v := Vector2((h - row - 0.5) * PX, rad)
+	_mat[k] = v
+	return v
