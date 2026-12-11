@@ -55,12 +55,17 @@ var level_cache := {}    # 한 번 만든 스테이지 맵 (같은 번호는 항
 var title: Control       # 처음 화면
 var title_main: VBoxContainer   # (예전 모드 고르기, 지금은 안 씀)
 var title_sel: VBoxContainer
-var screen := ""         # 처음 화면 단계: menu 메인 / intro 영상 / modes 모드 고르기 / levels 스테이지 고르기 / "" 게임 중
+var screen := ""         # 처음 화면 단계: menu 메인 / intro 영상 / modes 모드 고르기 / themes 테마 고르기 / levels 스테이지 고르기 / "" 게임 중
 var title_bg: ColorRect
 var menu_box: Control
 var intro_box: Control
 var intro_player: VideoStreamPlayer
 var modes_box: Control
+var themes_box: Control  # 테마 고르기 화면
+var themes_row: HBoxContainer
+var themes_hint: Label
+var cur_theme := "normal"  # 스테이지 고르기에서 보고 있는 테마
+var title_head: Label
 var flash_rect: ColorRect
 var flash_t := -1.0      # 하얗게 밝아지기 시작한 때
 var menu_yaw := 0.0
@@ -232,6 +237,7 @@ func start_level(i: int) -> void:
 		for x in t:
 			x.p = hand[x.pi]
 	var L: Dictionary = Rules.LEVELS[i]
+	cur_theme = L.th
 	begin_map("스테이지 %d · %s. %s" % [i + 1, L.n, L.tip])
 
 # 정답에 쓰인 내 도미노 수 (별 목표)
@@ -573,13 +579,14 @@ func end_level() -> void:
 	ui()
 	var line := "%s 전멸  %s 한 번에  %s 도미노 %d개 이하 (이번 %d개)" % [star(got, 1), star(got, 2), star(got, 4), pr, used]
 	say("전멸! 별 %d개" % star_n(got))
-	if level + 1 < Rules.LEVELS.size():
+	var has_next: bool = level + 1 < Rules.LEVELS.size() and Rules.LEVELS[level + 1].th == Rules.LEVELS[level].th
+	if has_next:
 		btn_list.append(["다음 스테이지", func(): start_level(level + 1)])
 	else:
 		btn_list.append(["스테이지 목록", func(): show_title(true)])
 	btn_list.append(["다시 하기", retry])
 	btn_list.append(["다시보기", replay])
-	if level + 1 < Rules.LEVELS.size():
+	if has_next:
 		btn_list.append(["목록", func(): show_title(true)])
 	result_bar("전멸! " + line + ("\n새로 얻은 별이 있어요!" if (got & ~before) != 0 and before != 0 else ""), btn_list)
 
@@ -591,21 +598,40 @@ func star_n(mask: int) -> int:
 
 # ----- 저장 (기기 안에 별 기록을 남김. 웹에서는 브라우저 저장소) -----
 const SAVE_PATH := "user://save.cfg"
+# 별은 판 이름표(예: normal_3)로 저장해서, 판 순서가 바뀌어도 기록이 섞이지 않아요
 func load_save() -> void:
 	var cf := ConfigFile.new()
-	if cf.load(SAVE_PATH) != OK:
+	if cf.load(SAVE_PATH) != OK or not cf.has_section("stars2"):
 		return
-	for k in cf.get_section_keys("stars") if cf.has_section("stars") else []:
-		stars[int(k)] = int(cf.get_value("stars", k, 0))
+	for i in Rules.LEVELS.size():
+		stars[i] = int(cf.get_value("stars2", Rules.level_id(i), 0))
 
 func write_save() -> void:
 	var cf := ConfigFile.new()
 	for k in stars:
-		cf.set_value("stars", str(k), stars[k])
+		if stars[k] != 0:
+			cf.set_value("stars2", Rules.level_id(k), stars[k])
 	cf.save(SAVE_PATH)
 
+func cleared(i: int) -> bool:
+	return (int(stars.get(i, 0)) & 1) != 0
+
+# 테마가 열렸는지: 노말은 처음부터, 다음 테마는 앞 테마의 마지막 판(보스)을 깨면 열려요
+func theme_open(th: String) -> bool:
+	var k: int = Rules.THEME_ORDER.find(th)
+	if k <= 0:
+		return true
+	var prev: Array = Rules.theme_levels(Rules.THEME_ORDER[k - 1])
+	return prev.size() > 0 and cleared(prev[-1])
+
+# 판이 열렸는지: 테마가 열렸고, 같은 테마의 앞 판을 깼으면
 func unlocked(i: int) -> bool:
-	return i == 0 or (int(stars.get(i - 1, 0)) & 1) != 0
+	var th: String = Rules.LEVELS[i].th
+	if not theme_open(th):
+		return false
+	var ls: Array = Rules.theme_levels(th)
+	var k := ls.find(i)
+	return k <= 0 or cleared(ls[k - 1])
 
 # ----- 처음 화면 흐름 -----
 #  메인(왼쪽 버튼 3개, 뒤에 판이 천천히 돎) → [Game Start] → 게임 영상 2초 → 하얗게 밝아짐 → 모드 고르기(좌우 두 칸)
@@ -624,6 +650,7 @@ func show_screen(n: String) -> void:
 	menu_box.visible = n == "menu"
 	intro_box.visible = n == "intro"
 	modes_box.visible = n == "modes"
+	themes_box.visible = n == "themes"
 	title_sel.visible = n == "levels"
 	if n == "menu":
 		load_showcase()
@@ -633,6 +660,8 @@ func show_screen(n: String) -> void:
 		intro_player.stop()
 	if n == "levels":
 		refresh_levels()
+	if n == "themes":
+		refresh_themes()
 
 # 메인 화면 뒤에 보이는 판: 마지막 스테이지 맵에 정답 도미노를 세워 둔 모습
 func load_showcase() -> void:
@@ -716,22 +745,78 @@ func refresh_levels() -> void:
 	for c in title_grid.get_children():
 		c.queue_free()
 	var total := 0
-	for i in Rules.LEVELS.size():
+	var ls: Array = Rules.theme_levels(cur_theme)
+	title_head.text = "%s · 스테이지 고르기" % Rules.TNAME[cur_theme]
+	for k in ls.size():
+		var i: int = ls[k]
+		var L: Dictionary = Rules.LEVELS[i]
 		var m: int = stars.get(i, 0)
 		total += star_n(m)
 		var ok := unlocked(i)
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(70, 46)
-		b.text = "%d\n%s" % [i + 1, (star(m, 1) + star(m, 2) + star(m, 4)) if ok else "잠김"]
+		var kind: String = L.get("kind", "")
+		var head := "중간보스" if kind == "mid" else ("보스" if kind == "boss" else str(k + 1))
+		b.text = "%s\n%s" % [head, (star(m, 1) + star(m, 2) + star(m, 4)) if ok else "잠김"]
 		b.disabled = not ok
+		if kind != "":
+			b.add_theme_color_override("font_color", Color("#ff6b3d"))
 		if m != 0 and star_n(m) == 3:
 			b.add_theme_color_override("font_color", Color("#ffd23f"))
 		var idx := i
+		var num := k + 1
 		b.pressed.connect(func(): start_level(idx))
-		b.mouse_entered.connect(func(): title_info.text = "%d. %s · %s" % [idx + 1, Rules.LEVELS[idx].n, Rules.TNAME[Rules.LEVELS[idx].th]])
+		b.mouse_entered.connect(func(): title_info.text = "%d. %s (%dx%d)" % [num, Rules.LEVELS[idx].n, Rules.LEVELS[idx].W, Rules.LEVELS[idx].H])
 		title_grid.add_child(b)
-	title_info.text = "모은 별 %d/%d · 별: 전멸, 한 번에, 목표 개수 이하" % [total, Rules.LEVELS.size() * 3]
+	title_info.text = "모은 별 %d/%d · 별: 전멸, 한 번에, 목표 개수 이하" % [total, ls.size() * 3]
+
+# 테마 고르기: 테마마다 카드 한 장 (모은 별, 잠김 표시)
+func refresh_themes() -> void:
+	for c in themes_row.get_children():
+		c.queue_free()
+	const TCOL := {normal = Color("#efe6d2"), pond = Color("#3aa0ff"), elec = Color("#ffd23f"), lava = Color("#ff6b3d")}
+	const TDESC := {normal = "기본 블럭만", pond = "물을 건너요", elec = "전선 따라", lava = "불이 번져요"}
+	for k in Rules.THEME_ORDER.size():
+		var th: String = Rules.THEME_ORDER[k]
+		var ls: Array = Rules.theme_levels(th)
+		var got := 0
+		for i in ls:
+			got += star_n(stars.get(i, 0))
+		var open := theme_open(th)
+		var col: Color = TCOL[th] if open else Color("#5a5d68")
+		var pc := PanelContainer.new()
+		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pc.add_theme_stylebox_override("panel", flat(Color("#1b1d26"), col, 2, Vector2(4, 8)))
+		var t := th
+		pc.gui_input.connect(func(ev):
+			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed and theme_open(t):
+				cur_theme = t
+				show_screen("levels"))
+		themes_row.add_child(pc)
+		var v := VBoxContainer.new()
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", 6)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pc.add_child(v)
+		var lines := [["테마 %d" % (k + 1), Color("#a9adbb")], [Rules.TNAME[th], col], [TDESC[th], Color("#d8d4c8")]]
+		if open:
+			lines.append(["%d판" % ls.size(), Color("#d8d4c8")])
+			lines.append(["★ %d/%d" % [got, ls.size() * 3], Color("#ffd23f")])
+			lines.append(["눌러서 ▶", col])
+		else:
+			lines.append(["잠김", Color("#7d808c")])
+		for j in lines.size():
+			var l := Label.new()
+			l.text = lines[j][0]
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.add_theme_color_override("font_color", lines[j][1])
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			if j == 1:
+				l.add_theme_font_override("font", font_big)
+				l.add_theme_font_size_override("font_size", 22 if l.text.length() <= 2 else 15)
+			v.add_child(l)
+	themes_hint.text = "다음 테마는 앞 테마의 보스를 깨면 열려요."
 
 func build_title() -> void:
 	title = Control.new()
@@ -815,11 +900,11 @@ func build_title() -> void:
 	hb.add_theme_constant_override("separation", 8)
 	modes_box.add_child(hb)
 	mode_card(hb, "스테이지 모드", Color("#ffd23f"), [
-		"정해진 퍼즐 %d판" % Rules.LEVELS.size(),
-		"판마다 새 장치를 하나씩 배워요",
+		"테마를 골라 정해진 퍼즐을 풀어요",
+		"테마마다 판 10개, 마지막은 보스",
 		"별 3개: 전멸 · 한 번에 · 목표 개수",
 		"다시 하기는 공짜",
-	], func(): show_screen("levels"))
+	], func(): show_screen("themes"))
 	mode_card(hb, "도전 모드", Color("#ff6b3d"), [
 		"무작위 맵 8판 + 보스",
 		"체력 5, 남은 적만큼 줄어요",
@@ -828,6 +913,27 @@ func build_title() -> void:
 	], new_run)
 	var back := mk_btn("← 처음 화면", func(): show_screen("menu"), modes_box)
 	back.position = Vector2(8, 4)
+	# --- 테마 고르기: 테마 카드가 가로로 한 줄 ---
+	themes_box = Control.new()
+	themes_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title.add_child(themes_box)
+	themes_row = HBoxContainer.new()
+	themes_row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	themes_row.offset_left = 8
+	themes_row.offset_right = -8
+	themes_row.offset_top = 28
+	themes_row.offset_bottom = -24
+	themes_row.add_theme_constant_override("separation", 6)
+	themes_box.add_child(themes_row)
+	themes_hint = Label.new()
+	themes_hint.add_theme_color_override("font_color", Color("#a9adbb"))
+	themes_hint.anchor_top = 1.0
+	themes_hint.anchor_bottom = 1.0
+	themes_hint.offset_left = 10
+	themes_hint.offset_top = -20
+	themes_box.add_child(themes_hint)
+	var tback := mk_btn("← 모드 고르기", func(): show_screen("modes"), themes_box)
+	tback.position = Vector2(8, 4)
 	# --- 스테이지 고르기 ---
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -838,10 +944,10 @@ func build_title() -> void:
 	cc.add_child(title_sel)
 	var hd := HBoxContainer.new()
 	title_sel.add_child(hd)
-	var ht := yellow("스테이지 고르기")
-	ht.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hd.add_child(ht)
-	mk_btn("← 모드 고르기", func(): show_screen("modes"), hd)
+	title_head = yellow("스테이지 고르기")
+	title_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hd.add_child(title_head)
+	mk_btn("← 테마 고르기", func(): show_screen("themes"), hd)
 	title_grid = GridContainer.new()
 	title_grid.columns = 5
 	title_grid.add_theme_constant_override("h_separation", 4)

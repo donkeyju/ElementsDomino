@@ -21,6 +21,20 @@ func _process(_d: float) -> void:
 	t += 1
 	if t == 5 and "--side" in OS.get_cmdline_user_args():
 		main.toggle_side()
+	if "--themes" in OS.get_cmdline_user_args():
+		# 테마 고르기·스테이지 고르기 화면 찍기 (노말 앞 6판은 깬 것처럼)
+		if t == 5:
+			for i in 6:
+				main.stars[i] = [7, 3, 7, 1, 5, 1][i]
+			main.show_screen("themes")
+		if t == 20:
+			main.get_viewport().get_texture().get_image().save_png("/tmp/shot_themes.png")
+			main.cur_theme = "normal"
+			main.show_screen("levels")
+		if t == 35:
+			main.get_viewport().get_texture().get_image().save_png("/tmp/shot_levels.png")
+			get_tree().quit()
+		return
 	if "--title" in OS.get_cmdline_user_args():
 		var shots := {10: ["/tmp/shot_title_sel.png", "menu"], 60: ["/tmp/shot_menu.png", "intro"], 90: ["/tmp/shot_intro.png", ""], 200: ["/tmp/shot_modes.png", ""]}
 		if shots.has(t):

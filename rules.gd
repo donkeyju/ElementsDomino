@@ -54,11 +54,23 @@ const STAGES := [
 
 # ===== 스테이지 모드: 정해진 맵(씨앗 번호로 항상 같은 맵)과 정해진 가방 =====
 # n=이름, hand=가방("n"=1칸 "big"=2칸 "split"=갈래, ":"뒤는 속성), lv=나오는 적 수준, tip=처음 안내
+# 테마 고르기 화면에 나오는 순서 (테마마다 판이 따로 있어요)
+const THEME_ORDER := ["normal", "pond", "elec", "lava"]
+# foes = 이 판에 나올 수 있는 적 종류 (없으면 lv 기준), boss_lines = 보스로 가는 줄 수(나머지 줄은 졸개),
+# bhp_min = 보스 최소 체력, kind = "mid"(중간보스) / "boss"(보스)
 const LEVELS := [
-	{n = "첫 연쇄", W = 7, H = 5, ch = 1, len = [3, 4], rocks = 1, holes = 0, pre = 0.0, th = "normal", lv = 1, hand = ["n", "n", "n", "n"], tip = "밀기 칸에서 적까지 도미노를 줄 세워요."},
-	{n = "비스듬히", W = 8, H = 5, ch = 1, len = [4, 5], rocks = 2, holes = 0, pre = 0.35, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n"], tip = "45도씩 꺾을 수 있어요. 도미노는 등을 맞아야 넘어져요."},
-	{n = "구슬", W = 8, H = 6, ch = 1, len = [4, 6], rocks = 2, holes = 1, pre = 0.3, ball = 0.7, need_ball = 1, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n"], tip = "구슬은 친 방향으로 굴러가다 처음 부딪힌 것을 쳐요."},
-	{n = "스위치와 문", W = 9, H = 6, ch = 1, len = [6, 8], rocks = 2, holes = 1, pre = 0.3, th = "normal", lv = 1, door = 1.0, need_door = 1, hand = ["n", "n", "n", "n", "n", "n"], tip = "스위치 위의 도미노가 넘어지면 문이 열려요. 문이 열린 뒤에 지나가야 해요."},
+	# ----- 테마1 노말: 기본 블럭만. 판이 갈수록 맵이 커지고 바위·구멍·회색 도미노·구슬·스위치와 문이 늘어요 -----
+	{n = "첫 연쇄", W = 6, H = 4, ch = 1, len = [3, 3], rocks = 0, holes = 0, pre = 0.0, th = "normal", lv = 1, hand = ["n", "n", "n"], tip = "밀기 칸에서 적까지 도미노를 줄 세워요."},
+	{n = "비스듬히", W = 7, H = 5, ch = 1, len = [4, 5], rocks = 2, holes = 0, pre = 0.0, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n"], tip = "45도씩 꺾여요. 등을 맞아야 넘어져요."},
+	{n = "긴 복도", W = 10, H = 4, ch = 1, len = [6, 7], rocks = 3, holes = 1, pre = 0.3, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n"], tip = "회색 도미노는 그대로 이어 써요."},
+	{n = "구슬", W = 7, H = 7, ch = 1, len = [5, 6], rocks = 3, holes = 2, pre = 0.25, ball = 0.7, need_ball = 1, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n"], tip = "구슬은 굴러가서 처음 닿은 걸 쳐요."},
+	{n = "두 줄 밀기", W = 9, H = 6, ch = 2, len = [3, 5], rocks = 4, holes = 2, pre = 0.3, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n", "n"], tip = "두 줄이 한 번에 밀려요."},
+	{n = "스위치와 문", W = 10, H = 6, ch = 1, len = [7, 9], rocks = 4, holes = 2, pre = 0.3, th = "normal", lv = 1, door = 1.0, need_door = 1, hand = ["n", "n", "n", "n", "n", "n"], tip = "스위치를 넘어뜨려야 문이 열려요."},
+	{n = "높은 탑", W = 7, H = 9, ch = 2, len = [4, 6], rocks = 6, holes = 3, pre = 0.35, ball = 0.5, need_ball = 1, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n", "n", "n"], tip = "두 줄과 구슬로 위아래를 쳐요."},
+	{n = "돌 미로", W = 12, H = 7, ch = 2, len = [5, 7], rocks = 9, holes = 4, pre = 0.35, ball = 0.45, need_ball = 1, door = 1.0, need_door = 1, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n", "n", "n", "n"], tip = "바위 사이로 구슬과 문을 써요."},
+	{n = "성문지기", kind = "mid", W = 11, H = 8, ch = 3, len = [3, 5], boss = true, boss_lines = 2, bhp_min = 2, rocks = 7, holes = 4, pre = 0.3, ball = 0.5, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n", "n", "n", "n"], tip = "중간보스! 큰 말은 두 번 맞아야 해요."},
+	{n = "저주받은 킹", kind = "boss", W = 13, H = 9, ch = 4, len = [3, 5], boss = true, boss_lines = 3, bhp_min = 3, rocks = 10, holes = 6, pre = 0.3, ball = 0.5, door = 1.0, th = "normal", lv = 1, hand = ["n", "n", "n", "n", "n", "n", "n", "n", "n", "n"], tip = "보스! 킹은 세 번 맞아야 쓰러져요."},
+	# ----- 테마2~4: 아직 맛보기 2판씩 (나중에 10판씩 채울 예정) -----
 	{n = "연못", W = 9, H = 6, ch = 1, len = [5, 7], rocks = 2, holes = 1, pre = 0.4, th = "pond", sp = 0.7, lv = 3, hand = ["n", "n", "n", "n:water", "n:water", "big"], tip = "물 연쇄만 물을 건너요. 긴 도미노는 2칸을 쳐요."},
 	{n = "연못의 반사벽", W = 9, H = 7, ch = 1, len = [5, 7], rocks = 2, holes = 1, pre = 0.35, ball = 0.8, need_ball = 1, mir = 0.9, need_mir = 1, th = "pond", sp = 0.4, lv = 3, hand = ["n", "n", "n", "n", "n:water", "split"], tip = "반사벽은 구슬만 튕겨요. 도미노는 막혀요. Y자는 두 칸을 쳐요."},
 	{n = "전기공사", W = 10, H = 7, ch = 1, len = [7, 9], rocks = 3, holes = 2, pre = 0.45, th = "elec", sp = 0.7, lv = 6, hand = ["n", "n", "n", "n", "n:elec", "n:elec", "n:water"], tip = "전기가 전선에 닿으면 이어진 전선 끝까지 한 번에 가요."},
@@ -828,7 +840,10 @@ class Gen:
 		boss = Vector2i(W >> 1, H >> 1) if cfg.get("boss", false) else null
 		if boss != null:
 			rs(boss)
+		# 보스판: 앞의 boss_lines 줄만 보스로 가고, 나머지 줄은 졸개를 쳐요
+		var nb: int = cfg.get("boss_lines", cfg.ch)
 		for ti in cfg.ch:
+			var aim = boss if ti < nb else null   # 이 줄이 노리는 보스 (없으면 보통 줄)
 			var left: int = cfg.ch - ti - 1
 			var max_s: int = avail.size() - left
 			var steps: int = cfg.len[0] + Rules.R(cfg.len[1] - cfg.len[0] + 1)
@@ -860,7 +875,7 @@ class Gen:
 				if fx:
 					if hf >= 0:
 						d = hf
-				elif boss != null:
+				elif aim != null:
 					var o := [0, 1, 2, 3, 4, 5, 6, 7]
 					if hf >= 0:
 						o = o.filter(func(a): return Rules.dir_diff(a, hf) <= 1)
@@ -882,7 +897,7 @@ class Gen:
 					p = hand[pi]
 				turn.append({x = c.x, y = c.y, pi = pi, dir = d, fixed = fx, fp = p})
 				# 스위치: 이 도미노가 선 칸을 스위치로 (넘어지면 문이 열림)
-				if sw_line < 0 and i >= 1 and i <= steps - 3 and boss == null and not cells[key(c.x, c.y)].push and randf() < cfg.get("door", 0.0):
+				if sw_line < 0 and i >= 1 and i <= steps - 3 and aim == null and not cells[key(c.x, c.y)].push and randf() < cfg.get("door", 0.0):
 					cells[key(c.x, c.y)].t = "sw"
 					sw_line = ti
 				prev_k = p.k
@@ -899,7 +914,7 @@ class Gen:
 					if not is_free(t):
 						return null
 					# 문: 스위치를 지난 뒤에만 열려 있으니, 스위치 다음에 문을 지나가게
-					if not last and boss == null and d % 2 == 0 and sw_line == ti and n_door == 0 and cells[key(c.x, c.y)].t != "sw" and randf() < 0.7:
+					if not last and aim == null and d % 2 == 0 and sw_line == ti and n_door == 0 and cells[key(c.x, c.y)].t != "sw" and randf() < 0.7:
 						var z := t + f
 						if is_free(z):
 							setc(t, "door")
@@ -913,7 +928,7 @@ class Gen:
 							hf = d
 							i += 1
 							continue
-					if not last and boss == null and d % 2 == 0 and cel != "" and THE.get(cfg.th, "") == cel and randf() < cfg.get("sp", 0.0):
+					if not last and aim == null and d % 2 == 0 and cel != "" and THE.get(cfg.th, "") == cel and randf() < cfg.get("sp", 0.0):
 						var r = themed(t, f, s, i, steps)
 						if typeof(r) == TYPE_STRING and r == "stop":
 							break
@@ -925,7 +940,7 @@ class Gen:
 								hf = r.d
 							i += 1
 							continue
-					if not last and boss == null and cfg.get("ball", 0.0) > 0 and randf() < cfg.get("ball", 0.0):
+					if not last and aim == null and cfg.get("ball", 0.0) > 0 and randf() < cfg.get("ball", 0.0):
 						var L := 2 + Rules.R(3)
 						var ok := true
 						for j in range(1, L + 2):
@@ -973,7 +988,7 @@ class Gen:
 							i += 1
 							continue
 					if last:
-						if boss != null:
+						if aim != null:
 							return null
 						if cfg.th == "elec" and cel == "elec" and randf() < 0.7:
 							puddle(t)
@@ -1000,7 +1015,7 @@ class Gen:
 					if not is_free(a) or not is_free(b):
 						return null
 					if last:
-						if boss != null:
+						if aim != null:
 							return null
 						ph(a)
 						ph(b)
@@ -1030,7 +1045,7 @@ class Gen:
 					if not is_free(b1) or not is_free(b2):
 						return null
 					if last:
-						if boss != null:
+						if aim != null:
 							return null
 						ph(b1)
 						ph(b2)
@@ -1048,7 +1063,7 @@ class Gen:
 						hf = D8.find(n1 - c)
 						c = n1
 				i += 1
-			if boss != null and not hit_boss:
+			if aim != null and not hit_boss:
 				return null
 			sol.append(turn)
 		# 스위치만 있고 문이 없으면 스위치를 보통 칸으로 되돌림
@@ -1117,6 +1132,8 @@ class Gen:
 		for k in FOES:
 			if k != "boss" and FOES[k].lv <= cfg.get("lv", st + 1):
 				pool.append(k)
+		if cfg.has("foes"):
+			pool = cfg.foes.duplicate()
 		var real := []
 		for e in ens:
 			var els := []
@@ -1124,13 +1141,19 @@ class Gen:
 				els.append(h.el)
 			if els.is_empty():
 				return null
+			if e.get("boss", false) and cfg.th == "normal":
+				# 노말 테마 보스: 속성 없이 맞은 횟수만큼 체력
+				if els.size() < cfg.get("bhp_min", 3):
+					return null
+				real.append({x = e.x, y = e.y, type = "boss", imm = "", weak = "", hp = els.size(), max = els.size(), kind = cfg.get("kind", "boss")})
+				continue
 			if e.get("boss", false):
 				var cyc := ["fire", "water", "elec"]
 				cyc.shuffle()
 				var bhp := 0
 				for n in els.size():
 					bhp += Rules.dmg_of({type = "boss", imm = "", weak = cyc[n % 3]}, els[n], relics)
-				if bhp < 3:
+				if bhp < cfg.get("bhp_min", 3):
 					return null
 				real.append({x = e.x, y = e.y, type = "boss", imm = "", weak = cyc[0], cyc = cyc, hn = 0, hp = bhp, max = bhp})
 				continue
@@ -1195,6 +1218,19 @@ static func try_gen(st: int, cfg: Dictionary, hand: Array, strict: bool, relics:
 	g.relics = relics
 	return g.try_gen(strict)
 
+
+# 테마 하나에 속한 판 번호들 (LEVELS 안의 순서)
+static func theme_levels(th: String) -> Array:
+	var r := []
+	for i in LEVELS.size():
+		if LEVELS[i].th == th:
+			r.append(i)
+	return r
+
+# 저장용 판 이름표: 테마_몇째판 (예: normal_3)
+static func level_id(i: int) -> String:
+	var th: String = LEVELS[i].th
+	return "%s_%d" % [th, theme_levels(th).find(i) + 1]
 
 # 스테이지 모드 맵: 같은 번호면 항상 같은 맵 (씨앗 번호를 정해 두고 만듦)
 static func level_hand(i: int) -> Array:
