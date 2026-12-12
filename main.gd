@@ -879,7 +879,7 @@ func refresh_themes() -> void:
 	for c in themes_row.get_children():
 		c.queue_free()
 	const TCOL := {tutorial = Color("#9fe0a0"), normal = Color("#efe6d2"), pond = Color("#3aa0ff"), elec = Color("#ffd23f"), lava = Color("#ff6b3d")}
-	const TDESC := {tutorial = "기본 규칙", normal = "구슬\n스위치\n문", pond = "물\n연잎", elec = "전선\n물웅덩이", lava = "용암\n나무더미"}
+	const TDESC := {tutorial = "기초", normal = "장치", pond = "물", elec = "전기", lava = "불"}   # 테마 컨셉 한 단어
 	for k in Rules.THEME_ORDER.size():
 		var th: String = Rules.THEME_ORDER[k]
 		var ls: Array = Rules.theme_levels(th)
@@ -3252,7 +3252,7 @@ const HELP := """[color=#ffd23f]조작법[/color]
 - 약점이면 피해 2, 면역이면 피해 0.
 
 [color=#ffd23f]테마와 지형[/color]
-- 1~2 노말(흰색 1칸·2칸, 구슬·버튼·문) → 3~4 연못 → 5~6 전기공사 → 7~8 용암 → 9 보스.
+- 1~2 노말(흰색 1칸·2칸, 구슬·버튼·문) → 3~4 연못 → 5~6 공장 → 7~8 용암 → 9 보스.
 - 물칸: 못 세워요. 물 연쇄만 건너요. 초록 연잎에는 세울 수 있어요.
 - 전선: 전기가 닿으면 이어진 전선 전체에 한 번에. 위에 선 도미노는 전기를 띠고 넘어져요.
 - 물웅덩이: 전기가 닿으면 이어진 웅덩이 위 적이 모두 감전돼요.

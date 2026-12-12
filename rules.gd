@@ -82,13 +82,13 @@ const LEVELS := [
 	# ----- 테마2~4: 아직 맛보기 2판씩 (나중에 10판씩 채울 예정) -----
 	{n = "연못", W = 9, H = 6, ch = 1, len = [5, 7], rocks = 2, holes = 1, pre = 0.4, th = "pond", sp = 0.7, lv = 3, hand = ["n", "n", "n", "n:water", "n:water", "big"], tip = "물 연쇄만 물을 건넘 · 긴 도미노는 2칸을 침"},
 	{n = "연못의 반사벽", W = 9, H = 7, ch = 1, len = [5, 7], rocks = 2, holes = 1, pre = 0.35, ball = 0.8, need_ball = 1, mir = 0.9, need_mir = 1, th = "pond", sp = 0.4, lv = 3, hand = ["n", "n", "n", "n", "n:water", "split"], tip = "반사벽은 구슬만 튕김 · 도미노는 막힘 · Y자는 2칸을 침"},
-	{n = "전기공사", W = 10, H = 7, ch = 1, len = [7, 9], rocks = 3, holes = 2, pre = 0.45, th = "elec", sp = 0.7, lv = 6, hand = ["n", "n", "n", "n", "n:elec", "n:elec", "n:water"], tip = "전기가 전선에 닿으면 이어진 전선 끝까지 한 번에"},
-	{n = "잠긴 공사장", W = 10, H = 7, ch = 1, len = [7, 9], rocks = 3, holes = 1, pre = 0.4, ball = 0.5, th = "elec", sp = 0.5, lv = 6, door = 1.0, need_door = 1, mir = 0.6, hand = ["n", "n", "n", "n", "n", "n:elec", "n:elec", "big"], tip = "스위치, 문, 전선을 차례로 통과"},
+	{n = "공장", W = 10, H = 7, ch = 1, len = [7, 9], rocks = 3, holes = 2, pre = 0.45, th = "elec", sp = 0.7, lv = 6, hand = ["n", "n", "n", "n", "n:elec", "n:elec", "n:water"], tip = "전기가 전선에 닿으면 이어진 전선 끝까지 한 번에"},
+	{n = "잠긴 공장", W = 10, H = 7, ch = 1, len = [7, 9], rocks = 3, holes = 1, pre = 0.4, ball = 0.5, th = "elec", sp = 0.5, lv = 6, door = 1.0, need_door = 1, mir = 0.6, hand = ["n", "n", "n", "n", "n", "n:elec", "n:elec", "big"], tip = "스위치, 문, 전선을 차례로 통과"},
 	{n = "용암", W = 11, H = 8, ch = 2, len = [5, 7], rocks = 4, holes = 2, pre = 0.45, ball = 0.2, th = "lava", sp = 0.7, lv = 8, hand = ["n", "n", "n", "n", "n:fire", "n:fire", "big", "split"], tip = "불은 나무를 타고 번짐 · 용암은 불만 건넘"},
 	{n = "종합 시험", W = 11, H = 8, ch = 2, len = [5, 8], rocks = 4, holes = 2, pre = 0.4, ball = 0.8, th = "lava", sp = 0.4, lv = 8, mir = 0.9, need_mir = 1, door = 1.0, need_door = 1, hand = ["n", "n", "n", "n:fire", "n:fire", "big", "split"], tip = "지금까지 나온 것 모두 사용"},
 ]
 
-const TNAME := {tutorial = "튜토리얼", normal = "노말", pond = "연못", elec = "전기공사", lava = "용암", boss = "보스"}
+const TNAME := {tutorial = "튜토리얼", normal = "노말", pond = "연못", elec = "공장", lava = "용암", boss = "보스"}
 const THE := {pond = "water", elec = "elec", lava = "fire"}     # 테마 속성
 const TFOE := {pond = "flame", elec = "iron", lava = "ice"}     # 테마 적
 # 장식 지형: 빈 칸에 덩어리로 깔림 [지형, 크기]
