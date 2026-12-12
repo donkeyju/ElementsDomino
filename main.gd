@@ -743,6 +743,16 @@ func update_flash() -> void:
 		if q > 850.0:
 			flash_t = -1.0
 
+# 숨은 개발자 버튼: 처음 화면 제목을 10번 누르면 이번 실행 동안 보임
+var dev_taps := 0
+var dev_btn: Button
+var dev_side_btn: Button
+func unlock_dev() -> void:
+	if dev_btn:
+		dev_btn.visible = true
+	if dev_side_btn:
+		dev_side_btn.visible = true
+
 func open_dev() -> void:
 	clear_modal("개발자")
 	add_text("시험용 도구예요.", true)
@@ -1457,6 +1467,12 @@ func build_title() -> void:
 		t.add_theme_constant_override("shadow_offset_x", 2)
 		t.add_theme_constant_override("shadow_offset_y", 2)
 		t.add_theme_constant_override("line_spacing", -6)
+		t.mouse_filter = Control.MOUSE_FILTER_STOP   # 제목을 10번 누르면 개발자 버튼이 나타남 (숨은 기능)
+		t.gui_input.connect(func(ev):
+			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+				dev_taps += 1
+				if dev_taps >= 10:
+					unlock_dev())
 		mv.add_child(t)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 6)
@@ -1469,7 +1485,9 @@ func build_title() -> void:
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		gs.add_theme_color_override(k, Color("#2a1a00"))
 	mk_btn("게임 가이드", open_guide, mv).custom_minimum_size = Vector2(0, 28)
-	mk_btn("개발자", open_dev, mv).custom_minimum_size = Vector2(0, 28)
+	dev_btn = mk_btn("개발자", open_dev, mv)
+	dev_btn.custom_minimum_size = Vector2(0, 28)
+	dev_btn.visible = false
 	# --- 시작 영상 (누르면 건너뛰기) ---
 	intro_box = Control.new()
 	intro_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2739,6 +2757,8 @@ func build_side() -> void:
 	var dev := VBoxContainer.new()
 	dev.visible = false
 	var dt := wide_btn("개발자 도구 ▼", func(): dev.visible = not dev.visible, sv)
+	dev_side_btn = dt
+	dt.visible = dev_taps >= 10
 	dt.add_theme_color_override("font_color", Color("#a9adbb"))
 	sv.add_child(dev)
 	var dv := HBoxContainer.new()
