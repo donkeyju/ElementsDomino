@@ -185,3 +185,45 @@ func solve(max_n: int) -> Variant:
 		if nodes > limit_nodes:
 			return null
 	return null
+
+# n개 이하로 깨는 풀이가 몇 가지인지 (놓는 칸 묶음 기준, cap 개까지만 셈)
+var wins := {}
+func count(n: int, cap: int) -> int:
+	seen.clear()
+	wins.clear()
+	cdfs([], n, {n = 0, big = 0}, cap)
+	return wins.size()
+
+func cdfs(placed: Array, left: int, used: Dictionary, cap: int) -> void:
+	if nodes > limit_nodes or wins.size() >= cap:
+		return
+	var k := key_of(placed)
+	if seen.has(k):
+		return
+	seen[k] = left
+	var r := probe(placed)
+	if r[0]:
+		var a := []
+		for p in placed:
+			a.append("%d,%d" % [p.x, p.y])
+		a.sort()
+		wins[" ".join(a)] = true
+		return
+	if left == 0 or r[2]:
+		return
+	var tried := {}
+	for f in r[1]:
+		var dirs := range(8) if f[2] < 0 else [f[2], (f[2] + 1) % 8, (f[2] + 7) % 8]
+		for d in dirs:
+			for kind in ["n", "big"]:
+				if used[kind] >= have.get(kind, 0):
+					continue
+				var kk := "%d,%d,%d,%s" % [f[0], f[1], d, kind]
+				if tried.has(kk):
+					continue
+				tried[kk] = true
+				placed.append({x = f[0], y = f[1], dir = d, k = kind})
+				used[kind] += 1
+				cdfs(placed, left - 1, used, cap)
+				used[kind] -= 1
+				placed.pop_back()
