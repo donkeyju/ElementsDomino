@@ -800,10 +800,10 @@ func refresh_levels() -> void:
 		var head := "중간보스" if kind == "mid" else ("보스" if kind == "boss" else str(k + 1))
 		b.text = "%s\n%s" % [head, (star(m, 1) + star(m, 2) + star(m, 4)) if ok else "잠김"]
 		b.disabled = not ok
-		b.add_theme_stylebox_override("normal", pix_box(STONE))
-		b.add_theme_stylebox_override("hover", pix_box(STONE_H))
-		b.add_theme_stylebox_override("pressed", pix_box(STONE_P))
-		b.add_theme_stylebox_override("disabled", pix_box(STONE_D))
+		b.add_theme_stylebox_override("normal", pix_box(WSLAB))
+		b.add_theme_stylebox_override("hover", pix_box(WSLAB_H))
+		b.add_theme_stylebox_override("pressed", pix_box(PAPER))
+		b.add_theme_stylebox_override("disabled", pix_box(WSLAB_D))
 		b.add_theme_color_override("font_color", Color("#ffd23f") if star_n(m) == 3 else (Color("#ff8a4a") if kind != "" else Color("#e4cfa3")))
 		b.add_theme_color_override("font_hover_color", Color("#fff0a0"))
 		b.add_theme_color_override("font_disabled_color", Color("#6e6874"))
@@ -837,7 +837,7 @@ func refresh_themes() -> void:
 		var col: Color = TCOL[th] if open else Color("#5a5d68")
 		var pc := PanelContainer.new()
 		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pc.add_theme_stylebox_override("panel", pix_box(STONE if open else STONE_D))
+		pc.add_theme_stylebox_override("panel", pix_box(WSLAB if open else WSLAB_D))
 		var t := th
 		pc.gui_input.connect(func(ev):
 			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed and theme_open(t):
@@ -849,9 +849,9 @@ func refresh_themes() -> void:
 		v.add_theme_constant_override("separation", 6)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pc.add_child(v)
-		var lines := [["연습" if th == "tutorial" else "테마 %d" % k, Color("#a9adbb")], [Rules.TNAME[th], col], [TDESC[th], Color("#d8d4c8")]]
+		var lines := [["연습" if th == "tutorial" else "테마 %d" % k, Color("#9c8b74")], [Rules.TNAME[th], col], [TDESC[th], Color("#e4cfa3")]]
 		if open:
-			lines.append(["%d판" % ls.size(), Color("#d8d4c8")])
+			lines.append(["%d판" % ls.size(), Color("#e4cfa3")])
 			lines.append(["★ %d/%d" % [got, ls.size() * 3], Color("#ffd23f")])
 			lines.append(["눌러서 ▶", col])
 		else:
@@ -1262,7 +1262,7 @@ func clip_view(parent: Node, items: Array) -> void:
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size = Vector2(176, 0)
 	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	desc.add_theme_color_override("font_color", Color("#d8d4c8"))
+	desc.add_theme_color_override("font_color", Color("#e4cfa3"))
 	var entry := [tr, "", 0.0]
 	guide_clips.append(entry)
 	var btns := []
@@ -1312,7 +1312,7 @@ func small_wide(t: String) -> Label:
 	l.text = t
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.add_theme_color_override("font_color", Color("#d8d4c8"))
+	l.add_theme_color_override("font_color", Color("#e4cfa3"))
 	return l
 
 # 속성 한 줄: 도미노 그림 + 이름(속성 색) + 설명
@@ -1386,7 +1386,7 @@ func guide_foe(parent: Node, k: String) -> void:
 			var c := 5.0
 			var o := Vector2(c + 1, 2 * (c + 1)) + Vector2(1, 1)
 			gl.draw_rect(Rect2(Vector2.ZERO, Vector2(3 * (c + 1) + 1, 3 * (c + 1) + 1)), Color(0.08, 0.09, 0.12, 0.9))
-			gl.draw_rect(Rect2(o, Vector2(c, c)), Color("#a9adbb"))
+			gl.draw_rect(Rect2(o, Vector2(c, c)), Color("#9c8b74"))
 			for q in GLYPH[pcn]:
 				gl.draw_rect(Rect2(o + Vector2(q) * (c + 1), Vector2(c, c)), Color("#ffd23f")))
 		r.add_child(gl)
@@ -1555,7 +1555,7 @@ func build_title() -> void:
 	themes_row.add_theme_constant_override("separation", 6)
 	themes_box.add_child(themes_row)
 	themes_hint = Label.new()
-	themes_hint.add_theme_color_override("font_color", Color("#a9adbb"))
+	themes_hint.add_theme_color_override("font_color", Color("#9c8b74"))
 	themes_hint.anchor_top = 1.0
 	themes_hint.anchor_bottom = 1.0
 	themes_hint.offset_left = 10
@@ -1642,7 +1642,7 @@ func slab(inner: Control, pad: Vector2) -> PanelContainer:
 	var outer := PanelContainer.new()
 	outer.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(3, 3)))
 	var stone := PanelContainer.new()
-	stone.add_theme_stylebox_override("panel", pix_box(SLAB, pad))
+	stone.add_theme_stylebox_override("panel", pix_box(PAPER, pad))
 	stone.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	outer.add_child(stone)
 	stone.add_child(inner)
@@ -1967,7 +1967,7 @@ func piece_glyph(p: Vector2, pc: String) -> void:
 	var cells: Array = GLYPH.get(pc, GLYPH.pawn)
 	var o := p.round() + Vector2(c + 1, 2 * (c + 1))   # 말 자리 (그림 아래 가운데)
 	overlay.draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(3 * (c + 1) + 1, 3 * (c + 1) + 1)), Color(0.08, 0.09, 0.12, 0.85))
-	overlay.draw_rect(Rect2(o, Vector2(c, c)), Color("#a9adbb"))
+	overlay.draw_rect(Rect2(o, Vector2(c, c)), Color("#9c8b74"))
 	for q in cells:
 		overlay.draw_rect(Rect2(o + Vector2(q) * (c + 1), Vector2(c, c)), Color("#ffd23f"))
 
@@ -2320,9 +2320,13 @@ func flat(bg: Color, border := Color(0, 0, 0, 0.55), bw := 1, pad := Vector2(6, 
 
 # ===== 양피지·나무 느낌의 도트 테두리 =====
 # 8x8 그림 하나로 테두리(모서리 1점 깎음, 어두운 외곽선, 위·왼쪽 밝은 줄, 아래·오른쪽 그림자)를 만들고 늘려 씀
-const INK := Color("#3b2614")       # 양피지 위 글씨 색
-const PAPER := [Color("#f1e2c0"), Color("#4a2e17"), Color("#fff7e2"), Color("#d2b98d")]
-const PAPER2 := [Color("#e4cfa3"), Color("#4a2e17"), Color("#f3e4c2"), Color("#c4a676")]
+const INK := Color("#e4cfa3")       # 돌판 위 글씨 색 (양피지 색 글씨)
+# UI 재질 통일: 예전 양피지 칸 → 나무 테두리 느낌의 어두운 돌판 (시작화면 그림 톤)
+const PAPER := [Color("#2a2530"), Color("#1c1009"), Color("#3e3644"), Color("#1f1b24")]
+const PAPER2 := [Color("#3a3440"), Color("#1c1009"), Color("#4c4552"), Color("#2c2732")]
+const WSLAB := [Color("#2a2530"), Color("#1c1009"), Color("#6e4a2c"), Color("#3e2817")]   # 나무 테두리 돌판
+const WSLAB_H := [Color("#342e3b"), Color("#1c1009"), Color("#8a5c35"), Color("#4a301b")]
+const WSLAB_D := [Color("#1f1b23"), Color("#140c08"), Color("#3e2817"), Color("#2a1a0f")]
 const WOOD := [Color("#a66a37"), Color("#2f1b0e"), Color("#d08f53"), Color("#7a4a24")]
 const WOOD_H := [Color("#b97a43"), Color("#2f1b0e"), Color("#e0a066"), Color("#88542a")]
 const WOOD_P := [Color("#8a5629"), Color("#2f1b0e"), Color("#6e4320"), Color("#a66a37")]
@@ -2368,9 +2372,9 @@ func pix_box(pal: Array, pad := Vector2(5, 2)) -> StyleBoxTexture:
 	return st
 
 # 작은 도트 아이콘 (글자 그림 → 그림). 글자마다 색이 정해져 있음
-const ICON_PAL := {o = "#3b1a14", r = "#e8323c", w = "#ffb3b3", y = "#f5c542", l = "#fff1a8", d = "#c98a1a",
-	b = "#9c5a2b", h = "#c98a52", g = "#ff8fb1", p = "#ffd0de", k = "#3b1a14", f = "#e8323c", s = "#8a8f9c",
-	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#5a3626"}
+const ICON_PAL := {o = "#140c08", r = "#e8323c", w = "#ffb3b3", y = "#f5c542", l = "#fff1a8", d = "#c98a1a",
+	b = "#b5702f", h = "#e0a066", g = "#ff8fb1", p = "#ffd0de", k = "#3b1a14", f = "#e8323c", s = "#8a8f9c",
+	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#c9b28f"}
 const ICONS := {
 	# 부적 아이콘 (9x9)
 	r_recycle = ["....o....", "...ono...", "..onnno..", "oooonoooo", "ommmnmmmo", "ommmmmmmo", "ommmmmmmo", "ooooooooo"],
@@ -2444,12 +2448,12 @@ func make_theme() -> Theme:
 	th.set_color("font_outline_color", "Button", Color("#2f1b0e"))
 	th.set_constant("outline_size", "Button", 0)
 	th.set_constant("h_separation", "Button", 4)
-	th.set_stylebox("panel", "PanelContainer", flat(Color("#1b1d26f0"), Color.BLACK, 1, Vector2(4, 1)))
+	th.set_stylebox("panel", "PanelContainer", pix_box(WSLAB, Vector2(4, 1)))
 	th.set_color("font_color", "Label", Color("#f6f1e7"))
 	th.set_color("font_outline_color", "Label", Color("#14161f"))
 	th.set_stylebox("normal", "RichTextLabel", StyleBoxEmpty.new())
 	th.set_color("default_color", "RichTextLabel", Color("#f6f1e7"))
-	th.set_stylebox("normal", "OptionButton", flat(Color("#262a36")))
+	th.set_stylebox("normal", "OptionButton", pix_box(PAPER2))
 	return th
 
 func build_ui() -> void:
@@ -2542,7 +2546,7 @@ func build_ui() -> void:
 	# 가운데 창 (캡슐, 게임 오버)
 	modal = dim_layer()
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", flat(Color("#1b1d26"), Color("#ffd23f"), 2, Vector2(10, 8)))
+	pc.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(10, 8)))
 	pc.custom_minimum_size = Vector2(420, 0)
 	modal.get_child(1).add_child(pc)
 	modal_box = VBoxContainer.new()
@@ -2551,7 +2555,7 @@ func build_ui() -> void:
 	# 설명 창
 	help = dim_layer()
 	var hp_ := PanelContainer.new()
-	hp_.add_theme_stylebox_override("panel", flat(Color("#1b1d26"), Color("#ffd23f"), 2, Vector2(10, 8)))
+	hp_.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(10, 8)))
 	hp_.custom_minimum_size = Vector2(450, 250)
 	help.get_child(1).add_child(hp_)
 	var hv := VBoxContainer.new()
@@ -2621,7 +2625,9 @@ func toggle_row(parent: Node, t: String, cb: Callable) -> Button:
 
 func set_pill(b: Button, on: bool) -> void:
 	b.text = "켜짐" if on else "꺼짐"
-	var st := flat(Color("#3f8f4a") if on else Color("#3a3d4a"), Color.BLACK, 1, Vector2(4, 1))
+	var st := pix_box(GOLD if on else PAPER2, Vector2(4, 1))
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(k, Color("#2a1a00") if on else Color("#9c8b74"))
 	b.add_theme_stylebox_override("normal", st)
 	b.add_theme_stylebox_override("hover", st)
 	b.add_theme_stylebox_override("pressed", st)
@@ -2711,7 +2717,7 @@ func build_side() -> void:
 	bag_sub = Label.new()
 	bag_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bag_sub.custom_minimum_size = Vector2(120, 0)
-	bag_sub.add_theme_color_override("font_color", Color("#6b5135"))
+	bag_sub.add_theme_color_override("font_color", Color("#b8a07c"))
 	rcol.add_child(bag_sub)
 	tool_btns.shop_card = c1
 	tool_btns.relic_card = c1
@@ -2759,7 +2765,7 @@ func build_side() -> void:
 	var dt := wide_btn("개발자 도구 ▼", func(): dev.visible = not dev.visible, sv)
 	dev_side_btn = dt
 	dt.visible = dev_taps >= 10
-	dt.add_theme_color_override("font_color", Color("#a9adbb"))
+	dt.add_theme_color_override("font_color", Color("#9c8b74"))
 	sv.add_child(dev)
 	var dv := HBoxContainer.new()
 	dev.add_child(dv)
@@ -2815,7 +2821,7 @@ func small(t: String) -> Label:
 	l.text = t
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(SIDE_W - 30, 0)
-	l.add_theme_color_override("font_color", Color("#6b5135"))
+	l.add_theme_color_override("font_color", Color("#b8a07c"))
 	return l
 
 # 도미노 한 종류를 보여주는 네모 칸: 가운데 도미노 그림, 오른쪽 아래 개수 딱지 (아래 손패와 오른쪽 가방에서 같이 씀)
@@ -2891,7 +2897,7 @@ func add_text(t: String, dim := false) -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(400, 0)
 	if dim:
-		l.add_theme_color_override("font_color", Color("#a9adbb"))
+		l.add_theme_color_override("font_color", Color("#9c8b74"))
 	modal_box.add_child(l)
 
 func show_modal(title: String, body: String, btns: Array) -> void:
