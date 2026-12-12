@@ -444,7 +444,7 @@ func try_push() -> void:
 	show_sol = false
 	board.show_solution(false)
 	run_chain(ds, false)
-	say("밀기 칸 %d곳 동시에 밀기!" % ds.size() if ds.size() > 1 else "밀기!")
+	say("")   # 밀 때는 안내 글 없음
 	ui()
 
 func replay() -> void:
@@ -2017,7 +2017,6 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	# 결과 창: 왼쪽 패널 안, 상태 칩 아래에 겹쳐 뜸 (판은 가리지 않음)
 	var ry := hud.get_global_rect().end.y + 4
 	push_btn.visible = not res_panel.visible   # 결과 창이 떠 있을 땐 아래 버튼을 숨겨 겹치지 않게
-	dir_btn.get_parent().visible = push_btn.visible
 	res_panel.size = Vector2(LEFT_W - 8, 0)
 	res_panel.position = Vector2(lw - LEFT_W + 4, maxf(4.0, minf(ry, vp.y - res_panel.size.y - 4)))
 	cam_btn.disabled = cam_man == null   # 카메라를 직접 움직였을 때만 밝아짐
@@ -2696,13 +2695,7 @@ func build_ui() -> void:
 	hand_box.add_theme_constant_override("h_separation", 2)
 	hand_box.add_theme_constant_override("v_separation", 2)
 	sc.add_child(hand_box)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 2)
-	col.add_child(row)
-	dir_btn = mk_btn("→", func(): set_dir((last_dir + 1) % 8), row)
-	dir_btn.custom_minimum_size = Vector2(28, 0)
-	dir_btn.tooltip_text = "세울 방향 (누르면 회전)"
-	dir_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# (방향 화살표 버튼은 뺌: 방향은 칸을 누른 채 끌어서 정하거나, 이어 놓으면 자동)
 	# 시점 버튼: 패널이 아니라 판 화면 오른쪽 아래 구석에 떠 있음 (판을 보는 방법이라 판 옆에)
 	cam_box = VBoxContainer.new()
 	cam_box.add_theme_constant_override("separation", 3)
@@ -2715,7 +2708,7 @@ func build_ui() -> void:
 	cam_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cam_btn.custom_minimum_size = Vector2(30, 26)
 	cam_btn.tooltip_text = "시점 초기화"
-	push_btn = mk_btn("밀기!", try_push, col)
+	push_btn = mk_btn("PUSH", try_push, col)
 	push_btn.custom_minimum_size = Vector2(0, 32)
 	push_btn.add_theme_font_override("font", font_bold)
 	push_btn.add_theme_font_size_override("font_size", 24)
