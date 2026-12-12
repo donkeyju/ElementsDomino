@@ -165,6 +165,9 @@ func _ready() -> void:
 		for a in OS.get_cmdline_user_args():   # 시험용: -- --screen=modes 로 그 화면부터
 			if a.begins_with("--screen="):
 				show_screen(a.substr(9))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--snap="):
+			add_child(load("res://tests/snap.gd").new())
 
 # =====================================================================
 # 판 진행
@@ -791,7 +794,7 @@ func refresh_levels() -> void:
 		b.add_theme_color_override("font_disabled_color", Color("#6e6874"))
 		var idx := i
 		var num := k + 1
-		b.pressed.connect(func(): start_level(idx))
+		b.pressed.connect(func(): go(func(): start_level(idx)))
 		b.mouse_entered.connect(func(): title_info.text = "%d. %s (%dx%d)" % [num, Rules.LEVELS[idx].n, Rules.LEVELS[idx].W, Rules.LEVELS[idx].H])
 		title_grid.add_child(b)
 	title_info.text = "모은 별 %d/%d · 별: 전멸, 한 번에, 목표 개수 이하" % [total, ls.size() * 3]
@@ -817,7 +820,7 @@ func refresh_themes() -> void:
 		pc.gui_input.connect(func(ev):
 			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed and theme_open(t):
 				cur_theme = t
-				show_screen("levels"))
+				go(func(): show_screen("levels")))
 		themes_row.add_child(pc)
 		var v := VBoxContainer.new()
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -842,6 +845,263 @@ func refresh_themes() -> void:
 				l.add_theme_font_size_override("font_size", 22 if l.text.length() <= 2 else 15)
 			v.add_child(l)
 	themes_hint.text = "다음 테마는 앞 테마의 보스를 깨면 열려요."
+
+# =====================================================================
+# 도미노 화면 전환: 화면 높이만 한 도미노가 왼쪽부터 '탁탁탁' 서서 화면을 덮고,
+# 그 사이 다음 화면으로 바꾼 뒤, 도미노들이 오른쪽으로 '촤르륵' 쓰러지며 새 화면이 드러남
+# =====================================================================
+const TR_N := 8          # 도미노 개수
+const TR_COVER := 360.0  # 덮는 데 걸리는 시간(ms)
+const TR_FALL := 240.0   # 도미노 하나가 쓰러지는 시간(ms)
+var curtain: Control
+var tr_t0 := -1.0
+var tr_cb = null
+var tr_clicks := 0
+
+func go(cb: Callable) -> void:
+	if tr_t0 >= 0:
+		return
+	tr_t0 = clock
+	tr_cb = cb
+	tr_clicks = 0
+	curtain.visible = true
+	curtain.mouse_filter = Control.MOUSE_FILTER_STOP
+
+func build_curtain() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	add_child(layer)
+	curtain = Control.new()
+	curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
+	curtain.visible = false
+	curtain.draw.connect(_draw_curtain)
+	layer.add_child(curtain)
+
+# 매 프레임: 덮기가 끝나면 화면을 바꾸고, 다 쓰러지면 끝
+func update_curtain() -> void:
+	if tr_t0 < 0:
+		return
+	var q := clock - tr_t0
+	var step := TR_COVER / TR_N
+	# 도미노가 하나 설 때마다 '딸깍'
+	var stood := mini(TR_N, int(q / step) + 1)
+	while tr_clicks < stood:
+		sfx.beep(380 + tr_clicks * 30, 0.03, "square", 0.035)
+		tr_clicks += 1
+	if q >= TR_COVER + 40 and tr_cb != null:
+		var cb: Callable = tr_cb
+		tr_cb = null
+		cb.call()
+	if q > TR_COVER + 80 + TR_N * 40 + TR_FALL:
+		tr_t0 = -1.0
+		curtain.visible = false
+		curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	curtain.queue_redraw()
+
+func _draw_curtain() -> void:
+	if tr_t0 < 0:
+		return
+	var vp := curtain.size
+	var q := clock - tr_t0
+	var w := ceilf(vp.x / TR_N)
+	var h := vp.y + 4
+	var step := TR_COVER / TR_N
+	for i in TR_N:
+		var x0 := i * w
+		var a := 0.0      # 쓰러진 각도
+		var dy := 0.0     # 위에서 떨어져 내려오는 양
+		var al := 1.0
+		var ts := i * step
+		if q < ts:
+			continue
+		if q < ts + 90:
+			var r := (q - ts) / 90.0
+			dy = -h * (1.0 - r) * (1.0 - r)
+		var tf := TR_COVER + 80 + i * 40   # 쓰러지기 시작하는 때 (왼쪽부터 차례로)
+		if q > tf:
+			var r2 := clampf((q - tf) / TR_FALL, 0.0, 1.0)
+			a = PI / 2 * r2 * r2
+			al = clampf((1.0 - r2) * 2.5, 0.0, 1.0)
+		# 오른쪽 아래 모서리를 축으로 오른쪽으로 쓰러짐
+		var pivot := Vector2(x0 + w, vp.y + 2)
+		curtain.draw_set_transform(pivot, a, Vector2.ONE)
+		var r := Rect2(Vector2(-w, -h + dy), Vector2(w, h))
+		curtain.draw_rect(r, Color(0.11, 0.06, 0.03, al))
+		curtain.draw_rect(r.grow(-2), Color(0.94, 0.9, 0.82, al))
+		curtain.draw_rect(Rect2(r.position + Vector2(2, h - 10), Vector2(w - 4, 8)), Color(0.78, 0.72, 0.62, al))
+		curtain.draw_rect(Rect2(r.position + Vector2(6, h / 2 - 1), Vector2(w - 12, 2)), Color(0.11, 0.06, 0.03, al * 0.8))
+		for pp in [Vector2(0.5, 0.25), Vector2(0.5, 0.72)]:
+			curtain.draw_rect(Rect2(r.position + Vector2(w * pp.x - 3, h * pp.y - 3), Vector2(6, 6)), Color(0.11, 0.06, 0.03, al))
+	curtain.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+
+# =====================================================================
+# 게임 가이드: 탭 3개 (조작 / 속성 / 적)
+# =====================================================================
+var guide: Control
+var guide_pages := []
+var guide_tabs := []
+
+func open_guide() -> void:
+	if guide == null:
+		build_guide()
+	guide.visible = true
+	guide_tab(0)
+
+func guide_tab(i: int) -> void:
+	for k in guide_pages.size():
+		guide_pages[k].visible = k == i
+		for st in ["normal", "hover", "pressed"]:
+			guide_tabs[k].add_theme_stylebox_override(st, pix_box(GOLD if k == i else WOOD))
+		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
+			guide_tabs[k].add_theme_color_override(fc, Color("#2a1a00") if k == i else Color("#f6f1e7"))
+
+func build_guide() -> void:
+	guide = dim_layer()
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(8, 6)))
+	pc.custom_minimum_size = Vector2(456, 252)
+	guide.get_child(1).add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	pc.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 3)
+	v.add_child(head)
+	var names := ["조작", "속성", "적"]
+	for i in names.size():
+		var b := mk_btn(names[i], func(): guide_tab(i), head)
+		b.custom_minimum_size = Vector2(56, 22)
+		guide_tabs.append(b)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(sp)
+	mk_btn("닫기", func(): guide.visible = false, head).custom_minimum_size = Vector2(48, 22)
+	# 조작
+	var p1 := guide_scroll(v)
+	var rt := RichTextLabel.new()
+	rt.bbcode_enabled = true
+	rt.fit_content = true
+	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rt.text = HELP
+	p1.add_child(rt)
+	# 속성
+	var p2 := guide_scroll(v)
+	guide_el(p2, "fire", "불 = 번짐", "나무더미에 닿으면 이어진 나무를 타고 옆으로 번져요. 용암칸은 불 연쇄만 건너요.")
+	guide_el(p2, "water", "물 = 말 밀기 · 적시기", "버틴 말은 1칸 밀려나요. 물이 지나간 칸은 젖고, 물 연쇄만 물칸을 건너요.")
+	guide_el(p2, "elec", "전기 = 한 번에", "전선이나 젖은 길에 닿으면 이어진 곳 전체에 한 번에 퍼져요.")
+	guide_el(p2, "", "무속성", "앞에서 온 속성을 그대로 전해요. 불과 물이 만나면 증기가 되어 속성이 사라져요.")
+	p2.add_child(small_wide("약점 속성에 맞으면 피해 2, 면역 속성이면 피해 0이에요."))
+	# 적
+	var p3 := guide_scroll(v)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	p3.add_child(grid)
+	for k in Rules.FOES:
+		guide_foe(grid, k)
+	guide_pages = [p1.get_parent(), p2.get_parent(), p3.get_parent()]
+
+func guide_scroll(parent: Node) -> VBoxContainer:
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 6)
+	sc.add_child(v)
+	return v
+
+func small_wide(t: String) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_theme_color_override("font_color", Color("#d8d4c8"))
+	return l
+
+# 속성 한 줄: 도미노 그림 + 이름(속성 색) + 설명
+func guide_el(parent: Node, el: String, name_: String, desc: String) -> void:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 8)
+	parent.add_child(r)
+	var ic := TextureRect.new()
+	ic.texture = piece_tex({k = "n", el = el})
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	ic.custom_minimum_size = Vector2(20, 26)
+	r.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 0)
+	r.add_child(v)
+	var n := Label.new()
+	n.text = name_
+	n.add_theme_color_override("font_color", Rules.EL[el].c if el != "" else Color("#f6f1e7"))
+	v.add_child(n)
+	v.add_child(small_wide(desc))
+
+const PC_NAME := {pawn = "폰: 앞 1칸을 쳐요", bishop = "비숍: 앞 대각 2칸", knight = "나이트: L자 2칸", rook = "룩: 미끄러져 첫 대상"}
+
+# 적 카드: 그림 + 이름·체력 + 약점/면역 + 쓰러지는 모양
+func guide_foe(parent: Node, k: String) -> void:
+	var f: Dictionary = Rules.FOES[k]
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", pix_box(STONE, Vector2(5, 4)))
+	pc.custom_minimum_size = Vector2(214, 0)
+	parent.add_child(pc)
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 6)
+	pc.add_child(r)
+	var ic := TextureRect.new()
+	if ResourceLoader.exists("res://art/enemies/%s.png" % k):
+		ic.texture = load("res://art/enemies/%s.png" % k)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.custom_minimum_size = Vector2(32, 32)
+	r.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 0)
+	r.add_child(v)
+	var n := Label.new()
+	n.text = "%s  ♥%s" % [f.n, str(f.hp) if f.hp > 0 else "?"]
+	n.add_theme_color_override("font_color", Color("#f6f1e7"))
+	v.add_child(n)
+	var info := []
+	if k == "boss":
+		info.append("맞을 때마다 약점이 바뀌어요")
+	else:
+		if f.weak != "":
+			info.append("약점 " + Rules.EL[f.weak].n)
+		if f.imm != "":
+			info.append("면역 " + Rules.EL[f.imm].n)
+		if info.is_empty():
+			info.append("약점·면역 없음")
+	var l := Label.new()
+	l.text = " · ".join(info)
+	l.add_theme_color_override("font_color", Color("#c8c2b6"))
+	v.add_child(l)
+	if k != "boss":
+		# 쓰러지는 모양 그림 (회색 = 말, 노랑 = 칠 칸, 아래에서 맞았을 때)
+		var gl := Control.new()
+		gl.custom_minimum_size = Vector2(22, 22)
+		var pcn: String = f.pc
+		gl.draw.connect(func():
+			var c := 5.0
+			var o := Vector2(c + 1, 2 * (c + 1)) + Vector2(1, 1)
+			gl.draw_rect(Rect2(Vector2.ZERO, Vector2(3 * (c + 1) + 1, 3 * (c + 1) + 1)), Color(0.08, 0.09, 0.12, 0.9))
+			gl.draw_rect(Rect2(o, Vector2(c, c)), Color("#a9adbb"))
+			for q in GLYPH[pcn]:
+				gl.draw_rect(Rect2(o + Vector2(q) * (c + 1), Vector2(c, c)), Color("#ffd23f")))
+		r.add_child(gl)
+		r.move_child(gl, 1)
+		var l2 := Label.new()
+		l2.text = PC_NAME[f.pc]
+		l2.custom_minimum_size = Vector2(150, 0)
+		l2.add_theme_color_override("font_color", Color("#ffd23f"))
+		v.add_child(l2)
 
 func build_title() -> void:
 	title = Control.new()
@@ -880,50 +1140,52 @@ func build_title() -> void:
 	bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_box.add_child(bg)
-	# 위쪽 빈 어두운 곳에 제목
-	var tv := VBoxContainer.new()
-	tv.anchor_right = 1.0
-	tv.offset_top = 20
-	tv.alignment = BoxContainer.ALIGNMENT_BEGIN
-	tv.add_theme_constant_override("separation", 0)
-	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu_box.add_child(tv)
-	var t := yellow("Elements Domino")
-	t.add_theme_font_override("font", font_bold)   # 제목도 갈무리11 굵게 (글꼴 통일, 12px 배수)
-	t.add_theme_font_size_override("font_size", 36)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_color_override("font_shadow_color", Color("#1c1009"))
-	t.add_theme_constant_override("shadow_offset_x", 2)
-	t.add_theme_constant_override("shadow_offset_y", 2)
-	tv.add_child(t)
-	# 아래 가운데: 버튼 판 (그림에 찍혀 있던 Start/Options/Quit 글자를 덮음)
-	var mp := PanelContainer.new()
-	mp.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(5, 4)))
-	mp.anchor_left = 0.5
-	mp.anchor_right = 0.5
-	mp.anchor_top = 1.0
-	mp.anchor_bottom = 1.0
-	mp.offset_left = -78
-	mp.offset_right = 78
-	mp.offset_top = -52
-	mp.offset_bottom = -2
-	menu_box.add_child(mp)
+	# 왼쪽 반투명 띠: 왼쪽 끝은 어둡고 오른쪽으로 갈수록 투명해져서 배경 그림이 그대로 보임
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.05, 0.03, 0.07, 0.88))
+	grad.set_color(1, Color(0.05, 0.03, 0.07, 0.0))
+	grad.add_point(0.55, Color(0.05, 0.03, 0.07, 0.7))
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.width = 64
+	gt.height = 4
+	var strip := TextureRect.new()
+	strip.texture = gt
+	strip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	strip.stretch_mode = TextureRect.STRETCH_SCALE
+	strip.anchor_bottom = 1.0
+	strip.anchor_right = 0.58
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_box.add_child(strip)
+	# 띠 위: 제목 두 줄 + 큰 버튼 3개 (버튼 본체는 투명도 없음, 폰에서 누르기 쉽게 크게)
 	var mv := VBoxContainer.new()
-	mv.add_theme_constant_override("separation", 3)
-	mp.add_child(mv)
-	var gs := mk_btn("Game Start", func(): show_screen("intro"), mv)
-	gs.custom_minimum_size = Vector2(0, 20)
+	mv.anchor_bottom = 1.0
+	mv.offset_left = 18
+	mv.offset_right = 18 + 168
+	mv.alignment = BoxContainer.ALIGNMENT_CENTER
+	mv.add_theme_constant_override("separation", 6)
+	menu_box.add_child(mv)
+	for line in ["Elements", "Domino"]:
+		var t := yellow(line)
+		t.add_theme_font_override("font", font_bold)   # 제목도 갈무리11 굵게 (글꼴 통일, 12px 배수)
+		t.add_theme_font_size_override("font_size", 36)
+		t.add_theme_color_override("font_shadow_color", Color("#1c1009"))
+		t.add_theme_constant_override("shadow_offset_x", 2)
+		t.add_theme_constant_override("shadow_offset_y", 2)
+		t.add_theme_constant_override("line_spacing", -6)
+		mv.add_child(t)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 6)
+	mv.add_child(gap)
+	var gs := mk_btn("Game Start", func(): go(func(): show_screen("intro")), mv)
+	gs.custom_minimum_size = Vector2(0, 32)
 	gs.add_theme_stylebox_override("normal", pix_box(GOLD))
 	gs.add_theme_stylebox_override("hover", pix_box(GOLD_H))
 	gs.add_theme_stylebox_override("pressed", pix_box(GOLD_P))
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		gs.add_theme_color_override(k, Color("#2a1a00"))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 3)
-	mv.add_child(row)
-	for bb in [mk_btn("조작 설명", func(): help.visible = true, row), mk_btn("개발자", open_dev, row)]:
-		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bb.custom_minimum_size = Vector2(0, 18)
+	mk_btn("게임 가이드", open_guide, mv).custom_minimum_size = Vector2(0, 28)
+	mk_btn("개발자", open_dev, mv).custom_minimum_size = Vector2(0, 28)
 	# --- 시작 영상 (누르면 건너뛰기) ---
 	intro_box = Control.new()
 	intro_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -964,13 +1226,13 @@ func build_title() -> void:
 		"튜토리얼 뒤 테마마다 판 10개",
 		"별 3개: 전멸 · 한 번에 · 목표 개수",
 		"다시 하기는 공짜",
-	], func(): show_screen("themes"))
+	], func(): go(func(): show_screen("themes")))
 	mode_card(hb, "도전 모드", Color("#ff8a4a"), [
 		"무작위 맵 8판 + 보스",
 		"체력 5, 남은 적만큼 줄어요",
 		"코인으로 캡슐을 뽑아 가방을 키워요",
 		"매번 다른 판",
-	], new_run)
+	], func(): go(new_run))
 	var back := mk_btn("← 처음 화면", func(): show_screen("menu"), modes_box)
 	back.position = Vector2(8, 5)
 	var mh := shadow_label("모드 선택", Color("#ffd23f"))
@@ -1196,6 +1458,7 @@ func gacha(mode: String) -> void:
 # =====================================================================
 func _process(delta: float) -> void:
 	clock += delta * 1000.0
+	update_curtain()
 	if map.is_empty():
 		return
 	var now := clock
@@ -1993,6 +2256,7 @@ func build_ui() -> void:
 	hs.add_child(rt)
 	mk_btn("닫기", func(): help.visible = false, hv)
 	build_title()
+	build_curtain()
 	ui_root.move_child(title, modal.get_index())   # 설명·개발자 창이 처음 화면 위에 뜨도록
 
 # ----- 오른쪽 메뉴 -----
