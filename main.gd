@@ -849,11 +849,9 @@ func refresh_themes() -> void:
 		v.add_theme_constant_override("separation", 6)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pc.add_child(v)
-		var lines := [["연습" if th == "tutorial" else "테마 %d" % k, Color("#9c8b74")], [Rules.TNAME[th], col], [TDESC[th], Color("#e4cfa3")]]
+		var lines := [["연습" if th == "tutorial" else "테마 %d" % k, Color("#9c8b74")], [Rules.TNAME[th], col]]
 		if open:
-			lines.append(["%d판" % ls.size(), Color("#e4cfa3")])
 			lines.append(["★ %d/%d" % [got, ls.size() * 3], Color("#ffd23f")])
-			lines.append(["눌러서 ▶", col])
 		else:
 			lines.append(["잠김", Color("#7d808c")])
 		for j in lines.size():
@@ -866,7 +864,7 @@ func refresh_themes() -> void:
 				l.add_theme_font_override("font", font_big)
 				l.add_theme_font_size_override("font_size", 22 if l.text.length() <= 2 else 15)
 			v.add_child(l)
-	themes_hint.text = "앞 테마 보스를 깨면 다음 테마 열림"
+	themes_hint.text = ""
 
 # =====================================================================
 # 화면 전환 (저주받은 보드게임 컨셉), 세 가지:
@@ -1528,13 +1526,13 @@ func build_title() -> void:
 		"튜토리얼 뒤 테마마다 판 10개",
 		"별 3개: 전멸 · 한 번에 · 목표 개수",
 		"다시 하기는 공짜",
-	], func(): go(func(): show_screen("themes")))
+	], func(): go(func(): show_screen("themes")), "flag")
 	mode_card(hb, "도전 모드", Color("#ff8a4a"), [
 		"무작위 맵 8판 + 보스",
 		"체력 5, 남은 적만큼 감소",
 		"코인으로 캡슐 뽑아 가방 키우기",
 		"매번 다른 판",
-	], func(): go(new_run, "piece"))
+	], func(): go(new_run, "piece"), "chest")
 	var back := mk_btn("← 처음 화면", func(): show_screen("menu"), modes_box)
 	back.position = Vector2(8, 5)
 	var mh := shadow_label("모드 선택", Color("#ffd23f"))
@@ -1598,13 +1596,13 @@ func build_title() -> void:
 	title.add_child(flash_rect)
 
 # 모드 소개 칸 하나 (칸 어디를 눌러도 들어감)
-func mode_card(parent: Node, name_: String, col: Color, lines: Array, cb: Callable) -> void:
+func mode_card(parent: Node, name_: String, col: Color, lines: Array, cb: Callable, ic := "") -> void:
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 10)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pc := slab(v, Vector2(12, 10))
-	pc.custom_minimum_size = Vector2(218, 176)
+	pc.custom_minimum_size = Vector2(200, 170)
 	pc.mouse_filter = Control.MOUSE_FILTER_STOP
 	pc.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
@@ -1612,30 +1610,38 @@ func mode_card(parent: Node, name_: String, col: Color, lines: Array, cb: Callab
 	pc.mouse_entered.connect(func(): pc.add_theme_stylebox_override("panel", pix_box(WOOD_H, Vector2(3, 3))))
 	pc.mouse_exited.connect(func(): pc.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(3, 3))))
 	parent.add_child(pc)
+	if ic != "":   # 큰 도트 아이콘 (4배)
+		var tr := TextureRect.new()
+		tr.texture = icon_tex(ic)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.custom_minimum_size = Vector2(0, 40)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(tr)
 	var t := shadow_label(name_, col)
 	t.add_theme_font_size_override("font_size", 24)
 	t.add_theme_constant_override("shadow_offset_x", 2)
 	t.add_theme_constant_override("shadow_offset_y", 2)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var line := ColorRect.new()   # 제목 아래 가는 금줄
-	line.color = Color(col, 0.5)
-	line.custom_minimum_size = Vector2(0, 1)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(line)
-	for ln in lines:
-		var l := Label.new()
-		l.text = ln
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.add_theme_color_override("font_color", Color("#e4cfa3"))
-		v.add_child(l)
-	var go := Label.new()
-	go.text = "눌러서 시작 ▶"
-	go.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	go.add_theme_color_override("font_color", Color("#2a1a00"))
-	go.add_theme_stylebox_override("normal", pix_box(GOLD, Vector2(8, 2)))
-	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(go)
+	# 오른쪽 위 [?]: 누르면 설명 창 (설명 글은 여기에만)
+	var q := Button.new()
+	q.text = "?"
+	q.focus_mode = Control.FOCUS_NONE
+	q.custom_minimum_size = Vector2(20, 20)
+	q.pressed.connect(func(): show_modal(name_, "\n".join(lines), [["닫기", close_modal]]))
+	var qa := Control.new()   # 칸 안쪽 오른쪽 위에 겹쳐 놓기
+	qa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qa.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pc.add_child(qa)
+	q.anchor_left = 1.0
+	q.anchor_right = 1.0
+	q.offset_left = -26
+	q.offset_right = -6
+	q.offset_top = 6
+	q.offset_bottom = 26
+	qa.add_child(q)
 
 # 나무 테두리 안에 어두운 돌판 (시작화면 그림의 돌바닥·나무 상자 느낌)
 func slab(inner: Control, pad: Vector2) -> PanelContainer:
