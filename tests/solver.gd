@@ -9,14 +9,14 @@ var m: Dictionary
 var nodes := 0
 var seen := {}
 var limit_nodes := 3000000
-var have := {n = 0, big = 0}
+var have := {}   # 가방: "n", "big", "n:water" 같은 종류 → 개수
 
 func _init(map: Dictionary, hand: Array = []) -> void:
 	m = map.duplicate(true)
 	m.sol = []
 	for h in hand:
-		var k: String = h if h is String else h.k
-		have[k.split(":")[0]] = have.get(k.split(":")[0], 0) + 1
+		var k: String = h if h is String else (h.k + (":" + h.el if h.get("el", "") != "" else ""))
+		have[k] = have.get(k, 0) + 1
 	if hand.is_empty():
 		have.n = 99
 
@@ -33,7 +33,7 @@ func probe(placed: Array) -> Array:
 	var mm: Dictionary = m.duplicate(false)
 	var doms: Array = m.doms.duplicate(true)
 	for p in placed:
-		doms.append({x = p.x, y = p.y, dir = p.dir, p = {k = p.get("k", "n"), el = ""}})
+		doms.append({x = p.x, y = p.y, dir = p.dir, p = {k = p.get("k", "n"), el = p.get("el", "")}})
 	mm.doms = doms
 	var starts := []
 	for i in doms.size():
@@ -90,6 +90,25 @@ func probe(placed: Array) -> Array:
 			if stand_ok(c.x, c.y, occ):
 				var dv := Vector2i(signi(c.x - e.x), signi(c.y - e.y))
 				fr.append([c.x, c.y, Rules.D8.find(dv)])
+	# 연쇄가 그은 선의 끝 칸 (물·용암 건너편, 전선, 물에 밀린 적 등)
+	for ln in out.lines:
+		if ln.k != "go":
+			continue
+		var bx: int = ln.x2
+		var by: int = ln.y2
+		if stand_ok(bx, by, occ):
+			var dv := Vector2i(signi(ln.x2 - ln.x1), signi(ln.y2 - ln.y1))
+			fr.append([bx, by, -1 if m.cells[by * m.W + bx].t == "wire" else Rules.D8.find(dv)])
+	# 타는 나무 옆 칸 (불이 번져 침)
+	for k in s.burnt:
+		for a in Rules.DIRS:
+			var c := Vector2i(k % m.W + a.x, k / m.W + a.y)
+			if stand_ok(c.x, c.y, occ):
+				fr.append([c.x, c.y, Rules.D8.find(a)])
+	# 전기가 흐른 전선 칸 (위에 세운 도미노는 어느 방향이든 넘어짐)
+	for k in s.zapped:
+		if stand_ok(k % m.W, k / m.W, occ):
+			fr.append([k % m.W, k / m.W, -1])
 	for k in m.cells.size():
 		if m.cells[k].push and not occ.has(k):
 			fr.append([k % m.W, k / m.W, -1])
@@ -139,7 +158,7 @@ func piece_cells(e: Dictionary, v: Vector2i, s, t: float) -> Array:
 func key_of(placed: Array) -> String:
 	var a := []
 	for p in placed:
-		a.append("%d,%d,%d%s" % [p.x, p.y, p.dir, ",b" if p.get("k", "n") == "big" else ""])
+		a.append("%d,%d,%d%s" % [p.x, p.y, p.dir, Rules.sol_tag(p.get("k", "n"), p.get("el", ""))])
 	a.sort()
 	return " ".join(a)
 
@@ -159,15 +178,16 @@ func dfs(placed: Array, left: int, used: Dictionary) -> Variant:
 	for f in r[1]:
 		var dirs := range(8) if f[2] < 0 else [f[2], (f[2] + 1) % 8, (f[2] + 7) % 8]
 		for d in dirs:
-			for kind in ["n", "big"]:
-				if used[kind] >= have.get(kind, 0):
+			for kind in have:
+				if used.get(kind, 0) >= have[kind]:
 					continue
 				var kk := "%d,%d,%d,%s" % [f[0], f[1], d, kind]
 				if tried.has(kk):
 					continue
 				tried[kk] = true
-				placed.append({x = f[0], y = f[1], dir = d, k = kind})
-				used[kind] += 1
+				var kp: PackedStringArray = kind.split(":")
+				placed.append({x = f[0], y = f[1], dir = d, k = kp[0], el = kp[1] if kp.size() > 1 else ""})
+				used[kind] = used.get(kind, 0) + 1
 				var res = dfs(placed, left - 1, used)
 				used[kind] -= 1
 				placed.pop_back()
@@ -179,7 +199,7 @@ func dfs(placed: Array, left: int, used: Dictionary) -> Variant:
 func solve(max_n: int) -> Variant:
 	for n in range(0, max_n + 1):
 		seen.clear()
-		var r = dfs([], n, {n = 0, big = 0})
+		var r = dfs([], n, {})
 		if r != null:
 			return r
 		if nodes > limit_nodes:
@@ -191,7 +211,7 @@ var wins := {}
 func count(n: int, cap: int) -> int:
 	seen.clear()
 	wins.clear()
-	cdfs([], n, {n = 0, big = 0}, cap)
+	cdfs([], n, {}, cap)
 	return wins.size()
 
 func cdfs(placed: Array, left: int, used: Dictionary, cap: int) -> void:
@@ -215,15 +235,16 @@ func cdfs(placed: Array, left: int, used: Dictionary, cap: int) -> void:
 	for f in r[1]:
 		var dirs := range(8) if f[2] < 0 else [f[2], (f[2] + 1) % 8, (f[2] + 7) % 8]
 		for d in dirs:
-			for kind in ["n", "big"]:
-				if used[kind] >= have.get(kind, 0):
+			for kind in have:
+				if used.get(kind, 0) >= have[kind]:
 					continue
 				var kk := "%d,%d,%d,%s" % [f[0], f[1], d, kind]
 				if tried.has(kk):
 					continue
 				tried[kk] = true
-				placed.append({x = f[0], y = f[1], dir = d, k = kind})
-				used[kind] += 1
+				var kp: PackedStringArray = kind.split(":")
+				placed.append({x = f[0], y = f[1], dir = d, k = kp[0], el = kp[1] if kp.size() > 1 else ""})
+				used[kind] = used.get(kind, 0) + 1
 				cdfs(placed, left - 1, used, cap)
 				used[kind] -= 1
 				placed.pop_back()

@@ -6,18 +6,31 @@ extends SceneTree
 const Solver = preload("res://tests/solver.gd")
 const D8 := Rules.D8
 
+# 정답 글자에서 가방 만들기 (넷째 칸 b=2칸, w/f/e=속성)
+func hand_of(sol: String) -> Array:
+	var h := []
+	for part in sol.split(" "):
+		var a := part.split(",")
+		var tag: String = a[3] if a.size() > 3 else ""
+		var el := ""
+		for e2 in Rules.EL_TAG:
+			if tag.contains(Rules.EL_TAG[e2]):
+				el = e2
+		h.append({k = "big" if tag.contains("b") else "n", el = el})
+	return h
+
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	seed(int(a[0]))
-	var bhp := int(a[1])
+	var bhp := int(a[1])          # 보스 체력
+	var nhit := int(a[4]) if a.size() > 4 else bhp   # 붙일 갈래 수
+	var bweak: String = a[5] if a.size() > 5 else ""  # 보스 약점 속성 (약점으로 맞으면 2)
 	var rows: Array = Array(a[2].split("|"))
 	var sol: String = a[3]
 	var W: int = rows[0].length()
 	var H: int = rows.size()
-	var L := {map = rows, sol = sol, th = "normal", bhp = bhp, kind = "boss"}
-	var hand := []
-	for part in sol.split(" "):
-		hand.append({k = "big" if part.ends_with(",b") else "n", el = ""})
+	var L := {map = rows, sol = sol, th = "normal", bhp = bhp, kind = "boss", bweak = bweak}
+	var hand := hand_of(sol)
 	var m := Rules.parse_level(L, hand)
 	var sv = Solver.new(m, hand)
 	var given := []
@@ -26,7 +39,7 @@ func _init() -> void:
 	# 정답대로 밀어 보기
 	var mm: Dictionary = m.duplicate(true)
 	for g in given:
-		mm.doms.append({x = g.x, y = g.y, dir = g.dir, p = {k = g.k, el = ""}})
+		mm.doms.append({x = g.x, y = g.y, dir = g.dir, p = {k = g.k, el = g.el}})
 	var starts := []
 	for i in mm.doms.size():
 		if m.cells[mm.doms[i].y * W + mm.doms[i].x].push:
@@ -117,14 +130,14 @@ func _init() -> void:
 					continue
 				for g in [f, (f + 1) % 8, (f + 7) % 8]:
 					stack.append([path + [nx], g, dirs + [f]])
-		var need: int = bhp if fixedB == null else 1
+		var need: int = nhit if fixedB == null else 1
 		if plans.size() >= need:
 			cands.append([B, plans.values()])
 	printerr("leaves=", leaves.size(), " free=", lv.size(), " cands=", cands.size())
 	cands.shuffle()
 	var tried := 0
 	for cd in cands:
-		if tried >= 6:
+		if tried >= 5:
 			break
 		tried += 1
 		var B: Vector2i = cd[0]
@@ -134,7 +147,7 @@ func _init() -> void:
 		var extra := []
 		var used := {}
 		var n := 0
-		var need: int = bhp if fixedB == null else 1
+		var need: int = nhit if fixedB == null else 1
 		for pl in pls:
 			if n >= need:
 				break
@@ -162,26 +175,24 @@ func _init() -> void:
 			continue
 		r2[B.y] = r2[B.y].substr(0, B.x) + "B" + r2[B.y].substr(B.x + 1)
 		var sol2: String = (sol + " " + " ".join(extra)).strip_edges()
-		var L2 := {map = r2, sol = sol2, th = "normal", bhp = bhp, kind = "boss"}
-		var hand2 := []
-		for part in sol2.split(" "):
-			hand2.append({k = "big" if part.ends_with(",b") else "n", el = ""})
+		var L2 := {map = r2, sol = sol2, th = "normal", bhp = bhp, kind = "boss", bweak = bweak}
+		var hand2 := hand_of(sol2)
 		var m2 := Rules.parse_level(L2, hand2)
 		var sv2 = Solver.new(m2, hand2)
 		var g2 := []
 		for s in m2.sol[0]:
-			g2.append({x = s.x, y = s.y, dir = s.dir, k = s.p.k})
+			g2.append({x = s.x, y = s.y, dir = s.dir, k = s.p.k, el = s.p.el})
 		if not sv2.probe(g2)[0]:
 			continue
-		sv2.limit_nodes = 300000
+		sv2.limit_nodes = 120000
 		var best = sv2.solve(g2.size())
 		if best == null:
 			continue
 		var hk := []
 		for x in best:
-			hk.append({k = x.k, el = ""})
+			hk.append({k = x.k, el = x.get("el", "")})
 		var sv3 = Solver.new(m2, hk)
-		sv3.limit_nodes = 300000
+		sv3.limit_nodes = 120000
 		var c: int = sv3.count(best.size(), 3)
 		print("BOSS bhp=%d min=%d count=%s nodes=%d sol=%s" % [bhp, best.size(), str(c) + ("+" if sv3.nodes > sv3.limit_nodes else ""), sv2.nodes, sv2.key_of(best)])
 		print("BMAP " + "|".join(r2))

@@ -810,8 +810,8 @@ func refresh_levels() -> void:
 func refresh_themes() -> void:
 	for c in themes_row.get_children():
 		c.queue_free()
-	const TCOL := {tutorial = Color("#9fe0a0"), normal = Color("#efe6d2"), pond = Color("#3aa0ff"), elec = Color("#ffd23f"), lava = Color("#ff6b3d")}
-	const TDESC := {tutorial = "규칙 익히기", normal = "기본 블럭", pond = "물을 건너요", elec = "전선 따라", lava = "불이 번져요"}
+	const TCOL := {tutorial = Color("#9fe0a0"), normal = Color("#efe6d2"), pond = Color("#3aa0ff"), elec = Color("#ffd23f"), lava = Color("#ff6b3d"), mix = Color("#c86bff")}
+	const TDESC := {tutorial = "규칙 익히기", normal = "기본 블럭", pond = "물을 건너요", elec = "전선 따라", lava = "불이 번져요", mix = "모두 섞어요"}
 	for k in Rules.THEME_ORDER.size():
 		var th: String = Rules.THEME_ORDER[k]
 		var ls: Array = Rules.theme_levels(th)

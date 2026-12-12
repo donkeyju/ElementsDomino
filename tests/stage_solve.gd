@@ -18,7 +18,7 @@ func _init() -> void:
 		var sv = Solver.new(m, L.hand)
 		var given := []
 		for s in m.sol[0]:
-			given.append({x = s.x, y = s.y, dir = s.dir, k = s.p.k})
+			given.append({x = s.x, y = s.y, dir = s.dir, k = s.p.k, el = s.p.el})
 		var ok_given: bool = given.size() > 0 and sv.probe(given)[0]
 		var t0 := Time.get_ticks_msec()
 		# 적힌 정답보다 적은 개수로 깨지는지만 찾아봄 (큰 판은 찾는 횟수에 한도)
