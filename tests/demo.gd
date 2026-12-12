@@ -62,6 +62,7 @@ func _process(_d: float) -> void:
 				break
 	if t == 25:
 		# 정답 배치를 손패에서 꺼내 놓기
+		var fail := "--fail" in OS.get_cmdline_user_args()   # 결과 창(실패) 확인용: 정답 중 하나만 놓음
 		for turn in main.map.sol:
 			for s in turn:
 				var p = null
@@ -72,6 +73,13 @@ func _process(_d: float) -> void:
 					continue
 				main.hand.erase(p)
 				main.map.doms.append({x = s.x, y = s.y, dir = s.dir, p = p})
+		if fail:   # 밀기 칸이 아닌 도미노 하나를 빼서 적이 남게
+			var W: int = main.map.W
+			for d in main.map.doms:
+				if not d.get("fixed", false) and not main.map.cells[d.y * W + d.x].push:
+					main.map.doms.erase(d)
+					main.hand.append(d.p)
+					break
 		main.board.build_dynamic()
 		main.ui()
 	if t == 45:
@@ -87,7 +95,7 @@ func _process(_d: float) -> void:
 		main.get_viewport().get_texture().get_image().save_png("/tmp/shot_cam.png")
 	if t > 50 and main.phase == "result" and not has_meta("r"):
 		set_meta("r", t)
-	if has_meta("r") and t == get_meta("r") + 15:
+	if has_meta("r") and t == get_meta("r") + 40:
 		main.get_viewport().get_texture().get_image().save_png("/tmp/shot_result.png")
 		get_tree().quit()
 	if t > 2000:
