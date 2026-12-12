@@ -25,7 +25,10 @@ var dom_nodes := []      # m.doms와 같은 순서의 도미노 노드
 var spin := false       # 시험용: 적 말을 빙글빙글 돌려 입체 확인
 var en_nodes := []       # m.enemies와 같은 순서의 적 그림
 var ball_nodes := []
-var trail_nodes := []    # [노드, 나타나는 때]
+var trail_nodes := []    # 속성 효과 (칸마다): 바닥 자국 + 움직이는 조각들
+var wood_nodes := {}     # 장작더미: 칸 → {parts, embers}
+var wood_burn := {}      # 장작더미: 칸 → 불붙은 때
+var lava_bits := []      # 용암 칸에서 튀어 오르는 불똥
 var liquid_strips := []  # 물·용암 위에서 흘러가는 밝은 줄
 var door_nodes := []     # 문 (스위치가 눌리면 바닥으로 내려감)
 var sw_nodes := []       # 스위치 버튼
@@ -223,6 +226,9 @@ func build_terrain(map: Dictionary) -> void:
 	clear(terrain)
 	_outl.clear()
 	liquid_strips.clear()
+	wood_nodes.clear()
+	wood_burn.clear()
+	lava_bits.clear()
 	door_nodes.clear()
 	sw_nodes.clear()
 	var W: int = m.W
@@ -261,6 +267,12 @@ func build_terrain(map: Dictionary) -> void:
 					var s := box(terrain, Vector3(0.28, 0.02, 0.08), p + Vector3(0, -0.07, -0.2 + j * 0.4), sc, true)
 					s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					liquid_strips.append([s, x + 0.5, (x * 0.37 + y * 0.21 + j * 0.5), lv])
+				if lv:
+					for j in 2:
+						var fb := box(terrain, Vector3(0.07, 0.07, 0.07), Vector3.ZERO, Color.WHITE, true)
+						fb.material_override = _fx_mat(Color("#ffc23d"))
+						fb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						lava_bits.append([fb, fposmod(x * 0.61 + y * 0.37 + j * 0.5, 1.0), p + Vector3(-0.25 + j * 0.5, -0.05, 0.15 - j * 0.3)])
 				if t == "lily":
 					disc(terrain, 0.4, 0.04, p + Vector3(0, -0.05, 0), Color("#4fae4a"))
 				continue
@@ -316,9 +328,7 @@ func build_terrain(map: Dictionary) -> void:
 				box(terrain, Vector3(0.7, 0.4, 0.74), p + Vector3(0, 0.2, 0), Color("#8d8f99"))
 				box(terrain, Vector3(0.32, 0.62, 0.36), p + Vector3(-0.08, 0.31, -0.1), Color("#a2a4ad"))
 			elif t == "wood":
-				box(terrain, Vector3(0.8, 0.22, 0.22), p + Vector3(0, 0.11, 0.2), Color("#8a5a2b"))
-				box(terrain, Vector3(0.8, 0.22, 0.22), p + Vector3(0, 0.11, -0.2), Color("#8a5a2b"))
-				box(terrain, Vector3(0.22, 0.22, 0.8), p + Vector3(0, 0.33, 0), Color("#a8713a"))
+				make_woodpile(terrain, p, Vector2i(x, y))
 	# 바닥 위로 솟은 것(바위, 나무, 벽, 문)에 외곽선
 	for n in terrain.get_children():
 		if n is MeshInstance3D and n.mesh is BoxMesh and n.mesh.size.y >= 0.2:
@@ -468,6 +478,15 @@ func build_dynamic() -> void:
 			bits.append({n = b, p = ch.p, v = dirv * rng.randf_range(1.2, 2.8) + Vector3(0, rng.randf_range(1.5, 3.5), 0),
 				r = Vector3(rng.randf_range(-12, 12), rng.randf_range(-12, 12), rng.randf_range(-12, 12)), sz = csz})
 		s.set_meta("bits", bits)
+		# 두 갈래 말(비숍·나이트): 쪼개질 반쪽 두 개를 미리 만들어 숨겨 둠
+		var halves := []
+		if Rules.FOES.get(e.type, {}).get("pc", "") in ["bishop", "knight"]:
+			for k in 2:
+				var hn := Pieces.build(e.type)
+				hn.visible = false
+				dyn.add_child(hn)
+				halves.append(hn)
+		s.set_meta("halves", halves)
 		en_nodes.append(s)
 	for n in dom_nodes:
 		add_outline(n)
@@ -509,22 +528,211 @@ func show_solution(on: bool) -> void:
 func build_trail(tr: Array) -> void:
 	clear(fxn)
 	trail_nodes.clear()
+	wood_burn.clear()
+	var seen := {}
 	for t in tr:
-		var c: Color = Rules.EL[t.el].c
-		c.a = 0.0
-		var mt := StandardMaterial3D.new()
-		mt.albedo_color = c
-		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		var mi := MeshInstance3D.new()
-		var pl := PlaneMesh.new()
-		pl.size = Vector2(1, 1)
-		mi.mesh = pl
-		mi.material_override = mt
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = Vector3(t.x + 0.5, 0.008, t.y + 0.5)
-		fxn.add_child(mi)
-		trail_nodes.append([mi, t.t])
+		var k := Vector2i(t.x, t.y)
+		var key := "%d,%d,%s" % [t.x, t.y, t.el]
+		# 같은 칸·같은 속성이 여러 번이면 가장 이른 때 하나만
+		if seen.has(key) and seen[key][1] <= t.t:
+			continue
+		if seen.has(key):
+			seen[key][1] = t.t
+			continue
+		seen[key] = [t, t.t]
+	for key in seen:
+		var t: Dictionary = seen[key][0]
+		var t0: float = seen[key][1]
+		var k := Vector2i(t.x, t.y)
+		if t.el == "fire" and wood_nodes.has(k):
+			wood_burn[k] = t0
+		_make_el_fx(t.x, t.y, t.el, t0, wood_nodes.has(k))
+
+# 속성 효과 하나 (칸 하나에)
+#  바닥 자국: 불=그을음, 물=젖은 물빛, 전기=노란 빛 (남아 있음)
+#  움직이는 조각: 불=타오르는 불꽃, 물=튀는 물방울과 퍼지는 물결, 전기=번쩍이는 번개
+func _make_el_fx(x: int, y: int, el: String, t0: float, on_wood: bool) -> void:
+	var root := Node3D.new()
+	root.position = Vector3(x + 0.5, 0, y + 0.5)
+	fxn.add_child(root)
+	var mark_c: Color = {fire = Color(0.08, 0.05, 0.04), water = Color(0.25, 0.6, 1.0), elec = Color(1.0, 0.85, 0.25)}.get(el, Color.WHITE)
+	var mark := box(root, Vector3(0.92, 0.004, 0.92), Vector3(0, 0.006, 0), mark_c, true)
+	mark.material_override = _fx_mat(mark_c)
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var bits := []
+	var n: int = {fire = 16 if on_wood else 9, water = 10, elec = 12}.get(el, 0)
+	for i in n:
+		var b := box(root, Vector3(0.1, 0.1, 0.1), Vector3.ZERO, Color.WHITE, true)
+		b.material_override = _fx_mat(Color.WHITE)
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		b.visible = false
+		bits.append(b)
+	trail_nodes.append({root = root, mark = mark, bits = bits, t = t0, el = el, big = on_wood, seed = x * 7.13 + y * 3.71})
+
+func _fx_mat(c: Color) -> StandardMaterial3D:
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = c
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return mt
+
+const FIRE_COLS := [Color("#fff3a8"), Color("#ffc23d"), Color("#ff7a1f"), Color("#d8381c"), Color("#5a2418")]
+
+func _update_el_fx(at: float, animating: bool, now: float) -> void:
+	for tn in trail_nodes:
+		var r: float = at - tn.t
+		var done: bool = not animating
+		var mk: StandardMaterial3D = tn.mark.material_override
+		if not animating and at < 1e8:
+			tn.root.visible = false
+			continue
+		tn.root.visible = done or r >= 0.0
+		if not tn.root.visible:
+			continue
+		var sd: float = tn.seed
+		match tn.el:
+			"fire":
+				# 그을린 자국은 남고, 불꽃은 타오르다 잦아듦 (나무 위는 더 크고 오래)
+				mk.albedo_color.a = 0.55 * clampf(r * 3.0, 0, 1) if not done else 0.55
+				var life := 3.2 if tn.big else 1.7
+				var env := 0.0 if done else clampf(r * 6.0, 0, 1) * clampf((life - r) / 0.6, 0, 1)
+				var hmax := 1.4 if tn.big else 0.9
+				for i in tn.bits.size():
+					var b: MeshInstance3D = tn.bits[i]
+					b.visible = env > 0.02
+					if not b.visible:
+						continue
+					# 아래에서 위로 올라가며 작아지고 색이 노랑→주황→빨강→검붉음
+					var ph := fposmod(now * (1.6 + 0.37 * i) + i * 0.618 + sd, 1.0)
+					var ox := sin(i * 2.4 + sd) * 0.3 + sin(now * 7.0 + i) * 0.04
+					var oz := cos(i * 1.7 + sd) * 0.24
+					var hgt := ph * hmax * env
+					var s := (0.3 if tn.big else 0.22) * (1.0 - ph * 0.7) * (0.6 + 0.4 * env)
+					b.position = Vector3(ox * (1.0 - ph * 0.5), 0.06 + hgt, oz * (1.0 - ph * 0.5))
+					b.scale = Vector3.ONE * (s / 0.1)
+					var ci := mini(int(ph * 4.0), 4)
+					var c: Color = FIRE_COLS[ci]
+					c.a = 1.0 if ph < 0.8 else (1.0 - ph) * 5.0
+					(b.material_override as StandardMaterial3D).albedo_color = c
+			"water":
+				mk.albedo_color.a = 0.32 * clampf(r * 3.0, 0, 1) if not done else 0.28
+				for i in tn.bits.size():
+					var b: MeshInstance3D = tn.bits[i]
+					var q := r / 0.9
+					b.visible = not done and q > 0.0 and q < 1.0
+					if not b.visible:
+						continue
+					var mt: StandardMaterial3D = b.material_override
+					if i < 6:
+						# 퍼지는 물결 고리
+						var an: float = i * TAU / 6.0 + sd
+						var rad := 0.15 + q * 0.6
+						b.position = Vector3(cos(an) * rad, 0.03, sin(an) * rad)
+						b.scale = Vector3(1.6, 0.4, 1.6)
+						mt.albedo_color = Color(0.75, 0.92, 1.0, 1.0 - q)
+					else:
+						# 튀어 오르는 물방울
+						var an2: float = (i - 6) * TAU / 4.0 + sd + 0.4
+						var d := q * 0.35
+						b.position = Vector3(cos(an2) * d, 0.05 + 4.0 * q * (1.0 - q) * 0.9, sin(an2) * d)
+						b.scale = Vector3.ONE * 1.3
+						mt.albedo_color = Color(0.55, 0.82, 1.0, 1.0 - q * 0.6)
+			"elec":
+				mk.albedo_color.a = (0.25 + 0.4 * clampf(1.0 - r / 0.5, 0, 1)) * clampf(r * 8.0, 0, 1) if not done else 0.22
+				# 번개: 0.06초마다 모양이 바뀌는 지그재그 (위에서 바닥으로)
+				var on: bool = not done and r < 0.9 and fmod(r, 0.12) < 0.09
+				var step := floorf(now / 0.06)
+				for i in tn.bits.size():
+					var b: MeshInstance3D = tn.bits[i]
+					b.visible = on
+					if not on:
+						continue
+					var bolt: int = i / 6
+					var j: int = i % 6
+					var hgt: float = 1.05 - j * 0.19
+					var jx := sin(step * 12.9898 + j * 78.233 + bolt * 4.1 + sd) * 0.26
+					var jz := cos(step * 39.425 + j * 11.13 + bolt * 2.3 + sd) * 0.26
+					b.position = Vector3(jx + (bolt - 0.5) * 0.36, hgt, jz)
+					b.scale = Vector3(1.4, 2.2, 1.4)
+					(b.material_override as StandardMaterial3D).albedo_color = Color("#fffbe0") if j % 2 == 0 else Color("#ffd23f")
+	# 탄 장작: 불이 닿은 뒤 0.8박자에 걸쳐 숯으로 바뀌고 잉걸불이 깜빡임
+	for k in wood_nodes:
+		var wn: Dictionary = wood_nodes[k]
+		var b := 0.0
+		if wood_burn.has(k):
+			if not animating and at > 1e8:
+				b = 1.0
+			elif animating:
+				b = clampf((at - wood_burn[k]) / 0.8, 0.0, 1.0)
+		for pr in wn.parts:
+			var mi: MeshInstance3D = pr[0]
+			var c0: Color = pr[1]
+			mi.material_override = mat(c0.lerp(Color("#2a201b") if pr[2] else Color("#5a2a14"), roundf(b * 8.0) / 8.0))
+		for e in wn.embers:
+			e.visible = b > 0.5
+			if e.visible:
+				var fl := 0.5 + 0.5 * sin(now * 9.0 + e.position.x * 31.0)
+				(e.material_override as StandardMaterial3D).albedo_color = Color("#ff5a1f").lerp(Color("#ffc23d"), fl)
+	# 용암 칸: 늘 불똥이 튀어 오름
+	for lb in lava_bits:
+		var ph := fposmod(now * 0.9 + lb[1], 1.0)
+		var mi2: MeshInstance3D = lb[0]
+		mi2.position = lb[2] + Vector3(0, ph * 0.5, 0)
+		var c2: Color = FIRE_COLS[mini(int(ph * 4.0) + 1, 4)]
+		c2.a = 1.0 - ph
+		(mi2.material_override as StandardMaterial3D).albedo_color = c2
+
+# 장작더미: 통나무 세 개(아래 둘, 위 하나)를 쌓고 마구리에 나이테
+func make_woodpile(parent: Node3D, p: Vector3, k: Vector2i) -> void:
+	var pile := Node3D.new()
+	pile.position = p
+	pile.rotation.y = deg_to_rad(8 if (k.x + k.y) % 2 == 0 else -8)
+	parent.add_child(pile)
+	var parts := []
+	var embers := []
+	var bark := Color("#5b3a1e")
+	var bark2 := Color("#6e4524")
+	var ring := Color("#c89a5a")
+	var core := Color("#8a5a2b")
+	for L in [[-0.2, 0.13, bark], [0.2, 0.13, bark2], [0.0, 0.36, bark2]]:
+		var log := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.14
+		cm.bottom_radius = 0.14
+		cm.height = 0.84
+		cm.radial_segments = 6      # 각진 통나무 (도트 느낌)
+		cm.rings = 1
+		log.mesh = cm
+		log.rotation = Vector3(0, 0, PI / 2)
+		log.position = Vector3(0, L[1], L[0])
+		log.material_override = mat(L[2])
+		pile.add_child(log)
+		parts.append([log, L[2], true])
+		# 양쪽 마구리: 밝은 나이테 + 가운데 어두운 점
+		for sx in [-1, 1]:
+			var cap := MeshInstance3D.new()
+			var cc := CylinderMesh.new()
+			cc.top_radius = 0.11
+			cc.bottom_radius = 0.11
+			cc.height = 0.02
+			cc.radial_segments = 6
+			cap.mesh = cc
+			cap.rotation = Vector3(0, 0, PI / 2)
+			cap.position = Vector3(sx * 0.425, L[1], L[0])
+			cap.material_override = mat(ring)
+			pile.add_child(cap)
+			parts.append([cap, ring, false])
+			var dot := box(pile, Vector3(0.03, 0.06, 0.06), Vector3(sx * 0.435, L[1], L[0]), core)
+			parts.append([dot, core, false])
+			# 탈 때 빛날 잉걸불 점
+			var em := box(pile, Vector3(0.035, 0.05, 0.05), Vector3(sx * 0.44, L[1] + 0.05, L[0] - 0.04), Color.WHITE, true)
+			em.material_override = _fx_mat(Color("#ff5a1f"))
+			em.visible = false
+			embers.append(em)
+	# 위 통나무에 묶은 끈
+	var rope := box(pile, Vector3(0.06, 0.5, 0.58), Vector3(0.18, 0.24, 0), Color("#3a2614"))
+	parts.append([rope, Color("#3a2614"), true])
+	wood_nodes[k] = {parts = parts, embers = embers}
 
 # ----- 매 프레임: 연출 시계(at)에 맞춰 모양 바꾸기 -----
 #  anim이 없으면(배치 중) at=아주 큰 값 → 모든 일이 다 끝난 상태로 그림
@@ -572,9 +780,26 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 				if at > brk:
 					alpha = 0.0
 					shatter = at - brk
+		# 두 갈래 말이 쪼개지는 중: 몸은 숨기고 반쪽 두 개를 그림
+		var hns: Array = s.get_meta("halves", [])
+		for hn in hns:
+			hn.visible = false
+		var split: bool = e.get("dead", false) and e.get("fmode", "") == "split" and hns.size() == 2
+		var half_end := [Vector2.ZERO, Vector2.ZERO]
+		if split:
+			for k in 2:
+				half_end[k] = half_off(e, k, e.get("brk", 0.0))
+			if animating and at >= e.deadT and at <= e.get("brk", 0.0):
+				alpha = 0.0
+				_draw_halves(e, hns, at)
 		# 조각: 부서진 순간부터 튀어 올랐다 떨어져 바닥에서 통통, 1.4박자 뒤 사라짐
-		var ep0 := enemy_pos(e, e.deadT if e.get("dead", false) else at, animating) + slide_off(e, e.get("brk", 0.0))
+		var ep_base := enemy_pos(e, e.deadT if e.get("dead", false) else at, animating)
+		var ep0 := ep_base + slide_off(e, e.get("brk", 0.0))
+		var bi := 0
 		for bt in bits:
+			if split:
+				ep0 = ep_base + half_end[bi % 2]
+			bi += 1
 			var bn: MeshInstance3D = bt.n
 			bn.visible = shatter >= 0 and shatter < 1.6
 			if not bn.visible:
@@ -681,10 +906,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 			vis = false
 		mi.visible = vis
 		mi.position = Vector3(bx + 0.5, z, by + 0.5)
-	for tn in trail_nodes:
-		var k := clampf((at - tn[1]) * 2, 0, 1) if animating or at > 1e8 else 0.0
-		var mt: StandardMaterial3D = tn[0].material_override
-		mt.albedo_color.a = 0.35 * k
+	_update_el_fx(at, animating, now)
 	# 문과 스위치: 눌린 때(press_t)부터 버튼이 들어가고 문이 내려감
 	var pt: float = m.get("press_t", -1.0)
 	var open_k := 0.0
@@ -744,6 +966,56 @@ func slide_off(e: Dictionary, at: float) -> Vector2:
 		return to * q * q
 	var r := clampf((at - tc) / 0.2, 0.0, 1.0)
 	return to * (1.0 - 0.3 * sin(r * PI * 0.5))
+
+# 쪼개진 반쪽 k가 밀려간 거리 (쪼개지는 쪽으로 살짝 벌어진 것 포함)
+func half_side(e: Dictionary, k: int) -> Vector3:
+	var fv: Vector2i = Rules.D8[maxi(0, e.get("fdir", 2))]
+	var sep := Vector3(-fv.y, 0, fv.x).normalized()
+	var hv: Dictionary = e.fhalves[k] if k < e.fhalves.size() else {to = Vector2.ZERO}
+	var to: Vector2 = hv.to
+	var sd := signf(sep.dot(Vector3(to.x, 0, to.y)))
+	if sd == 0.0:
+		sd = -1.0 if k == 0 else 1.0
+	return sep * sd
+
+func half_off(e: Dictionary, k: int, at: float) -> Vector2:
+	var hv: Dictionary = e.fhalves[k] if k < e.fhalves.size() else {to = Vector2.ZERO}
+	var to: Vector2 = hv.to
+	var t0: float = e.deadT
+	var tc: float = e.ftc
+	var sd := half_side(e, k)
+	var spread := Vector2(sd.x, sd.z) * 0.12 * clampf((at - t0) / 0.12, 0.0, 1.0)
+	if at <= t0:
+		return Vector2.ZERO
+	if at < tc:
+		var q := (at - t0) / maxf(0.01, tc - t0)
+		return spread + to * q * q
+	var r := clampf((at - tc) / 0.2, 0.0, 1.0)
+	return spread + to * (1.0 - 0.25 * sin(r * PI * 0.5))
+
+# 한 축(n)으로만 k배 줄이는 모양 (반쪽 만들기)
+static func scale_along(n: Vector3, k: float) -> Basis:
+	var c := k - 1.0
+	return Basis(Vector3(1 + c * n.x * n.x, c * n.y * n.x, c * n.z * n.x), Vector3(c * n.x * n.y, 1 + c * n.y * n.y, c * n.z * n.y), Vector3(c * n.x * n.z, c * n.y * n.z, 1 + c * n.z * n.z))
+
+func _draw_halves(e: Dictionary, hns: Array, at: float) -> void:
+	var base := enemy_pos(e, e.deadT, true)
+	for k in 2:
+		var hn: Node3D = hns[k]
+		hn.visible = true
+		var sd := half_side(e, k)
+		var hv: Dictionary = e.fhalves[k] if k < e.fhalves.size() else {to = Vector2.ZERO}
+		var to: Vector2 = hv.to
+		var mv := Vector3(to.x, 0, to.y).normalized() if to.length() > 0.01 else sd
+		var axis := Vector3.UP.cross(mv).normalized()
+		var lean := 0.0
+		if to.length() > 0.01:
+			lean = 0.4 if at < e.ftc else -0.2
+		else:
+			lean = PI / 2 * clampf((at - e.deadT) / 0.6, 0.0, 1.0)   # 갈 곳 없는 반쪽은 옆으로 넘어짐
+		var off := half_off(e, k, at)
+		hn.basis = Basis(axis, lean) * scale_along(sd, 0.5)
+		hn.position = Vector3(base.x + 0.5 + off.x + sd.x * 0.1, (hn.get_meta("sz", 0.0) if hn.has_meta("sz") else 0.0), base.y + 0.55 + off.y + sd.z * 0.1)
 
 # 밀릴 때 살짝 뛰어오르는 높이
 func enemy_hop(e: Dictionary, at: float) -> float:

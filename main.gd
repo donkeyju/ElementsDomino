@@ -42,6 +42,7 @@ var clock := 0.0         # 게임 시계(밀리초). 프레임마다 흐른 시�
 var msg_t := 0.0         # 안내 글이 나온 때 (몇 초 뒤 흐려짐)
 # 직접 움직인 카메라 {focus 보는 곳, size 확대, yaw 좌우 회전, pitch 내려다보는 각도}. null이면 자동 카메라
 var cam_man = null
+var no_final := false     # 시험용: 전멸 연출 끄기 (가이드 장면 찍을 때)
 var touches := {}        # 화면에 닿은 손가락들 (번호 → 위치)
 var gesture = null       # 두 손가락 제스처 직전 상태
 var gesture_lock := false
@@ -168,6 +169,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--snap="):
 			add_child(load("res://tests/snap.gd").new())
+		if a.begins_with("--clip="):
+			add_child(load("res://tests/clip.gd").new())
 
 # =====================================================================
 # 판 진행
@@ -478,6 +481,8 @@ func run_chain(ds: Array, slow: bool) -> void:
 	for h in o.hits:
 		var e: Dictionary = map.enemies[h.e]
 		ev.append({t = h.t, k = "hit", h = h, kill = e.get("dead", false) and e.deadT == h.t})
+	if no_final:   # 가이드 장면 찍기: 전멸 연출 없이
+		last_kill = null
 	if last_kill != null:
 		ev.append({t = last_kill + 0.02, k = "final"})
 	ev.sort_custom(func(a, b): return a.t < b.t)
@@ -1190,15 +1195,23 @@ func build_guide() -> void:
 	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rt.text = HELP
 	p1.add_child(rt)
-	# 속성
+	# 속성: 왼쪽에서 고르면 오른쪽에 실제 게임 장면이 움직임
 	var p2 := guide_scroll(v)
-	guide_el(p2, "fire", "불 = 번짐", "나무더미에 닿으면 이어진 나무를 타고 옆으로 번져요. 용암칸은 불 연쇄만 건너요.")
-	guide_el(p2, "water", "물 = 말 밀기 · 적시기", "버틴 말은 1칸 밀려나요. 물이 지나간 칸은 젖고, 물 연쇄만 물칸을 건너요.")
-	guide_el(p2, "elec", "전기 = 한 번에", "전선이나 젖은 길에 닿으면 이어진 곳 전체에 한 번에 퍼져요.")
+	clip_view(p2, [
+		["fire", "불 = 번짐", Rules.EL.fire.c, "장작에 닿으면 이어진 장작을 타고 번지고, 옆 칸의 말도 태워요. 용암칸은 불 연쇄만 건너요."],
+		["water", "물 = 밀기", Rules.EL.water.c, "버틴 말은 1칸 밀려나 뒤의 도미노를 쳐요. 지나간 칸은 젖고, 물 연쇄만 물칸을 건너요."],
+		["elec", "전기 = 한 번에", Rules.EL.elec.c, "전선이나 젖은 길에 닿으면 이어진 곳 전체에 한꺼번에 번개가 쳐요."],
+	])
 	guide_el(p2, "", "무속성", "앞에서 온 속성을 그대로 전해요. 불과 물이 만나면 증기가 되어 속성이 사라져요.")
 	p2.add_child(small_wide("약점 속성에 맞으면 피해 2, 면역 속성이면 피해 0이에요."))
-	# 적
+	# 적: 쓰러지는 모양 장면 + 적 카드
 	var p3 := guide_scroll(v)
+	clip_view(p3, [
+		["pawn", "폰", Color("#f6f1e7"), "쓰러지며 맞은 쪽 앞 1칸을 쳐요."],
+		["bishop", "비숍", Color("#f6f1e7"), "반으로 쪼개져 앞 대각선 두 칸을 각각 쳐요."],
+		["knight", "나이트", Color("#f6f1e7"), "반으로 쪼개져 L자 두 칸을 쳐요. 벽·구멍은 못 넘어요."],
+		["rook", "룩", Color("#f6f1e7"), "맞은 쪽으로 미끄러져 처음 부딪힌 것을 쳐요."],
+	])
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 6)
@@ -1207,6 +1220,71 @@ func build_guide() -> void:
 	for k in Rules.FOES:
 		guide_foe(grid, k)
 	guide_pages = [p1.get_parent(), p2.get_parent(), p3.get_parent()]
+
+# 가이드 장면: art/guide/<이름>.png (240x120 칸 8열, 초당 15장, tests/clip.gd 로 찍음)
+const CLIP_W := 240
+const CLIP_H := 120
+const CLIP_N := {fire = 70, water = 73, elec = 61, pawn = 58, bishop = 63, knight = 63, rook = 67}
+var guide_clips := []   # [TextureRect, 이름, 시작 시각]
+
+func clip_view(parent: Node, items: Array) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	parent.add_child(row)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 3)
+	left.custom_minimum_size = Vector2(176, 0)
+	row.add_child(left)
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 2)
+	row.add_child(right)
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", pix_box(STONE, Vector2(2, 2)))
+	right.add_child(frame)
+	var tr := TextureRect.new()
+	tr.custom_minimum_size = Vector2(CLIP_W, CLIP_H)
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.stretch_mode = TextureRect.STRETCH_KEEP
+	var at := AtlasTexture.new()
+	tr.texture = at
+	frame.add_child(tr)
+	var desc := Label.new()
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.custom_minimum_size = Vector2(176, 0)
+	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	desc.add_theme_color_override("font_color", Color("#d8d4c8"))
+	var entry := [tr, "", 0.0]
+	guide_clips.append(entry)
+	var btns := []
+	var pick := func(i: int):
+		var it: Array = items[i]
+		at.atlas = load("res://art/guide/%s.png" % it[0])
+		entry[1] = it[0]
+		entry[2] = clock
+		desc.text = it[3]
+		for k in btns.size():
+			for st in ["normal", "hover", "pressed"]:
+				btns[k].add_theme_stylebox_override(st, pix_box(GOLD if k == i else WOOD))
+			for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
+				btns[k].add_theme_color_override(fc, Color("#2a1a00") if k == i else Color("#f6f1e7"))
+	for i in items.size():
+		var b := mk_btn(items[i][1], func(): pick.call(i), left)
+		b.custom_minimum_size = Vector2(176, 22)
+		btns.append(b)
+	left.add_child(desc)
+	pick.call(0)
+
+func update_guide_clips() -> void:
+	if guide == null or not guide.visible:
+		return
+	for c in guide_clips:
+		if c[1] == "":
+			continue
+		var n: int = CLIP_N.get(c[1], 60)
+		# 끝 장면에서 1초 멈췄다가 처음부터 다시
+		var f := int((clock - c[2]) / 1000.0 * 15.0) % (n + 15)
+		f = mini(f, n - 1)
+		(c[0].texture as AtlasTexture).region = Rect2((f % 8) * CLIP_W, (f / 8) * CLIP_H, CLIP_W, CLIP_H)
 
 func guide_scroll(parent: Node) -> VBoxContainer:
 	var sc := ScrollContainer.new()
@@ -1665,6 +1743,7 @@ func gacha(mode: String) -> void:
 func _process(delta: float) -> void:
 	clock += delta * 1000.0
 	update_curtain()
+	update_guide_clips()
 	if map.is_empty():
 		return
 	var now := clock
@@ -1723,6 +1802,15 @@ func chain_focus(at: float):
 			var p = board.enemy_pos(e, at, true)
 			sum += Vector3(p.x + 0.5, 0.4, p.y + 0.5) * 1.5
 			n += 1.5
+	# 굴러가는 구슬도 따라감 (굴러가는 동안 + 멈춘 뒤 조금)
+	for i in map.balls.size():
+		var b: Dictionary = map.balls[i]
+		if not b.has("path") or b.path.size() < 2 or i >= board.ball_nodes.size():
+			continue
+		if at >= b.path[0].t and at < b.path[-1].t + 0.4:
+			var bp: Vector3 = board.ball_nodes[i].position
+			sum += Vector3(bp.x, 0.3, bp.z) * 2
+			n += 2
 	if n == 0:
 		return null
 	return sum / n
