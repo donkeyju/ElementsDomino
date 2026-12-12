@@ -384,6 +384,22 @@ class Sim:
 				out.efalls[idx].merge({mode = "slide", to = d, tc = tc, brk = tc + 0.2}, true)
 				out.maxT = maxf(out.maxT, tc + 1.0)
 				return
+		if (pc_of(e) == "bishop" or pc_of(e) == "knight") and not cells.is_empty():
+			# 두 갈래로 치는 말: 반으로 쪼개져 두 조각이 각자 자기 칸으로 밀려가 침
+			#  칠 것이 있으면 그 앞에서 부딪히고, 빈 칸이면 그 칸까지 미끄러져 가서 부서짐
+			var tc := t + 0.45
+			var halves := []
+			for a in cells:
+				var occ := live_at(p.x + a.x, p.y + a.y) or wall_at(p.x + a.x, p.y + a.y, tc)
+				var av := Vector2(a)
+				halves.append({to = av * ((av.length() - 0.5) / av.length() if occ else 1.0)})
+			for a in cells:
+				touch(p.x, p.y, p.x + a.x, p.y + a.y, el, t, 0.45, false)
+			if halves.size() == 1:
+				halves.append({to = Vector2.ZERO})   # 한쪽이 막힌 나이트: 남은 반쪽은 제자리에서 넘어짐
+			out.efalls[idx].merge({mode = "split", halves = halves, tc = tc, brk = tc + 0.2}, true)
+			out.maxT = maxf(out.maxT, tc + 1.0)
+			return
 		var contact := false
 		var live := false
 		for a in cells:
@@ -823,6 +839,9 @@ class Sim:
 				e.brk = ef.brk
 				if ef.mode == "slide":
 					e.fto = ef.to
+					e.ftc = ef.tc
+				if ef.mode == "split":
+					e.fhalves = ef.halves
 					e.ftc = ef.tc
 		return out
 
