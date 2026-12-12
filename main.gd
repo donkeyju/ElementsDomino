@@ -794,8 +794,15 @@ func refresh_levels() -> void:
 		b.add_theme_color_override("font_disabled_color", Color("#6e6874"))
 		var idx := i
 		var num := k + 1
-		b.pressed.connect(func(): go(func(): start_level(idx)))
-		b.mouse_entered.connect(func(): title_info.text = "%d. %s (%dx%d)" % [num, Rules.LEVELS[idx].n, Rules.LEVELS[idx].W, Rules.LEVELS[idx].H])
+		b.pressed.connect(func(): go(func(): start_level(idx), "piece"))
+		var LL: Dictionary = Rules.LEVELS[idx]
+		var size_txt := ""
+		if LL.has("W"):
+			size_txt = " (%dx%d)" % [LL.W, LL.H]
+		elif LL.has("map"):
+			var rows: Array = LL.map
+			size_txt = " (%dx%d)" % [String(rows[0]).length(), rows.size()]
+		b.mouse_entered.connect(func(): title_info.text = "%d. %s%s" % [num, LL.get("n", ""), size_txt])
 		title_grid.add_child(b)
 	title_info.text = "모은 별 %d/%d · 별: 전멸, 한 번에, 목표 개수 이하" % [total, ls.size() * 3]
 
@@ -847,23 +854,49 @@ func refresh_themes() -> void:
 	themes_hint.text = "다음 테마는 앞 테마의 보스를 깨면 열려요."
 
 # =====================================================================
-# 도미노 화면 전환: 화면 높이만 한 도미노가 왼쪽부터 '탁탁탁' 서서 화면을 덮고,
-# 그 사이 다음 화면으로 바꾼 뒤, 도미노들이 오른쪽으로 '촤르륵' 쓰러지며 새 화면이 드러남
+# 화면 전환 (저주받은 보드게임 컨셉), 세 가지:
+#  "flip"  평소: 누른 곳부터 체스판 칸이 물결처럼 뒤집히며 덮었다가, 다시 뒤집히며 새 화면이 드러남
+#  "box"   Game Start: 낡은 보드게임 상자 뚜껑이 '쿵' 닫혔다가 위로 열림
+#  "piece" 스테이지 입장: 거대한 체스말 그림자가 화면 쪽으로 '쿵' 쓰러져 덮고, 먼지가 걷히며 판이 나타남
+# 공통 흐름: 덮기(tr_cover ms) → 다음 화면으로 바꾸기(cb) → 걷기(tr_open ms)
 # =====================================================================
-const TR_N := 8          # 도미노 개수
-const TR_COVER := 360.0  # 덮는 데 걸리는 시간(ms)
-const TR_FALL := 240.0   # 도미노 하나가 쓰러지는 시간(ms)
+const TR_CELL := 30.0            # 체스판 한 칸 크기 (480x270 화면이 16x9칸)
+const TR_FLIP := 110.0           # 칸 하나가 뒤집히는 시간(ms)
+const TR_WAVE := 16.0            # 물결이 한 칸 퍼지는 데 걸리는 시간(ms)
+const TR_DARK := Color(0.10, 0.075, 0.06)
+const TR_LIGHT := Color(0.24, 0.18, 0.13)
+const TR_GOLD := Color(0.66, 0.52, 0.30)
 var curtain: Control
 var tr_t0 := -1.0
 var tr_cb = null
-var tr_clicks := 0
+var tr_kind := "flip"
+var tr_org := Vector2.ZERO       # 물결이 시작되는 곳(누른 자리)
+var tr_cover := 360.0
+var tr_open := 360.0
+var tr_sounds := {}              # 이미 낸 소리 (한 번씩만)
 
-func go(cb: Callable) -> void:
+func go(cb: Callable, kind := "flip") -> void:
 	if tr_t0 >= 0:
 		return
 	tr_t0 = clock
 	tr_cb = cb
-	tr_clicks = 0
+	tr_kind = kind
+	tr_sounds = {}
+	tr_org = curtain.get_local_mouse_position()
+	match kind:
+		"flip":
+			# 가장 먼 칸까지 물결이 닿는 시간 + 뒤집히는 시간
+			var far := 0.0
+			for c in [Vector2.ZERO, Vector2(curtain.size.x, 0), Vector2(0, curtain.size.y), curtain.size]:
+				far = maxf(far, tr_org.distance_to(c) / TR_CELL)
+			tr_cover = far * TR_WAVE + TR_FLIP
+			tr_open = tr_cover
+		"box":
+			tr_cover = 330.0 + 180.0     # 떨어져 닫힘 + 쿵 하고 잠깐 멈춤
+			tr_open = 420.0
+		"piece":
+			tr_cover = 520.0 + 140.0
+			tr_open = 650.0
 	curtain.visible = true
 	curtain.mouse_filter = Control.MOUSE_FILTER_STOP
 
@@ -877,22 +910,45 @@ func build_curtain() -> void:
 	curtain.draw.connect(_draw_curtain)
 	layer.add_child(curtain)
 
-# 매 프레임: 덮기가 끝나면 화면을 바꾸고, 다 쓰러지면 끝
+func tr_sound(key: String, f: Callable) -> void:
+	if not tr_sounds.has(key):
+		tr_sounds[key] = true
+		f.call()
+
+func tr_thud() -> void:
+	sfx.beep(85, 0.35, "tri", 0.5)
+	sfx.beep(55, 0.25, "square", 0.05)
+
+# 매 프레임: 소리, 덮기가 끝나면 화면 바꾸기, 다 걷히면 끝
 func update_curtain() -> void:
 	if tr_t0 < 0:
 		return
 	var q := clock - tr_t0
-	var step := TR_COVER / TR_N
-	# 도미노가 하나 설 때마다 '딸깍'
-	var stood := mini(TR_N, int(q / step) + 1)
-	while tr_clicks < stood:
-		sfx.beep(380 + tr_clicks * 30, 0.03, "square", 0.035)
-		tr_clicks += 1
-	if q >= TR_COVER + 40 and tr_cb != null:
+	match tr_kind:
+		"flip":
+			# 물결이 퍼지는 동안 '타닥타닥' (칸 수만큼 다 내면 시끄러워서 몇 번만)
+			for i in 5:
+				if q > i * tr_cover / 5.0:
+					tr_sound("f%d" % i, func(): sfx.beep(300 + i * 40, 0.03, "square", 0.03))
+			if q > tr_cover + 40:
+				for i in 3:
+					if q > tr_cover + 40 + i * tr_open / 4.0:
+						tr_sound("o%d" % i, func(): sfx.beep(520 - i * 50, 0.03, "square", 0.025))
+		"box":
+			if q > 330:
+				tr_sound("thud", tr_thud)
+			if q > tr_cover + 60:
+				tr_sound("creak", func(): sfx.beep(180, 0.2, "tri", 0.12))
+		"piece":
+			if q > 60:
+				tr_sound("creak", func(): sfx.beep(140, 0.3, "tri", 0.1))
+			if q > 520:
+				tr_sound("thud", tr_thud)
+	if q >= tr_cover and tr_cb != null:
 		var cb: Callable = tr_cb
 		tr_cb = null
 		cb.call()
-	if q > TR_COVER + 80 + TR_N * 40 + TR_FALL:
+	if q > tr_cover + tr_open:
 		tr_t0 = -1.0
 		curtain.visible = false
 		curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -901,38 +957,188 @@ func update_curtain() -> void:
 func _draw_curtain() -> void:
 	if tr_t0 < 0:
 		return
-	var vp := curtain.size
 	var q := clock - tr_t0
-	var w := ceilf(vp.x / TR_N)
-	var h := vp.y + 4
-	var step := TR_COVER / TR_N
-	for i in TR_N:
-		var x0 := i * w
-		var a := 0.0      # 쓰러진 각도
-		var dy := 0.0     # 위에서 떨어져 내려오는 양
-		var al := 1.0
-		var ts := i * step
-		if q < ts:
-			continue
-		if q < ts + 90:
-			var r := (q - ts) / 90.0
-			dy = -h * (1.0 - r) * (1.0 - r)
-		var tf := TR_COVER + 80 + i * 40   # 쓰러지기 시작하는 때 (왼쪽부터 차례로)
-		if q > tf:
-			var r2 := clampf((q - tf) / TR_FALL, 0.0, 1.0)
-			a = PI / 2 * r2 * r2
-			al = clampf((1.0 - r2) * 2.5, 0.0, 1.0)
-		# 오른쪽 아래 모서리를 축으로 오른쪽으로 쓰러짐
-		var pivot := Vector2(x0 + w, vp.y + 2)
-		curtain.draw_set_transform(pivot, a, Vector2.ONE)
-		var r := Rect2(Vector2(-w, -h + dy), Vector2(w, h))
-		curtain.draw_rect(r, Color(0.11, 0.06, 0.03, al))
-		curtain.draw_rect(r.grow(-2), Color(0.94, 0.9, 0.82, al))
-		curtain.draw_rect(Rect2(r.position + Vector2(2, h - 10), Vector2(w - 4, 8)), Color(0.78, 0.72, 0.62, al))
-		curtain.draw_rect(Rect2(r.position + Vector2(6, h / 2 - 1), Vector2(w - 12, 2)), Color(0.11, 0.06, 0.03, al * 0.8))
-		for pp in [Vector2(0.5, 0.25), Vector2(0.5, 0.72)]:
-			curtain.draw_rect(Rect2(r.position + Vector2(w * pp.x - 3, h * pp.y - 3), Vector2(6, 6)), Color(0.11, 0.06, 0.03, al))
-	curtain.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	match tr_kind:
+		"flip": _draw_flip(q)
+		"box": _draw_box(q)
+		"piece": _draw_piece(q)
+
+# 흔들림: 쿵 한 뒤 잠깐 화면이 덜컹 (정수 칸으로 움직여 도트가 번지지 않게)
+func tr_shake(q: float, at: float, amp: float) -> Vector2:
+	var r := (q - at) / 220.0
+	if r < 0.0 or r > 1.0:
+		return Vector2.ZERO
+	var k := amp * (1.0 - r)
+	return Vector2(roundf(sin(q * 0.11) * k), roundf(cos(q * 0.083) * k * 0.6))
+
+# --- 체스판 칸 뒤집기 ---
+func _draw_flip(q: float) -> void:
+	var vp := curtain.size
+	var nx := int(ceilf(vp.x / TR_CELL))
+	var ny := int(ceilf(vp.y / TR_CELL))
+	var opening := q >= tr_cover
+	var qq := q - tr_cover if opening else q
+	for j in ny:
+		for i in nx:
+			var p := Vector2(i * TR_CELL, j * TR_CELL)
+			var d := (p + Vector2(TR_CELL, TR_CELL) / 2).distance_to(tr_org) / TR_CELL
+			var r := clampf((qq - d * TR_WAVE) / TR_FLIP, 0.0, 1.0)
+			# 덮을 땐 0→1 (칸이 뒤집혀 나타남), 걷을 땐 1→0 (다시 뒤집혀 사라짐)
+			var s := r if not opening else 1.0 - r
+			if s <= 0.0:
+				continue
+			# 카드처럼 가로로 납작해졌다 펴짐: 폭을 정수로 맞춤
+			var w := roundf(TR_CELL * s)
+			if w < 2:
+				continue
+			var x := p.x + roundf((TR_CELL - w) / 2)
+			var dark := (i + j) % 2 == 0
+			var col := TR_DARK if dark else TR_LIGHT
+			if s < 0.999:
+				col = col.lightened(0.25 * (1.0 - s))   # 뒤집히는 중엔 옆면이 빛을 받음
+			curtain.draw_rect(Rect2(x, p.y, w, TR_CELL), col)
+			if s >= 0.999:
+				# 칸 테두리 한 점 (아래·오른쪽 어둡게, 위·왼쪽 밝게) 로 돌판 느낌
+				curtain.draw_rect(Rect2(x, p.y, w, 1), col.lightened(0.12))
+				curtain.draw_rect(Rect2(x, p.y + TR_CELL - 1, w, 1), col.darkened(0.35))
+				if not dark:
+					curtain.draw_rect(Rect2(x + 13, p.y + 13, 4, 4), col.darkened(0.2))
+
+# --- 보드게임 상자 뚜껑 ---
+func _draw_lid(r: Rect2) -> void:
+	var o := Color(0.05, 0.035, 0.03)
+	curtain.draw_rect(r, o)
+	var inner := r.grow(-3)
+	curtain.draw_rect(inner, Color(0.20, 0.13, 0.09))
+	# 닳은 결: 가로 줄무늬 몇 개
+	for k in 9:
+		var y := inner.position.y + 14 + k * 28
+		curtain.draw_rect(Rect2(inner.position.x, y, inner.size.x, 1), Color(0.16, 0.10, 0.07))
+	# 금색 테두리 띠와 모서리 쇠장식
+	curtain.draw_rect(Rect2(inner.position + Vector2(8, 8), inner.size - Vector2(16, 16)), TR_GOLD, false, 2)
+	curtain.draw_rect(Rect2(inner.position + Vector2(13, 13), inner.size - Vector2(26, 26)), TR_GOLD.darkened(0.5), false, 1)
+	for c in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
+		var cp: Vector2 = inner.position + (inner.size - Vector2(18, 18)) * c
+		curtain.draw_rect(Rect2(cp, Vector2(18, 18)), Color(0.36, 0.30, 0.24))
+		curtain.draw_rect(Rect2(cp + Vector2(7, 7), Vector2(4, 4)), Color(0.12, 0.10, 0.08))
+	# 가운데: 체스판 문양 + 제목
+	var mid := r.get_center()
+	for j in 4:
+		for i in 4:
+			var cc := TR_GOLD if (i + j) % 2 == 0 else Color(0.12, 0.08, 0.06)
+			curtain.draw_rect(Rect2(mid + Vector2(-24 + i * 12, -88 + j * 12), Vector2(12, 12)), cc)
+	var font: Font = font_bold
+	for k in 2:
+		var txt: String = ["Elements", "Domino"][k]
+		var fs := 36
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var pos := Vector2(roundf(mid.x - tw / 2), roundf(mid.y + 2 + k * 40))
+		curtain.draw_string(font, pos + Vector2(0, 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.8))
+		curtain.draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TR_GOLD.lightened(0.2))
+
+func _draw_box(q: float) -> void:
+	var vp := curtain.size
+	var full := Rect2(Vector2(-6, -6), vp + Vector2(12, 12))
+	if q < 330:
+		# 위에서 크게 내려오며 닫힘 (점점 작아져 화면에 딱 맞음) + 아래 그림자가 짙어짐
+		var r := q / 330.0
+		var e := r * r
+		curtain.draw_rect(Rect2(Vector2.ZERO, vp), Color(0, 0, 0, 0.55 * e))
+		var sc := 1.35 - 0.35 * e
+		var sz := full.size * sc
+		var lr := Rect2((vp - sz) / 2 + Vector2(0, -vp.y * 0.25 * (1.0 - e)), sz)
+		lr.position = lr.position.round()
+		lr.size = lr.size.round()
+		_draw_lid(lr)
+	elif q < tr_cover:
+		var sh := tr_shake(q, 330, 4)
+		_draw_lid(Rect2(full.position + sh, full.size))
+		# 쿵 할 때 가장자리에서 먼지가 퍼짐
+		_draw_dust(q - 330, vp, 0.6)
+	else:
+		# 뚜껑이 위로 열리며 살짝 기울어짐
+		var r2 := clampf((q - tr_cover) / tr_open, 0.0, 1.0)
+		var e2 := r2 * r2
+		curtain.draw_rect(Rect2(Vector2.ZERO, vp), Color(0, 0, 0, 0.55 * (1.0 - r2)))
+		curtain.draw_set_transform(Vector2(0, roundf(-vp.y * 1.15 * e2)), -0.12 * e2, Vector2.ONE)
+		_draw_lid(full)
+		curtain.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+
+# 먼지: 화면 아래쪽에서 도트 알갱이가 퍼지며 사라짐 (같은 순서로 나오게 정해진 난수)
+func _draw_dust(t: float, vp: Vector2, amount: float) -> void:
+	var r := clampf(t / 600.0, 0.0, 1.0)
+	if r >= 1.0:
+		return
+	var n := int(70 * amount)
+	for k in n:
+		var h1 := fposmod(sin(k * 12.9898) * 43758.5453, 1.0)
+		var h2 := fposmod(sin(k * 78.233) * 12543.137, 1.0)
+		var h3 := fposmod(sin(k * 39.425) * 24634.633, 1.0)
+		var x0 := h1 * vp.x
+		var y0 := vp.y - h2 * 30.0
+		var dir := Vector2((h1 - 0.5) * 2.0, -0.4 - h3)
+		var p := Vector2(x0, y0) + dir * 70.0 * (1.0 - (1.0 - r) * (1.0 - r))
+		var sz := 2.0 + floorf(h3 * 3.0)
+		curtain.draw_rect(Rect2(p.round(), Vector2(sz, sz)), Color(0.55, 0.50, 0.44, 0.75 * (1.0 - r)))
+
+# --- 거대한 체스말(킹) 그림자: 네모 블록을 쌓아 만든 실루엣 ---
+# 단위 하나 = 1, 바닥 가운데가 (0,0), 위가 -y
+const KING_SHAPE := [
+	Rect2(-9, -2, 18, 2), Rect2(-8, -4, 16, 2), Rect2(-6, -6, 12, 2),     # 받침
+	Rect2(-4, -16, 8, 10), Rect2(-5, -18, 10, 2),                          # 몸통, 띠
+	Rect2(-3, -22, 6, 4), Rect2(-5, -24, 10, 2), Rect2(-6, -26, 12, 2),    # 목, 왕관
+	Rect2(-1, -31, 2, 5), Rect2(-3, -29.5, 6, 2),                          # 십자가
+]
+
+func _draw_king(base: Vector2, unit: float, col: Color, rim: Color) -> void:
+	for rr in KING_SHAPE:
+		var r: Rect2 = rr
+		var a := Rect2(base + r.position * unit, r.size * unit)
+		a.position = a.position.round()
+		a.size = a.size.round()
+		curtain.draw_rect(a.grow(1), rim)
+	for rr in KING_SHAPE:
+		var r: Rect2 = rr
+		var a := Rect2(base + r.position * unit, r.size * unit)
+		a.position = a.position.round()
+		a.size = a.size.round()
+		curtain.draw_rect(a, col)
+
+func _draw_piece(q: float) -> void:
+	var vp := curtain.size
+	var col := Color(0.035, 0.03, 0.04)
+	if q < 520:
+		# 1) 화면 안쪽 멀리 서 있던 말이 흔들리다 (0~200ms)
+		# 2) 화면 쪽으로 쓰러짐: 위쪽이 다가오며 점점 커져 화면을 덮음
+		var dim := clampf(q / 300.0, 0.0, 1.0)
+		curtain.draw_rect(Rect2(Vector2.ZERO, vp), Color(0, 0, 0, 0.35 * dim))
+		var r := clampf((q - 160.0) / 360.0, 0.0, 1.0)
+		var e := r * r * r
+		var wob := sin(q * 0.05) * 0.06 * (1.0 - r) * (1.0 if q < 200 else 0.4)
+		var unit := 4.0 * pow(18.0, e)                     # 다가올수록 기하급수로 커짐
+		var base := Vector2(vp.x / 2, vp.y - 6 + e * vp.y * 1.4)  # 쓰러지며 아래로 내려감(머리가 화면 쪽으로)
+		curtain.draw_set_transform(base, wob, Vector2.ONE)
+		_draw_king(Vector2.ZERO, unit, col, TR_GOLD.darkened(0.45))
+		curtain.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		if r > 0.8:
+			curtain.draw_rect(Rect2(Vector2.ZERO, vp), Color(col, (r - 0.8) / 0.2))
+	elif q < tr_cover:
+		var sh := tr_shake(q, 520, 5)
+		curtain.draw_rect(Rect2(sh - Vector2(8, 8), vp + Vector2(16, 16)), col)
+	else:
+		# 먼지가 걷히며 판이 나타남: 어둠이 옅어지고 먼지 알갱이가 흩어짐
+		var t := q - tr_cover
+		var r2 := clampf(t / tr_open, 0.0, 1.0)
+		curtain.draw_rect(Rect2(Vector2.ZERO, vp), Color(col, 1.0 - r2 * r2 * (3.0 - 2.0 * r2)))
+		var n := 90
+		for k in n:
+			var h1 := fposmod(sin(k * 12.9898) * 43758.5453, 1.0)
+			var h2 := fposmod(sin(k * 78.233) * 12543.137, 1.0)
+			var h3 := fposmod(sin(k * 39.425) * 24634.633, 1.0)
+			var p := Vector2(h1 * vp.x, h2 * vp.y) + Vector2((h3 - 0.5) * 60.0, -30.0 - h3 * 40.0) * r2
+			var sz := 2.0 + floorf(h3 * 3.0)
+			var a := clampf(1.0 - r2 * 1.1, 0.0, 1.0) * (0.4 + 0.5 * h2)
+			curtain.draw_rect(Rect2(p.round(), Vector2(sz, sz)), Color(0.62, 0.56, 0.48, a))
 
 # =====================================================================
 # 게임 가이드: 탭 3개 (조작 / 속성 / 적)
@@ -1177,7 +1383,7 @@ func build_title() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 6)
 	mv.add_child(gap)
-	var gs := mk_btn("Game Start", func(): go(func(): show_screen("intro")), mv)
+	var gs := mk_btn("Game Start", func(): go(func(): show_screen("intro"), "box"), mv)
 	gs.custom_minimum_size = Vector2(0, 32)
 	gs.add_theme_stylebox_override("normal", pix_box(GOLD))
 	gs.add_theme_stylebox_override("hover", pix_box(GOLD_H))
@@ -1232,7 +1438,7 @@ func build_title() -> void:
 		"체력 5, 남은 적만큼 줄어요",
 		"코인으로 캡슐을 뽑아 가방을 키워요",
 		"매번 다른 판",
-	], func(): go(new_run))
+	], func(): go(new_run, "piece"))
 	var back := mk_btn("← 처음 화면", func(): show_screen("menu"), modes_box)
 	back.position = Vector2(8, 5)
 	var mh := shadow_label("모드 선택", Color("#ffd23f"))

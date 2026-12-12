@@ -25,6 +25,11 @@ func _ready() -> void:
 func _process(_d: float) -> void:
 	f += 1
 	if clicks.has(f):
+		var mv := InputEventMouseMotion.new()
+		mv.position = clicks[f] * (Vector2(DisplayServer.window_get_size()) / Vector2(480, 270))
+		mv.global_position = mv.position
+		Input.parse_input_event(mv)
+		Input.warp_mouse(mv.position)
 		for pr in [true, false]:
 			var e := InputEventMouseButton.new()
 			e.button_index = MOUSE_BUTTON_LEFT
