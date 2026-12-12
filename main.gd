@@ -6,6 +6,7 @@ extends Node
 
 const STEP := 560.0    # 연쇄 1박자 = 0.56초
 const COST := 4        # 블럭 더 뽑기 값
+const MSG_H := 18      # 판 위 안내 띠 줄 높이 (띠가 판을 가리지 않게 판은 그 아래에 맞춤)
 const LEFT_W := 112    # 왼쪽 도구 패널 너비(도트). 사용자 요청: 판이 가려지지 않게 UI를 모두 왼쪽 세로 줄로
 const SIDE_W := 220    # 오른쪽 메뉴 패널 너비
 const CHAIN_SIZE := 4.2  # 연쇄 따라가기 때 화면 세로에 보이는 칸 수 (작을수록 크게 보임)
@@ -70,7 +71,22 @@ var title_head: Label
 var flash_rect: ColorRect
 var flash_t := -1.0      # 하얗게 밝아지기 시작한 때
 var menu_yaw := 0.0
-var title_grid: GridContainer
+var title_grid: HBoxContainer
+var lv_strip: Control
+var lv_board: Control
+var lv_token: TextureRect
+var lv_pos: Array = []       # 칸마다 판 안 위치(가운데)
+var lv_cur := -1             # 내 말이 서 있는 칸 (판 안 순서)
+var lv_last := {}            # 테마별로 마지막에 말이 서 있던 칸 (깨고 돌아오면 거기서 폴짝)
+var lv_bob: Tween
+const LV_T := 46             # 판 칸 크기
+var lv_page := 0
+var lv_drag := {}          # 넘기기: {x = 누른 곳, off = 그때 위치, moved = 끌었는지}
+var lv_dots: Label
+const LV_W := 96          # 스테이지 칸 크기
+const LV_H := 116
+const LV_GAP := 8
+const LV_PER := 4          # 한 쪽에 보이는 칸 수
 var title_info: Label
 
 # ----- 노드 -----
@@ -92,6 +108,7 @@ var push_btn: Button
 var side: PanelContainer
 var side_btn: Button
 var cam_btn: Button
+var cam_box: VBoxContainer   # 판 오른쪽 아래에 떠 있는 시점 버튼들
 var bag_list: GridContainer
 var bag_sub: Label
 var relic_lbl: Label
@@ -211,11 +228,11 @@ func start_stage() -> void:
 	if hand.size() < 2:
 		add_piece("n", "")
 		add_piece("n", "")
-		note = " 도미노가 모자라서 기본 도미노 2개를 지원받았어요."
+		note = " 도미노 부족: 기본 도미노 2개 지원"
 	if stage == 9 and hand.size() < 8:
 		while hand.size() < 8:
 			add_piece("n", "")
-		note += " 보스전이라 기본 도미노를 8개까지 채워 줬어요."
+		note += " 보스전: 기본 도미노 8개까지 채움"
 	# 테마 판에는 테마 속성 도미노를 최소 1개 보장
 	var th: String = Rules.STAGES[stage - 1].th
 	# 노말 테마는 기본 블럭만 쓰니까, 기본 블럭이 4개보다 적으면 채워 줌
@@ -224,11 +241,11 @@ func start_stage() -> void:
 		if nb < 4:
 			for j in 4 - nb:
 				add_piece("n", "")
-			note += " 노말 테마라 기본 블럭을 %d개 받았어요." % (4 - nb)
+			note += " 노말 테마: 기본 블럭 %d개 받음" % (4 - nb)
 	var te: String = Rules.THE.get(th, "")
 	if te != "" and not hand.any(func(p): return p.el == te):
 		add_piece("n", te)
-		note += " %s 테마라 %s 도미노 1개를 받았어요." % [Rules.TNAME[th], Rules.EL[te].n]
+		note += " %s 테마: %s 도미노 1개 받음" % [Rules.TNAME[th], Rules.EL[te].n]
 	sort_hand()
 	map = Rules.gen(stage, hand, relics)
 	var bs = null
@@ -239,9 +256,9 @@ func start_stage() -> void:
 		var names := []
 		for x in bs.cyc:
 			names.append(Rules.EL[x].n)
-		begin_map("보스 등장! 왕 큐브 체력 %d. 약점이 맞을 때마다 %s 순서로 바뀌어요.%s" % [bs.hp, "→".join(names), note])
+		begin_map("보스 등장! 체력 %d · 약점이 %s 순서로 바뀜%s" % [bs.hp, "→".join(names), note])
 	else:
-		begin_map("스테이지 %d · %s. %s%s" % [stage, Rules.TNAME[th], Rules.THINT[th], note])
+		begin_map(note.strip_edges())   # 테마 설명 글은 뺌 (튜토리얼에서만 설명)
 
 # 스테이지 모드: 정해진 맵과 정해진 가방으로 시작
 func start_level(i: int) -> void:
@@ -262,7 +279,7 @@ func start_level(i: int) -> void:
 			x.p = hand[x.pi]
 	var L: Dictionary = Rules.LEVELS[i]
 	cur_theme = Rules.group_of(i)
-	begin_map("스테이지 %d · %s. %s" % [i + 1, L.n, L.tip])
+	begin_map(L.tip if L.get("tm", "") == "tutorial" else "")   # 안내 글은 튜토리얼 판에서만
 
 # 정답에 쓰인 내 도미노 수 (별 목표)
 func par() -> int:
@@ -303,9 +320,9 @@ func reset_stage() -> void:
 	board.build_dynamic()
 	board.build_trail([])
 	if mode == "stage":
-		say("처음 상태로 되돌렸어요.")
+		say("처음 상태로 되돌림")
 	else:
-		say("처음 상태로 되돌렸어요. 체력 -1. (이번 판에 뽑은 캡슐과 코인도 판 시작 때로 돌아가요)")
+		say("처음 상태로 되돌림 · 체력 -1 (캡슐·코인도 판 시작 때로)")
 	ui()
 
 # 다시 하기 (스테이지 모드는 공짜, 도전 모드는 체력 -1)
@@ -328,7 +345,7 @@ func take_back(d: Dictionary) -> void:
 	hand.append(d.p)
 	sort_hand()
 	sel_key = pk(d.p)
-	say(Rules.pname(d.p) + "를 손패로 되돌렸어요.")
+	say(Rules.pname(d.p) + " 손패로 되돌림")
 	board.build_dynamic()
 	ui()
 
@@ -344,7 +361,7 @@ func click_cell(x: int, y: int, dir) -> void:
 	var c: Dictionary = map.cells[y * map.W + x]
 	var d = dom_at(x, y)
 	if d and d.get("fixed", false):
-		return say("회색 도미노는 맵에 처음부터 깔린 도미노예요. 옮기거나 돌릴 수 없어요.")
+		return say("회색 도미노는 고정 · 옮기기·돌리기 불가")
 	if d:
 		if typeof(dir) == TYPE_STRING:
 			d.dir = (d.dir + 1) % 8
@@ -360,33 +377,33 @@ func click_cell(x: int, y: int, dir) -> void:
 	if dir != null:
 		set_dir(dir)
 	match c.t:
-		"hole": return say("구멍에는 세울 수 없어요. 2칸 도미노로 넘어가 보세요.")
-		"rock": return say("바위 위에는 세울 수 없어요.")
-		"water": return say("물칸에는 세울 수 없어요. 초록 연잎에는 세울 수 있어요.")
-		"lava": return say("용암칸에 세우면 녹아요. 불 연쇄만 건너가요.")
-		"wood": return say("나무더미에는 세울 수 없어요. 불이 닿으면 타면서 번져요.")
-		"mir": return say("반사벽에는 세울 수 없어요. 구슬만 튕기고, 도미노 연쇄는 막혀요.")
-		"door": return say("닫힌 문이에요. 버튼이 눌리면 열려서 빈 바닥이 돼요. 2칸 도미노·구슬·룩이 지나가요.")
-		"sw": return say("버튼 위에는 세울 수 없어요. 도미노가 쓰러져 닿거나 구슬·룩이 지나가면 눌려요.")
+		"hole": return say("구멍엔 세우기 불가 · 2칸 도미노로 넘기")
+		"rock": return say("바위 위엔 세우기 불가")
+		"water": return say("물칸엔 세우기 불가 · 연잎 위는 가능")
+		"lava": return say("용암칸엔 세우기 불가 · 불 연쇄만 건넘")
+		"wood": return say("나무더미엔 세우기 불가 · 불이 닿으면 번짐")
+		"mir": return say("반사벽엔 세우기 불가 · 구슬만 튕김")
+		"door": return say("닫힌 문 · 버튼이 눌리면 열림")
+		"sw": return say("버튼 위엔 세우기 불가 · 쳐서 누르기")
 	for e in map.enemies:
 		if not e.get("dead", false) and e.x == x and e.y == y:
-			return say("적이 있는 칸이에요.")
+			return say("적이 있는 칸")
 	for b in map.balls:
 		if not b.get("gone", false) and b.x == x and b.y == y:
-			return say("구슬이 있는 칸이에요.")
+			return say("구슬이 있는 칸")
 	var p = sel_p()
 	if p == null:
-		return say("가방에 남은 도미노가 없어요. [블럭] 패널에서 더 뽑을 수 있어요.")
+		return say("가방에 남은 도미노 없음")
 	# 노말 테마: 속성 없는 1칸·2칸만 (2칸은 열린 문을 넘을 때 써요)
 	if map.get("theme", "") == "normal" and (p.k == "split" or p.el != ""):
-		return say("노말 테마에서는 흰색 1칸·2칸 도미노만 쓸 수 있어요.")
+		return say("노말 테마는 흰색 도미노만 사용")
 	if dir == null:
 		var ad = auto_dir(x, y)
 		if ad != null:
 			set_dir(ad)
 	map.doms.append({x = x, y = y, dir = last_dir, p = p})
 	hand.erase(p)
-	say(Rules.pname(p) + "를 세웠어요. 한 번 더 누르면 손패로 돌아와요.")
+	say(Rules.pname(p) + " 세움 · 다시 누르면 회수")
 	sfx.beep(520, 0.05, "square", 0.04)
 	board.build_dynamic()
 	ui()
@@ -421,13 +438,13 @@ func try_push() -> void:
 		return
 	var ds := push_starts()
 	if ds.is_empty():
-		return say("노란 줄무늬 밀기 칸에 도미노를 먼저 세워 주세요.")
+		return say("밀기 칸(노란 줄무늬)에 먼저 세우기")
 	pre_push = map.duplicate(true)
 	phase = "anim"
 	show_sol = false
 	board.show_solution(false)
 	run_chain(ds, false)
-	say("밀기 칸 %d곳을 한꺼번에 밀었어요!" % ds.size() if ds.size() > 1 else "밀었어요!")
+	say("")   # 밀 때는 안내 글 없음
 	ui()
 
 func replay() -> void:
@@ -546,7 +563,7 @@ func end_stage() -> void:
 	var gain := kills + (0 if left else 2) + (1 if relics.has("coin") else 0)
 	# 결과 창이 왼쪽 좁은 칸에 뜨므로 짧은 줄로 나눠 씀 (쓰러진 도미노가 사라지는 규칙은 설명 창에)
 	if left:
-		say("적이 %d 남았어요." % alive.size())
+		say("남은 적 %d" % alive.size())
 		var btns := [["결과 받기", func(): settle(left, gain)]]
 		if hp > 1:
 			btns.append(["다시 하기", retry])
@@ -573,15 +590,15 @@ func settle(left: int, gain: int) -> void:
 	ui()
 	var boss_alive = map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))
 	if hp <= 0:
-		return show_modal("게임 오버", "스테이지 %d에서 체력이 다 떨어졌어요.\n새 판은 처음 가방으로 시작해요." % stage, [["새로 시작", func():
+		return show_modal("게임 오버", "스테이지 %d에서 체력 0\n새 판은 처음 가방으로 시작" % stage, [["새로 시작", func():
 			close_modal()
 			new_run()]])
 	if stage == 9 and not boss_alive:
-		return show_modal("클리어!", "왕 큐브를 쓰러뜨렸어요. 남은 체력 %d/%d." % [hp, max_hp], [["한 번 더", func():
+		return show_modal("클리어!", "보스 처치! 남은 체력 %d/%d" % [hp, max_hp], [["한 번 더", func():
 			close_modal()
 			new_run()]])
 	if stage == 9:
-		return show_modal("보스가 버텼어요", "체력 -%d. 남은 체력 %d. 캡슐을 하나 받고 보스판에 다시 도전해요." % [left, hp], [["계속", func(): gacha("free")]])
+		return show_modal("보스 생존", "체력 -%d · 남은 체력 %d\n캡슐 하나 받고 보스판 재도전" % [left, hp], [["계속", func(): gacha("free")]])
 	gacha("free")
 
 # ----- 스테이지 모드 결과: 별 3개 -----
@@ -594,8 +611,8 @@ func end_level() -> void:
 	var pr := par()
 	var btn_list := []
 	if alive.size() > 0:
-		say("적이 %d 남았어요." % alive.size())
-		result_bar("적 %d 남음\n다시 해 보세요\n다시 하기는 공짜" % alive.size(),
+		say("남은 적 %d" % alive.size())
+		result_bar("적 %d 남음\n다시 하기 무료" % alive.size(),
 			[["다시 하기", retry], ["다시보기", replay], ["스테이지 목록", func(): show_title(true)]])
 		return
 	var got := 1
@@ -618,7 +635,7 @@ func end_level() -> void:
 	btn_list.append(["다시보기", replay])
 	if has_next:
 		btn_list.append(["목록", func(): show_title(true)])
-	result_bar("전멸!\n" + line + ("\n새 별을 얻었어요!" if (got & ~before) != 0 and before != 0 else ""), btn_list)
+	result_bar("전멸!\n" + line + ("\n새 별 획득!" if (got & ~before) != 0 and before != 0 else ""), btn_list)
 
 func star(mask: int, bit: int) -> String:
 	return "★" if mask & bit else "☆"
@@ -743,9 +760,19 @@ func update_flash() -> void:
 		if q > 850.0:
 			flash_t = -1.0
 
+# 숨은 개발자 버튼: 처음 화면 제목을 10번 누르면 이번 실행 동안 보임
+var dev_taps := 0
+var dev_btn: Button
+var dev_side_btn: Button
+func unlock_dev() -> void:
+	if dev_btn:
+		dev_btn.visible = true
+	if dev_side_btn:
+		dev_side_btn.visible = true
+
 func open_dev() -> void:
 	clear_modal("개발자")
-	add_text("시험용 도구예요.", true)
+	add_text("시험용 도구", true)
 	var row := HBoxContainer.new()
 	modal_box.add_child(row)
 	var opt := OptionButton.new()
@@ -764,7 +791,7 @@ func open_dev() -> void:
 		for i in Rules.LEVELS.size():
 			stars[i] = int(stars.get(i, 0)) | 1
 		write_save()
-		say("스테이지를 모두 열었어요."), r2)
+		say("스테이지 모두 열림"), r2)
 	mk_btn("별 기록 지우기", func():
 		stars.clear()
 		write_save(), r2)
@@ -772,51 +799,173 @@ func open_dev() -> void:
 	modal.visible = true
 
 func refresh_levels() -> void:
-	for c in title_grid.get_children():
-		c.queue_free()
+	for c in lv_board.get_children():
+		if c != lv_token:
+			c.queue_free()
 	var total := 0
 	var ls: Array = Rules.theme_levels(cur_theme)
 	title_head.text = "%s · 스테이지 고르기" % Rules.TNAME[cur_theme]
-	for k in ls.size():
+	# 뱀 모양 길: 윗줄 왼→오, 아랫줄 오→왼 (끝 칸이 보스)
+	var n := ls.size()
+	var per := ceili(n / 2.0)
+	var gap := (440.0 - 24.0) / per
+	lv_pos.clear()
+	for k in n:
+		var row := 0 if k < per else 1
+		var col := k if row == 0 else per - 1 - (k - per)
+		lv_pos.append(Vector2(12 + gap * (col + 0.5), 58 if row == 0 else 150))
+	lv_cur = -1
+	for k in n:
 		var i: int = ls[k]
 		var L: Dictionary = Rules.LEVELS[i]
 		var m: int = stars.get(i, 0)
 		total += star_n(m)
 		var ok := unlocked(i)
+		if ok and (m & 1) == 0 and lv_cur < 0:
+			lv_cur = k
+		var kind: String = L.get("kind", "")
+		var sz := LV_T + (8 if kind != "" else 0)
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(70, 46)
-		var kind: String = L.get("kind", "")
-		var head := "중간보스" if kind == "mid" else ("보스" if kind == "boss" else str(k + 1))
-		b.text = "%s\n%s" % [head, (star(m, 1) + star(m, 2) + star(m, 4)) if ok else "잠김"]
+		b.size = Vector2(sz, sz)
+		b.position = lv_pos[k] - b.size / 2.0
 		b.disabled = not ok
-		b.add_theme_stylebox_override("normal", pix_box(STONE))
-		b.add_theme_stylebox_override("hover", pix_box(STONE_H))
-		b.add_theme_stylebox_override("pressed", pix_box(STONE_P))
-		b.add_theme_stylebox_override("disabled", pix_box(STONE_D))
-		b.add_theme_color_override("font_color", Color("#ffd23f") if star_n(m) == 3 else (Color("#ff8a4a") if kind != "" else Color("#e4cfa3")))
-		b.add_theme_color_override("font_hover_color", Color("#fff0a0"))
-		b.add_theme_color_override("font_disabled_color", Color("#6e6874"))
+		var rim := GOLD if (ok and m != 0) else (WSLAB if ok else WSLAB_D)
+		b.add_theme_stylebox_override("normal", pix_box(rim))
+		b.add_theme_stylebox_override("hover", pix_box(GOLD_H if ok and m != 0 else WSLAB_H))
+		b.add_theme_stylebox_override("pressed", pix_box(PAPER))
+		b.add_theme_stylebox_override("disabled", pix_box(WSLAB_D))
+		lv_board.add_child(b)
+		if kind != "":   # 보스 칸: 체스 말 그림
+			var ic := TextureRect.new()
+			ic.texture = icon_tex("king" if kind == "boss" else "rook")
+			ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.size = Vector2(sz - 14, sz - 14)
+			ic.position = Vector2(7, 7)
+			ic.modulate = Color.WHITE if ok else Color(0.4, 0.38, 0.42)
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(ic)
+		else:
+			var num := shadow_label(str(k + 1), (Color("#2a1a00") if m != 0 else Color("#f6f1e7")) if ok else Color("#5a5560"))
+			num.add_theme_font_size_override("font_size", 24)
+			if m != 0:
+				num.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+			num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			num.size = b.size
+			num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(num)
+		if ok and m != 0:   # 칸 아래 별
+			var st := shadow_label(star(m, 1) + star(m, 2) + star(m, 4), Color("#ffd23f"))
+			st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			st.size = Vector2(sz + 20, 14)
+			st.position = lv_pos[k] + Vector2(-(sz + 20) / 2.0, sz / 2.0 + 1)
+			st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			lv_board.add_child(st)
 		var idx := i
-		var num := k + 1
-		b.pressed.connect(func(): go(func(): start_level(idx), "piece"))
-		var LL: Dictionary = Rules.LEVELS[idx]
-		var size_txt := ""
-		if LL.has("W"):
-			size_txt = " (%dx%d)" % [LL.W, LL.H]
-		elif LL.has("map"):
-			var rows: Array = LL.map
-			size_txt = " (%dx%d)" % [String(rows[0]).length(), rows.size()]
-		b.mouse_entered.connect(func(): title_info.text = "%d. %s%s" % [num, LL.get("n", ""), size_txt])
-		title_grid.add_child(b)
-	title_info.text = "모은 별 %d/%d · 별: 전멸, 한 번에, 목표 개수 이하" % [total, ls.size() * 3]
+		var kk := k
+		b.pressed.connect(func():
+			lv_last[cur_theme] = kk
+			go(func(): start_level(idx), "piece"))
+	if lv_cur < 0:   # 다 깼으면 마지막 칸, 하나도 안 열렸으면 첫 칸
+		lv_cur = n - 1 if unlocked(ls[n - 1]) else 0
+	lv_board.move_child(lv_token, -1)
+	lv_place_token()
+	lv_board.queue_redraw()
+	title_info.text = "★ %d/%d" % [total, n * 3]
+	lv_dots.text = ""
+
+# 내 말: 지난번 칸에서 지금 칸까지 한 칸씩 폴짝폴짝 이동한 뒤, 제자리에서 살짝 들썩임
+func lv_tok_at(k: int) -> Vector2:
+	return lv_pos[k] + Vector2(-13.5, -LV_T / 2.0 - 27)
+
+func lv_place_token() -> void:
+	if lv_bob:
+		lv_bob.kill()
+	var from: int = clampi(lv_last.get(cur_theme, lv_cur), 0, lv_pos.size() - 1)
+	lv_last[cur_theme] = lv_cur
+	lv_token.position = lv_tok_at(from)
+	var tw := create_tween()
+	lv_bob = tw
+	if from < lv_cur:
+		tw.tween_interval(0.35)
+		for k in range(from + 1, lv_cur + 1):
+			var a := lv_tok_at(k - 1)
+			var b := lv_tok_at(k)
+			tw.tween_method(func(t: float): lv_token.position = a.lerp(b, t) + Vector2(0, -16 * sin(PI * t)), 0.0, 1.0, 0.28)
+	tw.tween_callback(func():
+		var bt := create_tween().set_loops()
+		lv_bob = bt
+		var p := lv_tok_at(lv_cur)
+		bt.tween_property(lv_token, "position", p + Vector2(0, -3), 0.45).set_trans(Tween.TRANS_SINE)
+		bt.tween_property(lv_token, "position", p, 0.45).set_trans(Tween.TRANS_SINE))
+
+# 판 그림: 바탕 체스판 무늬 + 칸 사이를 잇는 점선 길
+func lv_draw() -> void:
+	var c := 22.0
+	var sz := lv_board.size
+	for y in ceili(sz.y / c):
+		for x in ceili(sz.x / c):
+			var col := Color("#2e2934") if (x + y) % 2 == 0 else Color("#26222b")
+			lv_board.draw_rect(Rect2(Vector2(x, y) * c, Vector2(c, c)).intersection(Rect2(Vector2.ZERO, sz)), col)
+	for k in range(1, lv_pos.size()):
+		var a: Vector2 = lv_pos[k - 1]
+		var b: Vector2 = lv_pos[k]
+		var d := a.distance_to(b)
+		var steps := int(d / 7.0)
+		for j in range(1, steps):
+			var p := a.lerp(b, j / float(steps))
+			if p.distance_to(a) < LV_T / 2.0 + 3 or p.distance_to(b) < LV_T / 2.0 + 3:
+				continue
+			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color("#8a6f4a"))
+			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 1)), Color("#c4a676"))
+
+# 스테이지 칸 줄 넘기기
+func lv_pages() -> int:
+	return maxi(1, ceili(title_grid.get_child_count() / float(LV_PER)))
+
+func lv_go(p: int, instant := false) -> void:
+	lv_page = clampi(p, 0, lv_pages() - 1)
+	var maxoff := maxf(0.0, title_grid.get_child_count() * (LV_W + LV_GAP) - LV_GAP - lv_strip.custom_minimum_size.x)
+	var x := -minf(lv_page * LV_PER * (LV_W + LV_GAP), maxoff)
+	if instant:
+		title_grid.position.x = x
+	else:
+		create_tween().tween_property(title_grid, "position:x", x, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var dots := ""
+	for i in lv_pages():
+		dots += "●" if i == lv_page else "○"
+	lv_dots.text = dots if lv_pages() > 1 else ""
+
+func lv_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.pressed:
+			lv_drag = {x = ev.position.x, off = title_grid.position.x, moved = false}
+		elif not lv_drag.is_empty():
+			var dx: float = ev.position.x - lv_drag.x
+			if lv_drag.moved:
+				lv_go(lv_page + (1 if dx < -30 else (-1 if dx > 30 else 0)))
+			# moved 표시는 이번 놓기(눌림 판정)가 끝난 뒤 지움
+			var was: bool = lv_drag.moved
+			lv_drag = {moved = was}
+			get_tree().process_frame.connect(func(): lv_drag = {}, CONNECT_ONE_SHOT)
+	elif ev is InputEventMouseMotion and lv_drag.has("x"):
+		var dx: float = ev.position.x - lv_drag.x
+		if absf(dx) > 6:
+			lv_drag.moved = true
+		if lv_drag.moved:
+			title_grid.position.x = lv_drag.off + dx
+	elif ev is InputEventScreenDrag and lv_drag.has("x"):
+		lv_drag.moved = true
 
 # 테마 고르기: 테마마다 카드 한 장 (모은 별, 잠김 표시)
 func refresh_themes() -> void:
 	for c in themes_row.get_children():
 		c.queue_free()
 	const TCOL := {tutorial = Color("#9fe0a0"), normal = Color("#efe6d2"), pond = Color("#3aa0ff"), elec = Color("#ffd23f"), lava = Color("#ff6b3d"), mix = Color("#c86bff")}
-	const TDESC := {tutorial = "규칙 익히기", normal = "기본 블럭", pond = "물을 건너요", elec = "전선 따라", lava = "불이 번져요", mix = "모두 섞어요"}
+	const TDESC := {tutorial = "기초", normal = "장치", pond = "물", elec = "전기", lava = "불", mix = "전부"}   # 테마 컨셉 한 단어
 	for k in Rules.THEME_ORDER.size():
 		var th: String = Rules.THEME_ORDER[k]
 		var ls: Array = Rules.theme_levels(th)
@@ -827,7 +976,7 @@ func refresh_themes() -> void:
 		var col: Color = TCOL[th] if open else Color("#5a5d68")
 		var pc := PanelContainer.new()
 		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pc.add_theme_stylebox_override("panel", pix_box(STONE if open else STONE_D))
+		pc.add_theme_stylebox_override("panel", pix_box(WSLAB if open else WSLAB_D))
 		var t := th
 		pc.gui_input.connect(func(ev):
 			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed and theme_open(t):
@@ -839,11 +988,9 @@ func refresh_themes() -> void:
 		v.add_theme_constant_override("separation", 6)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pc.add_child(v)
-		var lines := [["연습" if th == "tutorial" else "테마 %d" % k, Color("#a9adbb")], [Rules.TNAME[th], col], [TDESC[th], Color("#d8d4c8")]]
+		var lines := [["연습" if th == "tutorial" else "테마 %d" % k, Color("#9c8b74")], [Rules.TNAME[th], col], [TDESC[th], Color("#e4cfa3") if open else Color("#6e6874")]]
 		if open:
-			lines.append(["%d판" % ls.size(), Color("#d8d4c8")])
 			lines.append(["★ %d/%d" % [got, ls.size() * 3], Color("#ffd23f")])
-			lines.append(["눌러서 ▶", col])
 		else:
 			lines.append(["잠김", Color("#7d808c")])
 		for j in lines.size():
@@ -856,7 +1003,7 @@ func refresh_themes() -> void:
 				l.add_theme_font_override("font", font_big)
 				l.add_theme_font_size_override("font_size", 22 if l.text.length() <= 2 else 15)
 			v.add_child(l)
-	themes_hint.text = "다음 테마는 앞 테마의 보스를 깨면 열려요."
+	themes_hint.text = ""
 
 # =====================================================================
 # 화면 전환 (저주받은 보드게임 컨셉), 세 가지:
@@ -1198,19 +1345,19 @@ func build_guide() -> void:
 	# 속성: 왼쪽에서 고르면 오른쪽에 실제 게임 장면이 움직임
 	var p2 := guide_scroll(v)
 	clip_view(p2, [
-		["fire", "불 = 번짐", Rules.EL.fire.c, "장작에 닿으면 이어진 장작을 타고 번지고, 옆 칸의 말도 태워요. 용암칸은 불 연쇄만 건너요."],
-		["water", "물 = 밀기", Rules.EL.water.c, "버틴 말은 1칸 밀려나 뒤의 도미노를 쳐요. 지나간 칸은 젖고, 물 연쇄만 물칸을 건너요."],
-		["elec", "전기 = 한 번에", Rules.EL.elec.c, "전선이나 젖은 길에 닿으면 이어진 곳 전체에 한꺼번에 번개가 쳐요."],
+		["fire", "불 = 번짐", Rules.EL.fire.c, "장작에 닿으면 이어진 장작을 타고 번지고 옆 칸의 말도 태움 · 용암칸은 불 연쇄만 건넘"],
+		["water", "물 = 밀기", Rules.EL.water.c, "버틴 말은 1칸 밀려나 뒤를 침 · 지나간 칸은 젖음 · 물 연쇄만 물칸을 건넘"],
+		["elec", "전기 = 한 번에", Rules.EL.elec.c, "전선·젖은 길에 닿으면 이어진 곳 전체에 한꺼번에 번개"],
 	])
-	guide_el(p2, "", "무속성", "앞에서 온 속성을 그대로 전해요. 불과 물이 만나면 증기가 되어 속성이 사라져요.")
-	p2.add_child(small_wide("약점 속성에 맞으면 피해 2, 면역 속성이면 피해 0이에요."))
+	guide_el(p2, "", "무속성", "앞에서 온 속성을 그대로 전달 · 불과 물이 만나면 증기가 되어 속성 사라짐")
+	p2.add_child(small_wide("약점 속성은 피해 2, 면역 속성은 피해 0"))
 	# 적: 쓰러지는 모양 장면 + 적 카드
 	var p3 := guide_scroll(v)
 	clip_view(p3, [
-		["pawn", "폰", Color("#f6f1e7"), "쓰러지며 맞은 쪽 앞 1칸을 쳐요."],
-		["bishop", "비숍", Color("#f6f1e7"), "반으로 쪼개져 앞 대각선 두 칸을 각각 쳐요."],
-		["knight", "나이트", Color("#f6f1e7"), "반으로 쪼개져 L자 두 칸을 쳐요. 벽·구멍은 못 넘어요."],
-		["rook", "룩", Color("#f6f1e7"), "맞은 쪽으로 미끄러져 처음 부딪힌 것을 쳐요."],
+		["pawn", "폰", Color("#f6f1e7"), "쓰러지며 맞은 쪽 앞 1칸을 침"],
+		["bishop", "비숍", Color("#f6f1e7"), "반으로 쪼개져 앞 대각선 2칸을 각각 침"],
+		["knight", "나이트", Color("#f6f1e7"), "반으로 쪼개져 L자 2칸을 침 · 벽·구멍은 못 넘음"],
+		["rook", "룩", Color("#f6f1e7"), "맞은 쪽으로 미끄러져 처음 부딪힌 것을 침"],
 	])
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -1252,7 +1399,7 @@ func clip_view(parent: Node, items: Array) -> void:
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size = Vector2(176, 0)
 	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	desc.add_theme_color_override("font_color", Color("#d8d4c8"))
+	desc.add_theme_color_override("font_color", Color("#e4cfa3"))
 	var entry := [tr, "", 0.0]
 	guide_clips.append(entry)
 	var btns := []
@@ -1302,7 +1449,7 @@ func small_wide(t: String) -> Label:
 	l.text = t
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.add_theme_color_override("font_color", Color("#d8d4c8"))
+	l.add_theme_color_override("font_color", Color("#e4cfa3"))
 	return l
 
 # 속성 한 줄: 도미노 그림 + 이름(속성 색) + 설명
@@ -1325,7 +1472,7 @@ func guide_el(parent: Node, el: String, name_: String, desc: String) -> void:
 	v.add_child(n)
 	v.add_child(small_wide(desc))
 
-const PC_NAME := {pawn = "폰: 앞 1칸을 쳐요", bishop = "비숍: 앞 대각 2칸", knight = "나이트: L자 2칸", rook = "룩: 미끄러져 첫 대상"}
+const PC_NAME := {pawn = "폰: 앞 1칸", bishop = "비숍: 앞 대각 2칸", knight = "나이트: L자 2칸", rook = "룩: 미끄러져 첫 대상"}
 
 # 적 카드: 그림 + 이름·체력 + 약점/면역 + 쓰러지는 모양
 func guide_foe(parent: Node, k: String) -> void:
@@ -1355,7 +1502,7 @@ func guide_foe(parent: Node, k: String) -> void:
 	v.add_child(n)
 	var info := []
 	if k == "boss":
-		info.append("맞을 때마다 약점이 바뀌어요")
+		info.append("맞을 때마다 약점 바뀜")
 	else:
 		if f.weak != "":
 			info.append("약점 " + Rules.EL[f.weak].n)
@@ -1376,7 +1523,7 @@ func guide_foe(parent: Node, k: String) -> void:
 			var c := 5.0
 			var o := Vector2(c + 1, 2 * (c + 1)) + Vector2(1, 1)
 			gl.draw_rect(Rect2(Vector2.ZERO, Vector2(3 * (c + 1) + 1, 3 * (c + 1) + 1)), Color(0.08, 0.09, 0.12, 0.9))
-			gl.draw_rect(Rect2(o, Vector2(c, c)), Color("#a9adbb"))
+			gl.draw_rect(Rect2(o, Vector2(c, c)), Color("#9c8b74"))
 			for q in GLYPH[pcn]:
 				gl.draw_rect(Rect2(o + Vector2(q) * (c + 1), Vector2(c, c)), Color("#ffd23f")))
 		r.add_child(gl)
@@ -1457,6 +1604,12 @@ func build_title() -> void:
 		t.add_theme_constant_override("shadow_offset_x", 2)
 		t.add_theme_constant_override("shadow_offset_y", 2)
 		t.add_theme_constant_override("line_spacing", -6)
+		t.mouse_filter = Control.MOUSE_FILTER_STOP   # 제목을 10번 누르면 개발자 버튼이 나타남 (숨은 기능)
+		t.gui_input.connect(func(ev):
+			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+				dev_taps += 1
+				if dev_taps >= 10:
+					unlock_dev())
 		mv.add_child(t)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 6)
@@ -1469,7 +1622,9 @@ func build_title() -> void:
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		gs.add_theme_color_override(k, Color("#2a1a00"))
 	mk_btn("게임 가이드", open_guide, mv).custom_minimum_size = Vector2(0, 28)
-	mk_btn("개발자", open_dev, mv).custom_minimum_size = Vector2(0, 28)
+	dev_btn = mk_btn("개발자", open_dev, mv)
+	dev_btn.custom_minimum_size = Vector2(0, 28)
+	dev_btn.visible = false
 	# --- 시작 영상 (누르면 건너뛰기) ---
 	intro_box = Control.new()
 	intro_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1505,16 +1660,16 @@ func build_title() -> void:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	mcc.add_child(hb)
-	mode_card(hb, "스테이지 모드", Color("#ffd23f"), [
-		"테마를 골라 정해진 퍼즐을 풀어요",
+	mode_card(hb, "스테이지 모드", Color("#ffd23f"), ["정해진 퍼즐", "별 3개 모으기"], [
+		"테마별 정해진 퍼즐",
 		"튜토리얼 뒤 테마마다 판 10개",
 		"별 3개: 전멸 · 한 번에 · 목표 개수",
 		"다시 하기는 공짜",
 	], func(): go(func(): show_screen("themes")))
-	mode_card(hb, "도전 모드", Color("#ff8a4a"), [
+	mode_card(hb, "도전 모드", Color("#ff8a4a"), ["무작위 8판 + 보스", "체력 5 · 캡슐 뽑기"], [
 		"무작위 맵 8판 + 보스",
-		"체력 5, 남은 적만큼 줄어요",
-		"코인으로 캡슐을 뽑아 가방을 키워요",
+		"체력 5, 남은 적만큼 감소",
+		"코인으로 캡슐 뽑아 가방 키우기",
 		"매번 다른 판",
 	], func(): go(new_run, "piece"))
 	var back := mk_btn("← 처음 화면", func(): show_screen("menu"), modes_box)
@@ -1537,7 +1692,7 @@ func build_title() -> void:
 	themes_row.add_theme_constant_override("separation", 6)
 	themes_box.add_child(themes_row)
 	themes_hint = Label.new()
-	themes_hint.add_theme_color_override("font_color", Color("#a9adbb"))
+	themes_hint.add_theme_color_override("font_color", Color("#9c8b74"))
 	themes_hint.anchor_top = 1.0
 	themes_hint.anchor_bottom = 1.0
 	themes_hint.offset_left = 10
@@ -1564,13 +1719,26 @@ func build_title() -> void:
 	title_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hd.add_child(title_head)
 	mk_btn("← 테마 고르기", func(): show_screen("themes"), hd)
-	title_grid = GridContainer.new()
-	title_grid.columns = 5
-	title_grid.add_theme_constant_override("h_separation", 4)
-	title_grid.add_theme_constant_override("v_separation", 4)
-	title_sel.add_child(slab(title_grid, Vector2(6, 6)))
+	# 보드게임 판: 칸들이 뱀 모양 길로 이어지고, 내 말이 지금 칸 위에 서 있음
+	lv_board = Control.new()
+	lv_board.custom_minimum_size = Vector2(440, 196)
+	lv_board.draw.connect(lv_draw)
+	title_sel.add_child(slab(lv_board, Vector2(4, 4)))
+	title_grid = HBoxContainer.new()   # (안 씀: 예전 이름 유지용)
+	lv_token = TextureRect.new()
+	lv_token.texture = icon_tex("token")
+	lv_token.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	lv_token.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	lv_token.size = Vector2(27, 27)
+	lv_token.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lv_board.add_child(lv_token)
+	var foot := HBoxContainer.new()
+	title_sel.add_child(foot)
 	title_info = shadow_label("", Color("#e4cfa3"))
-	title_sel.add_child(title_info)
+	title_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(title_info)
+	lv_dots = shadow_label("", Color("#ffd23f"))
+	foot.add_child(lv_dots)
 	# 하얗게 밝아지는 막 (맨 위)
 	flash_rect = ColorRect.new()
 	flash_rect.color = Color(1, 1, 1, 0)
@@ -1580,13 +1748,13 @@ func build_title() -> void:
 	title.add_child(flash_rect)
 
 # 모드 소개 칸 하나 (칸 어디를 눌러도 들어감)
-func mode_card(parent: Node, name_: String, col: Color, lines: Array, cb: Callable) -> void:
+func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Array, cb: Callable) -> void:
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 10)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pc := slab(v, Vector2(12, 10))
-	pc.custom_minimum_size = Vector2(218, 176)
+	pc.custom_minimum_size = Vector2(200, 170)
 	pc.mouse_filter = Control.MOUSE_FILTER_STOP
 	pc.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
@@ -1600,31 +1768,37 @@ func mode_card(parent: Node, name_: String, col: Color, lines: Array, cb: Callab
 	t.add_theme_constant_override("shadow_offset_y", 2)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var line := ColorRect.new()   # 제목 아래 가는 금줄
-	line.color = Color(col, 0.5)
-	line.custom_minimum_size = Vector2(0, 1)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(line)
-	for ln in lines:
+	for ln in short:   # 핵심 규칙만 짧게
 		var l := Label.new()
 		l.text = ln
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.add_theme_color_override("font_color", Color("#e4cfa3"))
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(l)
-	var go := Label.new()
-	go.text = "눌러서 시작 ▶"
-	go.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	go.add_theme_color_override("font_color", Color("#2a1a00"))
-	go.add_theme_stylebox_override("normal", pix_box(GOLD, Vector2(8, 2)))
-	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(go)
+	# 오른쪽 위 [?]: 누르면 설명 창 (설명 글은 여기에만)
+	var q := Button.new()
+	q.text = "?"
+	q.focus_mode = Control.FOCUS_NONE
+	q.custom_minimum_size = Vector2(20, 20)
+	q.pressed.connect(func(): show_modal(name_, "\n".join(lines), [["닫기", close_modal]]))
+	var qa := Control.new()   # 칸 안쪽 오른쪽 위에 겹쳐 놓기
+	qa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qa.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pc.add_child(qa)
+	q.anchor_left = 1.0
+	q.anchor_right = 1.0
+	q.offset_left = -26
+	q.offset_right = -6
+	q.offset_top = 6
+	q.offset_bottom = 26
+	qa.add_child(q)
 
 # 나무 테두리 안에 어두운 돌판 (시작화면 그림의 돌바닥·나무 상자 느낌)
 func slab(inner: Control, pad: Vector2) -> PanelContainer:
 	var outer := PanelContainer.new()
 	outer.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(3, 3)))
 	var stone := PanelContainer.new()
-	stone.add_theme_stylebox_override("panel", pix_box(SLAB, pad))
+	stone.add_theme_stylebox_override("panel", pix_box(PAPER, pad))
 	stone.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	outer.add_child(stone)
 	stone.add_child(inner)
@@ -1684,7 +1858,7 @@ func gacha(mode: String) -> void:
 	for i in (4 if relics.has("lucky") else 3):
 		opts.append(roll_cap())
 	clear_modal("판 보상 캡슐" if mode == "free" else "블럭 더 뽑기")
-	add_text("캡슐이 나왔어요! 하나를 고르면 바로 다음 스테이지로 가요." if mode == "free" else "%d코인을 넣었어요. 하나를 고르면 바로 가방에 들어가요." % COST)
+	add_text("캡슐 등장! 하나 고르면 다음 스테이지로" if mode == "free" else "%d코인 사용 · 하나 고르면 가방에 추가" % COST)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1725,13 +1899,13 @@ func gacha(mode: String) -> void:
 					stage += 1
 				start_stage()
 			else:
-				say("캡슐에서 %s을(를) 얻었어요." % o.rar)
+				say("캡슐 획득: %s" % o.rar)
 				ui())
 		row.add_child(b)
 	if Rules.THE.has(cap_th):
-		add_text("이번 캡슐은 %s 테마라 %s 도미노가 잘 나와요." % [Rules.TNAME[cap_th], Rules.EL[Rules.THE[cap_th]].n], true)
+		add_text("%s 테마 캡슐: %s 도미노 확률 높음" % [Rules.TNAME[cap_th], Rules.EL[Rules.THE[cap_th]].n], true)
 	elif cap_th == "normal":
-		add_text("노말 테마 캡슐은 무속성 도미노만 나와요.", true)
+		add_text("노말 테마 캡슐: 무속성 도미노만", true)
 	add_text("가방 %d개 · 체력 %d/%d · 코인 %d" % [hand.size(), hp, max_hp, coins], true)
 	modal.visible = true
 	sfx.beep(392, 0.08, "square", 0.05)
@@ -1837,17 +2011,20 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	var ma := 1.0 if (clock - msg_t < 2000.0 and not animating and not res_panel.visible) else 0.0
 	msg.modulate.a = lerpf(msg.modulate.a, ma, k * (3 if ma > 0.5 else 8))
 	msg.visible = msg.modulate.a > 0.02 and not title.visible
-	msg.position = Vector2(lw + 4, 4)
-	msg.size = Vector2(msg.custom_minimum_size.x, 0)
+	# 안내 띠: 판 위쪽 전용 줄(MSG_H)의 가운데에 한 줄로 → 판을 가리지 않음
+	msg.size = Vector2(msg.custom_minimum_size.x, MSG_H - 2)
+	msg.position = Vector2(lw + (vp.x - lw - msg.size.x) / 2.0, 2)
 	# 결과 창: 왼쪽 패널 안, 상태 칩 아래에 겹쳐 뜸 (판은 가리지 않음)
 	var ry := hud.get_global_rect().end.y + 4
 	push_btn.visible = not res_panel.visible   # 결과 창이 떠 있을 땐 아래 버튼을 숨겨 겹치지 않게
-	dir_btn.get_parent().visible = push_btn.visible
 	res_panel.size = Vector2(LEFT_W - 8, 0)
 	res_panel.position = Vector2(lw - LEFT_W + 4, maxf(4.0, minf(ry, vp.y - res_panel.size.y - 4)))
-	cam_btn.visible = cam_man != null and not animating
+	cam_btn.disabled = cam_man == null   # 카메라를 직접 움직였을 때만 밝아짐
+	cam_box.visible = dock.visible and dock_t > 0.5 and not side_open
+	cam_box.size = Vector2.ZERO
+	cam_box.position = vp - cam_box.get_combined_minimum_size() - Vector2(6, 6)
 	# 카메라 목표: 기본은 판 전체가 화면에 꽉 차게
-	var area := Rect2(lw + 2, 2, vp.x - lw - 4, vp.y - 4)
+	var area := Rect2(lw + 2, MSG_H + 2, vp.x - lw - 4, vp.y - MSG_H - 4)
 	var pit := 52.0 if view == 1 else 89.9
 	var tgt = board.fit_params(area, vp, pit)
 	var yaw := 0.0
@@ -1880,7 +2057,7 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 
 func snap_camera() -> void:
 	var vp := get_viewport().get_visible_rect().size
-	var tgt = board.fit_params(Rect2(LEFT_W + 2, 2, vp.x - LEFT_W - 4, vp.y - 4), vp, 52.0 if view == 1 else 89.9)
+	var tgt = board.fit_params(Rect2(LEFT_W + 2, MSG_H + 2, vp.x - LEFT_W - 4, vp.y - MSG_H - 4), vp, 52.0 if view == 1 else 89.9)
 	board.size = tgt.size
 	board.focus = tgt.focus
 	board.off = tgt.off
@@ -1949,7 +2126,7 @@ func piece_glyph(p: Vector2, pc: String) -> void:
 	var cells: Array = GLYPH.get(pc, GLYPH.pawn)
 	var o := p.round() + Vector2(c + 1, 2 * (c + 1))   # 말 자리 (그림 아래 가운데)
 	overlay.draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(3 * (c + 1) + 1, 3 * (c + 1) + 1)), Color(0.08, 0.09, 0.12, 0.85))
-	overlay.draw_rect(Rect2(o, Vector2(c, c)), Color("#a9adbb"))
+	overlay.draw_rect(Rect2(o, Vector2(c, c)), Color("#9c8b74"))
 	for q in cells:
 		overlay.draw_rect(Rect2(o + Vector2(q) * (c + 1), Vector2(c, c)), Color("#ffd23f"))
 
@@ -2302,9 +2479,13 @@ func flat(bg: Color, border := Color(0, 0, 0, 0.55), bw := 1, pad := Vector2(6, 
 
 # ===== 양피지·나무 느낌의 도트 테두리 =====
 # 8x8 그림 하나로 테두리(모서리 1점 깎음, 어두운 외곽선, 위·왼쪽 밝은 줄, 아래·오른쪽 그림자)를 만들고 늘려 씀
-const INK := Color("#3b2614")       # 양피지 위 글씨 색
-const PAPER := [Color("#f1e2c0"), Color("#4a2e17"), Color("#fff7e2"), Color("#d2b98d")]
-const PAPER2 := [Color("#e4cfa3"), Color("#4a2e17"), Color("#f3e4c2"), Color("#c4a676")]
+const INK := Color("#e4cfa3")       # 돌판 위 글씨 색 (양피지 색 글씨)
+# UI 재질 통일: 예전 양피지 칸 → 나무 테두리 느낌의 어두운 돌판 (시작화면 그림 톤)
+const PAPER := [Color("#2a2530"), Color("#1c1009"), Color("#3e3644"), Color("#1f1b24")]
+const PAPER2 := [Color("#3a3440"), Color("#1c1009"), Color("#4c4552"), Color("#2c2732")]
+const WSLAB := [Color("#2a2530"), Color("#1c1009"), Color("#6e4a2c"), Color("#3e2817")]   # 나무 테두리 돌판
+const WSLAB_H := [Color("#342e3b"), Color("#1c1009"), Color("#8a5c35"), Color("#4a301b")]
+const WSLAB_D := [Color("#1f1b23"), Color("#140c08"), Color("#3e2817"), Color("#2a1a0f")]
 const WOOD := [Color("#a66a37"), Color("#2f1b0e"), Color("#d08f53"), Color("#7a4a24")]
 const WOOD_H := [Color("#b97a43"), Color("#2f1b0e"), Color("#e0a066"), Color("#88542a")]
 const WOOD_P := [Color("#8a5629"), Color("#2f1b0e"), Color("#6e4320"), Color("#a66a37")]
@@ -2350,9 +2531,9 @@ func pix_box(pal: Array, pad := Vector2(5, 2)) -> StyleBoxTexture:
 	return st
 
 # 작은 도트 아이콘 (글자 그림 → 그림). 글자마다 색이 정해져 있음
-const ICON_PAL := {o = "#3b1a14", r = "#e8323c", w = "#ffb3b3", y = "#f5c542", l = "#fff1a8", d = "#c98a1a",
-	b = "#9c5a2b", h = "#c98a52", g = "#ff8fb1", p = "#ffd0de", k = "#3b1a14", f = "#e8323c", s = "#8a8f9c",
-	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#5a3626"}
+const ICON_PAL := {o = "#140c08", r = "#e8323c", w = "#ffb3b3", y = "#f5c542", l = "#fff1a8", d = "#c98a1a",
+	b = "#b5702f", h = "#e0a066", g = "#ff8fb1", p = "#ffd0de", k = "#3b1a14", f = "#e8323c", s = "#8a8f9c",
+	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#c9b28f"}
 const ICONS := {
 	# 부적 아이콘 (9x9)
 	r_recycle = ["....o....", "...ono...", "..onnno..", "oooonoooo", "ommmnmmmo", "ommmmmmmo", "ommmmmmmo", "ooooooooo"],
@@ -2365,6 +2546,12 @@ const ICONS := {
 	coin = ["..ooooo..", ".oyyyyyo.", "oyllyyydo", "oylyyyydo", "oylyyyydo", "oyyyyyddo", "oydddddo.", ".ooooooo."],
 	chest = [".ooooooooo.", "obhhhhhhhbo", "obbbbbbbbbo", "ooooooooooo", "obbbbybbbbo", "obbbbobbbbo", "obbbbbbbbbo", "ooooooooooo"],
 	slime = ["...ooo...", "..oqqqo..", ".oqyqyqo.", ".oqqqqqo.", "..oqqqo..", "..ooooo..", "...oqo...", "..oqqqo..", ".oqqqqqo.", "ooooooooo"],   # 남은 적: 저주받은 폰
+	token = ["...ooo...", "..olyyo..", "..oyyyo..", "...ooo...", "..oyyyo..", "...oyo...", "..oyyyo..", ".oyyyyyo.", "ooooooooo"],   # 내 말 (금색 폰)
+	king = ["....o....", "...ooo...", "....o....", "..ooooo..", "..oqqqo..", "...oqo...", "..oqqqo..", ".oqqqqqo.", "ooooooooo"],
+	rook = ["o.o.o.o..", "ooooooo..", ".oqqqo...", ".oqqqo...", ".oqqqo...", "oqqqqqo..", "ooooooo.."],
+	v_top = ["ooooooooooo", "osososososo", "ooooooooooo", "osososososo", "ooooooooooo", "osososososo", "ooooooooooo"],   # 위에서 보기
+	v_tilt = ["...oooooooo", "..osososos.", ".oooooooo..", "osososos...", "oooooooo...", "...........", "..........."],   # 비스듬히 보기
+	reset = ["..ooooo..", ".o.....o.", "o.......o", "o...o...o", "o.......o", "oo.....o.", "ooo.ooo..", "ooo......"],   # 시점 초기화 (돌아가는 화살표)
 	flag = ["oo.......", "osffffo..", "osfffffo.", "osffffo..", "osoooo...", "os.......", "os.......", "oo......."],
 }
 func icon_tex(name: String) -> ImageTexture:
@@ -2379,6 +2566,17 @@ func icon_tex(name: String) -> ImageTexture:
 			var ch: String = rows[y][x]
 			if ch != ".":
 				img.set_pixel(x, y, Color(ICON_PAL[ch]))
+	var t := ImageTexture.create_from_image(img)
+	_tex[key] = t
+	return t
+
+# 아이콘 2배 크기 (버튼용)
+func icon_big(name: String) -> ImageTexture:
+	var key := "icon2" + name
+	if _tex.has(key):
+		return _tex[key]
+	var img := icon_tex(name).get_image()
+	img.resize(img.get_width() * 2, img.get_height() * 2, Image.INTERPOLATE_NEAREST)
 	var t := ImageTexture.create_from_image(img)
 	_tex[key] = t
 	return t
@@ -2426,12 +2624,12 @@ func make_theme() -> Theme:
 	th.set_color("font_outline_color", "Button", Color("#2f1b0e"))
 	th.set_constant("outline_size", "Button", 0)
 	th.set_constant("h_separation", "Button", 4)
-	th.set_stylebox("panel", "PanelContainer", flat(Color("#1b1d26f0"), Color.BLACK, 1, Vector2(4, 1)))
+	th.set_stylebox("panel", "PanelContainer", pix_box(WSLAB, Vector2(4, 1)))
 	th.set_color("font_color", "Label", Color("#f6f1e7"))
 	th.set_color("font_outline_color", "Label", Color("#14161f"))
 	th.set_stylebox("normal", "RichTextLabel", StyleBoxEmpty.new())
 	th.set_color("default_color", "RichTextLabel", Color("#f6f1e7"))
-	th.set_stylebox("normal", "OptionButton", flat(Color("#262a36")))
+	th.set_stylebox("normal", "OptionButton", pix_box(PAPER2))
 	return th
 
 func build_ui() -> void:
@@ -2484,8 +2682,6 @@ func build_ui() -> void:
 	chip_grid.add_theme_constant_override("v_separation", 2)
 	chip_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(chip_grid)
-	cam_btn = mk_btn("시점 초기화", func(): cam_man = null, hud)
-	cam_btn.visible = false
 	var tray := PanelContainer.new()
 	tray.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tray.add_theme_stylebox_override("panel", pix_box(TRAY, Vector2(3, 3)))
@@ -2499,17 +2695,23 @@ func build_ui() -> void:
 	hand_box.add_theme_constant_override("h_separation", 2)
 	hand_box.add_theme_constant_override("v_separation", 2)
 	sc.add_child(hand_box)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 2)
-	col.add_child(row)
-	dir_btn = mk_btn("→", func(): set_dir((last_dir + 1) % 8), row)
-	dir_btn.custom_minimum_size = Vector2(28, 0)
-	dir_btn.tooltip_text = "세울 방향 (누를 때마다 돌아가요)"
-	view_btn = mk_btn("위에서", toggle_view, row)
-	view_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	push_btn = mk_btn("밀기!", try_push, col)
-	push_btn.custom_minimum_size = Vector2(0, 26)
+	# (방향 화살표 버튼은 뺌: 방향은 칸을 누른 채 끌어서 정하거나, 이어 놓으면 자동)
+	# 시점 버튼: 패널이 아니라 판 화면 오른쪽 아래 구석에 떠 있음 (판을 보는 방법이라 판 옆에)
+	cam_box = VBoxContainer.new()
+	cam_box.add_theme_constant_override("separation", 3)
+	ui_root.add_child(cam_box)
+	view_btn = mk_btn("", toggle_view, cam_box)
+	view_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	view_btn.custom_minimum_size = Vector2(30, 26)
+	cam_btn = mk_btn("", func(): cam_man = null, cam_box)
+	cam_btn.icon = icon_big("reset")
+	cam_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cam_btn.custom_minimum_size = Vector2(30, 26)
+	cam_btn.tooltip_text = "시점 초기화"
+	push_btn = mk_btn("PUSH", try_push, col)
+	push_btn.custom_minimum_size = Vector2(0, 32)
 	push_btn.add_theme_font_override("font", font_bold)
+	push_btn.add_theme_font_size_override("font_size", 24)
 	push_btn.add_theme_stylebox_override("normal", pix_box(GOLD))
 	push_btn.add_theme_stylebox_override("hover", pix_box(GOLD_H))
 	push_btn.add_theme_stylebox_override("pressed", pix_box(GOLD_P))
@@ -2524,7 +2726,7 @@ func build_ui() -> void:
 	# 가운데 창 (캡슐, 게임 오버)
 	modal = dim_layer()
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", flat(Color("#1b1d26"), Color("#ffd23f"), 2, Vector2(10, 8)))
+	pc.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(10, 8)))
 	pc.custom_minimum_size = Vector2(420, 0)
 	modal.get_child(1).add_child(pc)
 	modal_box = VBoxContainer.new()
@@ -2533,7 +2735,7 @@ func build_ui() -> void:
 	# 설명 창
 	help = dim_layer()
 	var hp_ := PanelContainer.new()
-	hp_.add_theme_stylebox_override("panel", flat(Color("#1b1d26"), Color("#ffd23f"), 2, Vector2(10, 8)))
+	hp_.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(10, 8)))
 	hp_.custom_minimum_size = Vector2(450, 250)
 	help.get_child(1).add_child(hp_)
 	var hv := VBoxContainer.new()
@@ -2573,11 +2775,11 @@ func card(parent: Node, title: String) -> VBoxContainer:
 	h.add_child(dot)
 	var l := Label.new()
 	l.text = title
-	l.add_theme_color_override("font_color", Color("#8a2a17"))
+	l.add_theme_color_override("font_color", Color("#ffd23f"))
 	l.add_theme_font_override("font", font_bold)
 	h.add_child(l)
 	var line := ColorRect.new()
-	line.color = Color("#c4a676")
+	line.color = Color("#6e4a2c")
 	line.custom_minimum_size = Vector2(0, 1)
 	v.add_child(line)
 	return v
@@ -2603,7 +2805,9 @@ func toggle_row(parent: Node, t: String, cb: Callable) -> Button:
 
 func set_pill(b: Button, on: bool) -> void:
 	b.text = "켜짐" if on else "꺼짐"
-	var st := flat(Color("#3f8f4a") if on else Color("#3a3d4a"), Color.BLACK, 1, Vector2(4, 1))
+	var st := pix_box(GOLD if on else PAPER2, Vector2(4, 1))
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(k, Color("#2a1a00") if on else Color("#9c8b74"))
 	b.add_theme_stylebox_override("normal", st)
 	b.add_theme_stylebox_override("hover", st)
 	b.add_theme_stylebox_override("pressed", st)
@@ -2653,7 +2857,7 @@ func build_side() -> void:
 		if coins >= COST:
 			gacha("shop")
 		else:
-			say("캡슐을 뽑으려면 코인 %d개가 필요해요. 지금 %d개 있어요." % [COST, coins]))
+			say("코인 부족 (필요 %d, 보유 %d)" % [COST, coins]))
 	var cost := HBoxContainer.new()   # 오른쪽 아래 딱지: 동전 + 값
 	cost.add_theme_constant_override("separation", 2)
 	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2693,7 +2897,7 @@ func build_side() -> void:
 	bag_sub = Label.new()
 	bag_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bag_sub.custom_minimum_size = Vector2(120, 0)
-	bag_sub.add_theme_color_override("font_color", Color("#6b5135"))
+	bag_sub.add_theme_color_override("font_color", Color("#b8a07c"))
 	rcol.add_child(bag_sub)
 	tool_btns.shop_card = c1
 	tool_btns.relic_card = c1
@@ -2711,17 +2915,15 @@ func build_side() -> void:
 	tool_btns.mute = toggle_row(c3, "소리", func():
 		sfx.mute = not sfx.mute
 		ui())
-	var tip := small("연쇄 중 한 손가락으로 끌면 돌리기, 두 손가락으로 옮기기·확대.")
-	c3.add_child(tip)
 	var c4 := card(sv, "이번 판")
 	tool_btns.retry = wide_btn("다시 하기 (체력 -1)", func():
 		if phase != "place":
 			return
 		if not map.doms.any(func(d): return not d.get("fixed", false)):
-			say("아직 아무것도 하지 않았어요.")
+			say("되돌릴 것 없음")
 			return
 		if mode == "challenge" and hp <= 1:
-			say("체력이 1이라 다시 할 수 없어요.")
+			say("체력 1: 다시 하기 불가")
 			return
 		retry(), c4)
 	wide_btn("밀지 않고 끝내기", func():
@@ -2733,13 +2935,15 @@ func build_side() -> void:
 		show_sol = not show_sol
 		board.show_solution(show_sol)
 		if show_sol:
-			say("반투명 도미노가 정답 예시예요.")
+			say("반투명 도미노 = 정답 예시")
 		ui(), c4)
 	wide_btn("처음 화면으로", func(): show_title(mode == "stage"), c4)
 	var dev := VBoxContainer.new()
 	dev.visible = false
 	var dt := wide_btn("개발자 도구 ▼", func(): dev.visible = not dev.visible, sv)
-	dt.add_theme_color_override("font_color", Color("#a9adbb"))
+	dev_side_btn = dt
+	dt.visible = dev_taps >= 10
+	dt.add_theme_color_override("font_color", Color("#9c8b74"))
 	sv.add_child(dev)
 	var dv := HBoxContainer.new()
 	dev.add_child(dv)
@@ -2756,7 +2960,7 @@ func build_side() -> void:
 		if hand.size() < 12:
 			dev_fill()
 		start_stage()
-		say("개발자 모드: %s로 이동했어요." % ("보스" if stage == 9 else "%d스테이지" % stage)), dv)
+		say("개발자 모드: %s로 이동" % ("보스" if stage == 9 else "%d스테이지" % stage)), dv)
 	wide_btn("도미노 +10, 코인 +20", func():
 		dev_fill()
 		coins += 20
@@ -2795,7 +2999,7 @@ func small(t: String) -> Label:
 	l.text = t
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(SIDE_W - 30, 0)
-	l.add_theme_color_override("font_color", Color("#6b5135"))
+	l.add_theme_color_override("font_color", Color("#b8a07c"))
 	return l
 
 # 도미노 한 종류를 보여주는 네모 칸: 가운데 도미노 그림, 오른쪽 아래 개수 딱지 (아래 손패와 오른쪽 가방에서 같이 씀)
@@ -2871,7 +3075,7 @@ func add_text(t: String, dim := false) -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(400, 0)
 	if dim:
-		l.add_theme_color_override("font_color", Color("#a9adbb"))
+		l.add_theme_color_override("font_color", Color("#9c8b74"))
 	modal_box.add_child(l)
 
 func show_modal(title: String, body: String, btns: Array) -> void:
@@ -2914,11 +3118,17 @@ func result_bar(t: String, btns: Array) -> void:
 	res_panel.visible = true
 
 func say(t: String) -> void:
+	if t == "":   # 빈 글: 안내 띠를 바로 숨김
+		msg_t = -1e9
+		msg.modulate.a = 0.0
+		return
 	msg.text = t
 	msg_t = clock
 	var maxw := get_viewport().get_visible_rect().size.x - LEFT_W - 8   # 왼쪽 패널 옆, 판 폭 안에서만
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16
-	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > maxw else TextServer.AUTOWRAP_OFF
+	msg.autowrap_mode = TextServer.AUTOWRAP_OFF          # 절대 두 줄로 꺾지 않음
+	msg.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	msg.clip_text = true
 	msg.custom_minimum_size = Vector2(minf(w, maxw), 0)
 	msg.size = Vector2.ZERO
 
@@ -3038,17 +3248,18 @@ func ui() -> void:
 		c.queue_free()
 	if g.is_empty():
 		var l := Label.new()
-		l.text = "가방이 비었어요."
+		l.text = "가방 비어 있음"
 		hand_box.add_child(l)
 	for x in g:
 		var b := piece_tile(x.p, x.n, x.k == sel_key)
 		var key: String = x.k
 		b.pressed.connect(func():
 			sel_key = key
-			say(Rules.pname(x.p) + "를 골랐어요. 빈 칸을 누르거나, 누른 채 끌어서 방향을 정해 세워요.")
 			ui())
 		hand_box.add_child(b)
-	view_btn.text = "위에서" if view == 1 else "비스듬히"
+	view_btn.text = ""
+	view_btn.icon = icon_big("v_top" if view == 1 else "v_tilt")
+	view_btn.tooltip_text = "위에서 보기" if view == 1 else "비스듬히 보기"
 	push_btn.disabled = phase != "place"
 	side_btn.text = "☰ 메뉴"
 	# 오른쪽 메뉴: 가방 목록
@@ -3062,7 +3273,7 @@ func ui() -> void:
 			ui())
 		bag_list.add_child(r)
 	if g.is_empty():
-		bag_list.add_child(small("가방이 비었어요."))
+		bag_list.add_child(small("가방 비어 있음"))
 	var placed := 0
 	if not map.is_empty():
 		placed = map.doms.filter(func(d): return not d.get("fell", false) and not d.get("fixed", false)).size()
@@ -3077,7 +3288,7 @@ func ui() -> void:
 	var rl := []
 	for k in relics:
 		rl.append("%s: %s" % [Rules.RELICS[k].n, Rules.RELICS[k].d])
-	relic_lbl.text = "\n".join(rl) if rl.size() > 0 else "아직 없어요. 캡슐에서 나와요."
+	relic_lbl.text = "\n".join(rl) if rl.size() > 0 else "없음 · 캡슐에서 획득"
 	# 캡슐 버튼: 코인이 충분하면 금색, 모자라면 종이색
 	var can := phase == "place" and coins >= COST
 	for st in ["normal", "pressed", "disabled"]:
@@ -3147,7 +3358,7 @@ const HELP := """[color=#ffd23f]조작법[/color]
 - 약점이면 피해 2, 면역이면 피해 0.
 
 [color=#ffd23f]테마와 지형[/color]
-- 1~2 노말(흰색 1칸·2칸, 구슬·버튼·문) → 3~4 연못 → 5~6 전기공사 → 7~8 용암 → 9 보스.
+- 1~2 노말(흰색 1칸·2칸, 구슬·버튼·문) → 3~4 연못 → 5~6 공장 → 7~8 용암 → 9 보스.
 - 물칸: 못 세워요. 물 연쇄만 건너요. 초록 연잎에는 세울 수 있어요.
 - 전선: 전기가 닿으면 이어진 전선 전체에 한 번에. 위에 선 도미노는 전기를 띠고 넘어져요.
 - 물웅덩이: 전기가 닿으면 이어진 웅덩이 위 적이 모두 감전돼요.
