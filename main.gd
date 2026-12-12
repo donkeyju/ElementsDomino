@@ -108,6 +108,7 @@ var push_btn: Button
 var side: PanelContainer
 var side_btn: Button
 var cam_btn: Button
+var cam_box: VBoxContainer   # 판 오른쪽 아래에 떠 있는 시점 버튼들
 var bag_list: GridContainer
 var bag_sub: Label
 var relic_lbl: Label
@@ -2019,7 +2020,10 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	dir_btn.get_parent().visible = push_btn.visible
 	res_panel.size = Vector2(LEFT_W - 8, 0)
 	res_panel.position = Vector2(lw - LEFT_W + 4, maxf(4.0, minf(ry, vp.y - res_panel.size.y - 4)))
-	cam_btn.visible = cam_man != null and not animating
+	cam_btn.disabled = cam_man == null   # 카메라를 직접 움직였을 때만 밝아짐
+	cam_box.visible = dock.visible and dock_t > 0.5 and not side_open
+	cam_box.size = Vector2.ZERO
+	cam_box.position = vp - cam_box.get_combined_minimum_size() - Vector2(6, 6)
 	# 카메라 목표: 기본은 판 전체가 화면에 꽉 차게
 	var area := Rect2(lw + 2, MSG_H + 2, vp.x - lw - 4, vp.y - MSG_H - 4)
 	var pit := 52.0 if view == 1 else 89.9
@@ -2548,6 +2552,7 @@ const ICONS := {
 	rook = ["o.o.o.o..", "ooooooo..", ".oqqqo...", ".oqqqo...", ".oqqqo...", "oqqqqqo..", "ooooooo.."],
 	v_top = ["ooooooooooo", "osososososo", "ooooooooooo", "osososososo", "ooooooooooo", "osososososo", "ooooooooooo"],   # 위에서 보기
 	v_tilt = ["...oooooooo", "..osososos.", ".oooooooo..", "osososos...", "oooooooo...", "...........", "..........."],   # 비스듬히 보기
+	reset = ["..ooooo..", ".o.....o.", "o.......o", "o...o...o", "o.......o", "oo.....o.", "ooo.ooo..", "ooo......"],   # 시점 초기화 (돌아가는 화살표)
 	flag = ["oo.......", "osffffo..", "osfffffo.", "osffffo..", "osoooo...", "os.......", "os.......", "oo......."],
 }
 func icon_tex(name: String) -> ImageTexture:
@@ -2678,8 +2683,6 @@ func build_ui() -> void:
 	chip_grid.add_theme_constant_override("v_separation", 2)
 	chip_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(chip_grid)
-	cam_btn = mk_btn("시점 초기화", func(): cam_man = null, hud)
-	cam_btn.visible = false
 	var tray := PanelContainer.new()
 	tray.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tray.add_theme_stylebox_override("panel", pix_box(TRAY, Vector2(3, 3)))
@@ -2699,9 +2702,19 @@ func build_ui() -> void:
 	dir_btn = mk_btn("→", func(): set_dir((last_dir + 1) % 8), row)
 	dir_btn.custom_minimum_size = Vector2(28, 0)
 	dir_btn.tooltip_text = "세울 방향 (누르면 회전)"
-	view_btn = mk_btn("", toggle_view, row)
+	dir_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# 시점 버튼: 패널이 아니라 판 화면 오른쪽 아래 구석에 떠 있음 (판을 보는 방법이라 판 옆에)
+	cam_box = VBoxContainer.new()
+	cam_box.add_theme_constant_override("separation", 3)
+	ui_root.add_child(cam_box)
+	view_btn = mk_btn("", toggle_view, cam_box)
 	view_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	view_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view_btn.custom_minimum_size = Vector2(30, 26)
+	cam_btn = mk_btn("", func(): cam_man = null, cam_box)
+	cam_btn.icon = icon_big("reset")
+	cam_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cam_btn.custom_minimum_size = Vector2(30, 26)
+	cam_btn.tooltip_text = "시점 초기화"
 	push_btn = mk_btn("밀기!", try_push, col)
 	push_btn.custom_minimum_size = Vector2(0, 32)
 	push_btn.add_theme_font_override("font", font_bold)
