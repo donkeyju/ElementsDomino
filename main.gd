@@ -211,11 +211,11 @@ func start_stage() -> void:
 	if hand.size() < 2:
 		add_piece("n", "")
 		add_piece("n", "")
-		note = " 도미노가 모자라서 기본 도미노 2개를 지원받았어요."
+		note = " 도미노 부족: 기본 도미노 2개 지원"
 	if stage == 9 and hand.size() < 8:
 		while hand.size() < 8:
 			add_piece("n", "")
-		note += " 보스전이라 기본 도미노를 8개까지 채워 줬어요."
+		note += " 보스전: 기본 도미노 8개까지 채움"
 	# 테마 판에는 테마 속성 도미노를 최소 1개 보장
 	var th: String = Rules.STAGES[stage - 1].th
 	# 노말 테마는 기본 블럭만 쓰니까, 기본 블럭이 4개보다 적으면 채워 줌
@@ -224,11 +224,11 @@ func start_stage() -> void:
 		if nb < 4:
 			for j in 4 - nb:
 				add_piece("n", "")
-			note += " 노말 테마라 기본 블럭을 %d개 받았어요." % (4 - nb)
+			note += " 노말 테마: 기본 블럭 %d개 받음" % (4 - nb)
 	var te: String = Rules.THE.get(th, "")
 	if te != "" and not hand.any(func(p): return p.el == te):
 		add_piece("n", te)
-		note += " %s 테마라 %s 도미노 1개를 받았어요." % [Rules.TNAME[th], Rules.EL[te].n]
+		note += " %s 테마: %s 도미노 1개 받음" % [Rules.TNAME[th], Rules.EL[te].n]
 	sort_hand()
 	map = Rules.gen(stage, hand, relics)
 	var bs = null
@@ -239,9 +239,9 @@ func start_stage() -> void:
 		var names := []
 		for x in bs.cyc:
 			names.append(Rules.EL[x].n)
-		begin_map("보스 등장! 왕 큐브 체력 %d. 약점이 맞을 때마다 %s 순서로 바뀌어요.%s" % [bs.hp, "→".join(names), note])
+		begin_map("보스 등장! 체력 %d · 약점이 %s 순서로 바뀜%s" % [bs.hp, "→".join(names), note])
 	else:
-		begin_map("스테이지 %d · %s. %s%s" % [stage, Rules.TNAME[th], Rules.THINT[th], note])
+		begin_map(note.strip_edges())   # 테마 설명 글은 뺌 (튜토리얼에서만 설명)
 
 # 스테이지 모드: 정해진 맵과 정해진 가방으로 시작
 func start_level(i: int) -> void:
@@ -262,7 +262,7 @@ func start_level(i: int) -> void:
 			x.p = hand[x.pi]
 	var L: Dictionary = Rules.LEVELS[i]
 	cur_theme = Rules.group_of(i)
-	begin_map("스테이지 %d · %s. %s" % [i + 1, L.n, L.tip])
+	begin_map(L.tip if L.get("tm", "") == "tutorial" else "")   # 안내 글은 튜토리얼 판에서만
 
 # 정답에 쓰인 내 도미노 수 (별 목표)
 func par() -> int:
@@ -303,9 +303,9 @@ func reset_stage() -> void:
 	board.build_dynamic()
 	board.build_trail([])
 	if mode == "stage":
-		say("처음 상태로 되돌렸어요.")
+		say("처음 상태로 되돌림")
 	else:
-		say("처음 상태로 되돌렸어요. 체력 -1. (이번 판에 뽑은 캡슐과 코인도 판 시작 때로 돌아가요)")
+		say("처음 상태로 되돌림 · 체력 -1 (캡슐·코인도 판 시작 때로)")
 	ui()
 
 # 다시 하기 (스테이지 모드는 공짜, 도전 모드는 체력 -1)
@@ -328,7 +328,7 @@ func take_back(d: Dictionary) -> void:
 	hand.append(d.p)
 	sort_hand()
 	sel_key = pk(d.p)
-	say(Rules.pname(d.p) + "를 손패로 되돌렸어요.")
+	say(Rules.pname(d.p) + " 손패로 되돌림")
 	board.build_dynamic()
 	ui()
 
@@ -344,7 +344,7 @@ func click_cell(x: int, y: int, dir) -> void:
 	var c: Dictionary = map.cells[y * map.W + x]
 	var d = dom_at(x, y)
 	if d and d.get("fixed", false):
-		return say("회색 도미노는 맵에 처음부터 깔린 도미노예요. 옮기거나 돌릴 수 없어요.")
+		return say("회색 도미노는 고정 · 옮기기·돌리기 불가")
 	if d:
 		if typeof(dir) == TYPE_STRING:
 			d.dir = (d.dir + 1) % 8
@@ -360,33 +360,33 @@ func click_cell(x: int, y: int, dir) -> void:
 	if dir != null:
 		set_dir(dir)
 	match c.t:
-		"hole": return say("구멍에는 세울 수 없어요. 2칸 도미노로 넘어가 보세요.")
-		"rock": return say("바위 위에는 세울 수 없어요.")
-		"water": return say("물칸에는 세울 수 없어요. 초록 연잎에는 세울 수 있어요.")
-		"lava": return say("용암칸에 세우면 녹아요. 불 연쇄만 건너가요.")
-		"wood": return say("나무더미에는 세울 수 없어요. 불이 닿으면 타면서 번져요.")
-		"mir": return say("반사벽에는 세울 수 없어요. 구슬만 튕기고, 도미노 연쇄는 막혀요.")
-		"door": return say("닫힌 문이에요. 버튼이 눌리면 열려서 빈 바닥이 돼요. 2칸 도미노·구슬·룩이 지나가요.")
-		"sw": return say("버튼 위에는 세울 수 없어요. 도미노가 쓰러져 닿거나 구슬·룩이 지나가면 눌려요.")
+		"hole": return say("구멍엔 세우기 불가 · 2칸 도미노로 넘기")
+		"rock": return say("바위 위엔 세우기 불가")
+		"water": return say("물칸엔 세우기 불가 · 연잎 위는 가능")
+		"lava": return say("용암칸엔 세우기 불가 · 불 연쇄만 건넘")
+		"wood": return say("나무더미엔 세우기 불가 · 불이 닿으면 번짐")
+		"mir": return say("반사벽엔 세우기 불가 · 구슬만 튕김")
+		"door": return say("닫힌 문 · 버튼이 눌리면 열림")
+		"sw": return say("버튼 위엔 세우기 불가 · 쳐서 누르기")
 	for e in map.enemies:
 		if not e.get("dead", false) and e.x == x and e.y == y:
-			return say("적이 있는 칸이에요.")
+			return say("적이 있는 칸")
 	for b in map.balls:
 		if not b.get("gone", false) and b.x == x and b.y == y:
-			return say("구슬이 있는 칸이에요.")
+			return say("구슬이 있는 칸")
 	var p = sel_p()
 	if p == null:
-		return say("가방에 남은 도미노가 없어요. [블럭] 패널에서 더 뽑을 수 있어요.")
+		return say("가방에 남은 도미노 없음")
 	# 노말 테마: 속성 없는 1칸·2칸만 (2칸은 열린 문을 넘을 때 써요)
 	if map.get("theme", "") == "normal" and (p.k == "split" or p.el != ""):
-		return say("노말 테마에서는 흰색 1칸·2칸 도미노만 쓸 수 있어요.")
+		return say("노말 테마는 흰색 도미노만 사용")
 	if dir == null:
 		var ad = auto_dir(x, y)
 		if ad != null:
 			set_dir(ad)
 	map.doms.append({x = x, y = y, dir = last_dir, p = p})
 	hand.erase(p)
-	say(Rules.pname(p) + "를 세웠어요. 한 번 더 누르면 손패로 돌아와요.")
+	say(Rules.pname(p) + " 세움 · 다시 누르면 회수")
 	sfx.beep(520, 0.05, "square", 0.04)
 	board.build_dynamic()
 	ui()
@@ -421,13 +421,13 @@ func try_push() -> void:
 		return
 	var ds := push_starts()
 	if ds.is_empty():
-		return say("노란 줄무늬 밀기 칸에 도미노를 먼저 세워 주세요.")
+		return say("밀기 칸(노란 줄무늬)에 먼저 세우기")
 	pre_push = map.duplicate(true)
 	phase = "anim"
 	show_sol = false
 	board.show_solution(false)
 	run_chain(ds, false)
-	say("밀기 칸 %d곳을 한꺼번에 밀었어요!" % ds.size() if ds.size() > 1 else "밀었어요!")
+	say("밀기 칸 %d곳 동시에 밀기!" % ds.size() if ds.size() > 1 else "밀기!")
 	ui()
 
 func replay() -> void:
@@ -546,7 +546,7 @@ func end_stage() -> void:
 	var gain := kills + (0 if left else 2) + (1 if relics.has("coin") else 0)
 	# 결과 창이 왼쪽 좁은 칸에 뜨므로 짧은 줄로 나눠 씀 (쓰러진 도미노가 사라지는 규칙은 설명 창에)
 	if left:
-		say("적이 %d 남았어요." % alive.size())
+		say("남은 적 %d" % alive.size())
 		var btns := [["결과 받기", func(): settle(left, gain)]]
 		if hp > 1:
 			btns.append(["다시 하기", retry])
@@ -573,15 +573,15 @@ func settle(left: int, gain: int) -> void:
 	ui()
 	var boss_alive = map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))
 	if hp <= 0:
-		return show_modal("게임 오버", "스테이지 %d에서 체력이 다 떨어졌어요.\n새 판은 처음 가방으로 시작해요." % stage, [["새로 시작", func():
+		return show_modal("게임 오버", "스테이지 %d에서 체력 0\n새 판은 처음 가방으로 시작" % stage, [["새로 시작", func():
 			close_modal()
 			new_run()]])
 	if stage == 9 and not boss_alive:
-		return show_modal("클리어!", "왕 큐브를 쓰러뜨렸어요. 남은 체력 %d/%d." % [hp, max_hp], [["한 번 더", func():
+		return show_modal("클리어!", "보스 처치! 남은 체력 %d/%d" % [hp, max_hp], [["한 번 더", func():
 			close_modal()
 			new_run()]])
 	if stage == 9:
-		return show_modal("보스가 버텼어요", "체력 -%d. 남은 체력 %d. 캡슐을 하나 받고 보스판에 다시 도전해요." % [left, hp], [["계속", func(): gacha("free")]])
+		return show_modal("보스 생존", "체력 -%d · 남은 체력 %d\n캡슐 하나 받고 보스판 재도전" % [left, hp], [["계속", func(): gacha("free")]])
 	gacha("free")
 
 # ----- 스테이지 모드 결과: 별 3개 -----
@@ -594,8 +594,8 @@ func end_level() -> void:
 	var pr := par()
 	var btn_list := []
 	if alive.size() > 0:
-		say("적이 %d 남았어요." % alive.size())
-		result_bar("적 %d 남음\n다시 해 보세요\n다시 하기는 공짜" % alive.size(),
+		say("남은 적 %d" % alive.size())
+		result_bar("적 %d 남음\n다시 하기 무료" % alive.size(),
 			[["다시 하기", retry], ["다시보기", replay], ["스테이지 목록", func(): show_title(true)]])
 		return
 	var got := 1
@@ -618,7 +618,7 @@ func end_level() -> void:
 	btn_list.append(["다시보기", replay])
 	if has_next:
 		btn_list.append(["목록", func(): show_title(true)])
-	result_bar("전멸!\n" + line + ("\n새 별을 얻었어요!" if (got & ~before) != 0 and before != 0 else ""), btn_list)
+	result_bar("전멸!\n" + line + ("\n새 별 획득!" if (got & ~before) != 0 and before != 0 else ""), btn_list)
 
 func star(mask: int, bit: int) -> String:
 	return "★" if mask & bit else "☆"
@@ -755,7 +755,7 @@ func unlock_dev() -> void:
 
 func open_dev() -> void:
 	clear_modal("개발자")
-	add_text("시험용 도구예요.", true)
+	add_text("시험용 도구", true)
 	var row := HBoxContainer.new()
 	modal_box.add_child(row)
 	var opt := OptionButton.new()
@@ -774,7 +774,7 @@ func open_dev() -> void:
 		for i in Rules.LEVELS.size():
 			stars[i] = int(stars.get(i, 0)) | 1
 		write_save()
-		say("스테이지를 모두 열었어요."), r2)
+		say("스테이지 모두 열림"), r2)
 	mk_btn("별 기록 지우기", func():
 		stars.clear()
 		write_save(), r2)
@@ -826,7 +826,7 @@ func refresh_themes() -> void:
 	for c in themes_row.get_children():
 		c.queue_free()
 	const TCOL := {tutorial = Color("#9fe0a0"), normal = Color("#efe6d2"), pond = Color("#3aa0ff"), elec = Color("#ffd23f"), lava = Color("#ff6b3d")}
-	const TDESC := {tutorial = "규칙 익히기", normal = "기본 블럭", pond = "물을 건너요", elec = "전선 따라", lava = "불이 번져요"}
+	const TDESC := {tutorial = "규칙 익히기", normal = "기본 블럭", pond = "물 건너기", elec = "전선 따라", lava = "불 번짐"}
 	for k in Rules.THEME_ORDER.size():
 		var th: String = Rules.THEME_ORDER[k]
 		var ls: Array = Rules.theme_levels(th)
@@ -866,7 +866,7 @@ func refresh_themes() -> void:
 				l.add_theme_font_override("font", font_big)
 				l.add_theme_font_size_override("font_size", 22 if l.text.length() <= 2 else 15)
 			v.add_child(l)
-	themes_hint.text = "다음 테마는 앞 테마의 보스를 깨면 열려요."
+	themes_hint.text = "앞 테마 보스를 깨면 다음 테마 열림"
 
 # =====================================================================
 # 화면 전환 (저주받은 보드게임 컨셉), 세 가지:
@@ -1208,19 +1208,19 @@ func build_guide() -> void:
 	# 속성: 왼쪽에서 고르면 오른쪽에 실제 게임 장면이 움직임
 	var p2 := guide_scroll(v)
 	clip_view(p2, [
-		["fire", "불 = 번짐", Rules.EL.fire.c, "장작에 닿으면 이어진 장작을 타고 번지고, 옆 칸의 말도 태워요. 용암칸은 불 연쇄만 건너요."],
-		["water", "물 = 밀기", Rules.EL.water.c, "버틴 말은 1칸 밀려나 뒤의 도미노를 쳐요. 지나간 칸은 젖고, 물 연쇄만 물칸을 건너요."],
-		["elec", "전기 = 한 번에", Rules.EL.elec.c, "전선이나 젖은 길에 닿으면 이어진 곳 전체에 한꺼번에 번개가 쳐요."],
+		["fire", "불 = 번짐", Rules.EL.fire.c, "장작에 닿으면 이어진 장작을 타고 번지고 옆 칸의 말도 태움 · 용암칸은 불 연쇄만 건넘"],
+		["water", "물 = 밀기", Rules.EL.water.c, "버틴 말은 1칸 밀려나 뒤를 침 · 지나간 칸은 젖음 · 물 연쇄만 물칸을 건넘"],
+		["elec", "전기 = 한 번에", Rules.EL.elec.c, "전선·젖은 길에 닿으면 이어진 곳 전체에 한꺼번에 번개"],
 	])
-	guide_el(p2, "", "무속성", "앞에서 온 속성을 그대로 전해요. 불과 물이 만나면 증기가 되어 속성이 사라져요.")
-	p2.add_child(small_wide("약점 속성에 맞으면 피해 2, 면역 속성이면 피해 0이에요."))
+	guide_el(p2, "", "무속성", "앞에서 온 속성을 그대로 전달 · 불과 물이 만나면 증기가 되어 속성 사라짐")
+	p2.add_child(small_wide("약점 속성은 피해 2, 면역 속성은 피해 0"))
 	# 적: 쓰러지는 모양 장면 + 적 카드
 	var p3 := guide_scroll(v)
 	clip_view(p3, [
-		["pawn", "폰", Color("#f6f1e7"), "쓰러지며 맞은 쪽 앞 1칸을 쳐요."],
-		["bishop", "비숍", Color("#f6f1e7"), "반으로 쪼개져 앞 대각선 두 칸을 각각 쳐요."],
-		["knight", "나이트", Color("#f6f1e7"), "반으로 쪼개져 L자 두 칸을 쳐요. 벽·구멍은 못 넘어요."],
-		["rook", "룩", Color("#f6f1e7"), "맞은 쪽으로 미끄러져 처음 부딪힌 것을 쳐요."],
+		["pawn", "폰", Color("#f6f1e7"), "쓰러지며 맞은 쪽 앞 1칸을 침"],
+		["bishop", "비숍", Color("#f6f1e7"), "반으로 쪼개져 앞 대각선 2칸을 각각 침"],
+		["knight", "나이트", Color("#f6f1e7"), "반으로 쪼개져 L자 2칸을 침 · 벽·구멍은 못 넘음"],
+		["rook", "룩", Color("#f6f1e7"), "맞은 쪽으로 미끄러져 처음 부딪힌 것을 침"],
 	])
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -1335,7 +1335,7 @@ func guide_el(parent: Node, el: String, name_: String, desc: String) -> void:
 	v.add_child(n)
 	v.add_child(small_wide(desc))
 
-const PC_NAME := {pawn = "폰: 앞 1칸을 쳐요", bishop = "비숍: 앞 대각 2칸", knight = "나이트: L자 2칸", rook = "룩: 미끄러져 첫 대상"}
+const PC_NAME := {pawn = "폰: 앞 1칸", bishop = "비숍: 앞 대각 2칸", knight = "나이트: L자 2칸", rook = "룩: 미끄러져 첫 대상"}
 
 # 적 카드: 그림 + 이름·체력 + 약점/면역 + 쓰러지는 모양
 func guide_foe(parent: Node, k: String) -> void:
@@ -1365,7 +1365,7 @@ func guide_foe(parent: Node, k: String) -> void:
 	v.add_child(n)
 	var info := []
 	if k == "boss":
-		info.append("맞을 때마다 약점이 바뀌어요")
+		info.append("맞을 때마다 약점 바뀜")
 	else:
 		if f.weak != "":
 			info.append("약점 " + Rules.EL[f.weak].n)
@@ -1524,15 +1524,15 @@ func build_title() -> void:
 	hb.add_theme_constant_override("separation", 12)
 	mcc.add_child(hb)
 	mode_card(hb, "스테이지 모드", Color("#ffd23f"), [
-		"테마를 골라 정해진 퍼즐을 풀어요",
+		"테마별 정해진 퍼즐",
 		"튜토리얼 뒤 테마마다 판 10개",
 		"별 3개: 전멸 · 한 번에 · 목표 개수",
 		"다시 하기는 공짜",
 	], func(): go(func(): show_screen("themes")))
 	mode_card(hb, "도전 모드", Color("#ff8a4a"), [
 		"무작위 맵 8판 + 보스",
-		"체력 5, 남은 적만큼 줄어요",
-		"코인으로 캡슐을 뽑아 가방을 키워요",
+		"체력 5, 남은 적만큼 감소",
+		"코인으로 캡슐 뽑아 가방 키우기",
 		"매번 다른 판",
 	], func(): go(new_run, "piece"))
 	var back := mk_btn("← 처음 화면", func(): show_screen("menu"), modes_box)
@@ -1702,7 +1702,7 @@ func gacha(mode: String) -> void:
 	for i in (4 if relics.has("lucky") else 3):
 		opts.append(roll_cap())
 	clear_modal("판 보상 캡슐" if mode == "free" else "블럭 더 뽑기")
-	add_text("캡슐이 나왔어요! 하나를 고르면 바로 다음 스테이지로 가요." if mode == "free" else "%d코인을 넣었어요. 하나를 고르면 바로 가방에 들어가요." % COST)
+	add_text("캡슐 등장! 하나 고르면 다음 스테이지로" if mode == "free" else "%d코인 사용 · 하나 고르면 가방에 추가" % COST)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1743,13 +1743,13 @@ func gacha(mode: String) -> void:
 					stage += 1
 				start_stage()
 			else:
-				say("캡슐에서 %s을(를) 얻었어요." % o.rar)
+				say("캡슐 획득: %s" % o.rar)
 				ui())
 		row.add_child(b)
 	if Rules.THE.has(cap_th):
-		add_text("이번 캡슐은 %s 테마라 %s 도미노가 잘 나와요." % [Rules.TNAME[cap_th], Rules.EL[Rules.THE[cap_th]].n], true)
+		add_text("%s 테마 캡슐: %s 도미노 확률 높음" % [Rules.TNAME[cap_th], Rules.EL[Rules.THE[cap_th]].n], true)
 	elif cap_th == "normal":
-		add_text("노말 테마 캡슐은 무속성 도미노만 나와요.", true)
+		add_text("노말 테마 캡슐: 무속성 도미노만", true)
 	add_text("가방 %d개 · 체력 %d/%d · 코인 %d" % [hand.size(), hp, max_hp, coins], true)
 	modal.visible = true
 	sfx.beep(392, 0.08, "square", 0.05)
@@ -2526,7 +2526,7 @@ func build_ui() -> void:
 	col.add_child(row)
 	dir_btn = mk_btn("→", func(): set_dir((last_dir + 1) % 8), row)
 	dir_btn.custom_minimum_size = Vector2(28, 0)
-	dir_btn.tooltip_text = "세울 방향 (누를 때마다 돌아가요)"
+	dir_btn.tooltip_text = "세울 방향 (누르면 회전)"
 	view_btn = mk_btn("위에서", toggle_view, row)
 	view_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	push_btn = mk_btn("밀기!", try_push, col)
@@ -2677,7 +2677,7 @@ func build_side() -> void:
 		if coins >= COST:
 			gacha("shop")
 		else:
-			say("캡슐을 뽑으려면 코인 %d개가 필요해요. 지금 %d개 있어요." % [COST, coins]))
+			say("코인 부족 (필요 %d, 보유 %d)" % [COST, coins]))
 	var cost := HBoxContainer.new()   # 오른쪽 아래 딱지: 동전 + 값
 	cost.add_theme_constant_override("separation", 2)
 	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2742,10 +2742,10 @@ func build_side() -> void:
 		if phase != "place":
 			return
 		if not map.doms.any(func(d): return not d.get("fixed", false)):
-			say("아직 아무것도 하지 않았어요.")
+			say("되돌릴 것 없음")
 			return
 		if mode == "challenge" and hp <= 1:
-			say("체력이 1이라 다시 할 수 없어요.")
+			say("체력 1: 다시 하기 불가")
 			return
 		retry(), c4)
 	wide_btn("밀지 않고 끝내기", func():
@@ -2757,7 +2757,7 @@ func build_side() -> void:
 		show_sol = not show_sol
 		board.show_solution(show_sol)
 		if show_sol:
-			say("반투명 도미노가 정답 예시예요.")
+			say("반투명 도미노 = 정답 예시")
 		ui(), c4)
 	wide_btn("처음 화면으로", func(): show_title(mode == "stage"), c4)
 	var dev := VBoxContainer.new()
@@ -2782,7 +2782,7 @@ func build_side() -> void:
 		if hand.size() < 12:
 			dev_fill()
 		start_stage()
-		say("개발자 모드: %s로 이동했어요." % ("보스" if stage == 9 else "%d스테이지" % stage)), dv)
+		say("개발자 모드: %s로 이동" % ("보스" if stage == 9 else "%d스테이지" % stage)), dv)
 	wide_btn("도미노 +10, 코인 +20", func():
 		dev_fill()
 		coins += 20
@@ -2940,6 +2940,10 @@ func result_bar(t: String, btns: Array) -> void:
 	res_panel.visible = true
 
 func say(t: String) -> void:
+	if t == "":   # 빈 글: 안내 띠를 바로 숨김
+		msg_t = -1e9
+		msg.modulate.a = 0.0
+		return
 	msg.text = t
 	msg_t = clock
 	var maxw := get_viewport().get_visible_rect().size.x - LEFT_W - 8   # 왼쪽 패널 옆, 판 폭 안에서만
@@ -3064,14 +3068,14 @@ func ui() -> void:
 		c.queue_free()
 	if g.is_empty():
 		var l := Label.new()
-		l.text = "가방이 비었어요."
+		l.text = "가방 비어 있음"
 		hand_box.add_child(l)
 	for x in g:
 		var b := piece_tile(x.p, x.n, x.k == sel_key)
 		var key: String = x.k
 		b.pressed.connect(func():
 			sel_key = key
-			say(Rules.pname(x.p) + "를 골랐어요. 빈 칸을 누르거나, 누른 채 끌어서 방향을 정해 세워요.")
+			say(Rules.pname(x.p) + " 선택 · 빈 칸을 눌러 세우기 (끌면 방향)")
 			ui())
 		hand_box.add_child(b)
 	view_btn.text = "위에서" if view == 1 else "비스듬히"
@@ -3088,7 +3092,7 @@ func ui() -> void:
 			ui())
 		bag_list.add_child(r)
 	if g.is_empty():
-		bag_list.add_child(small("가방이 비었어요."))
+		bag_list.add_child(small("가방 비어 있음"))
 	var placed := 0
 	if not map.is_empty():
 		placed = map.doms.filter(func(d): return not d.get("fell", false) and not d.get("fixed", false)).size()
@@ -3103,7 +3107,7 @@ func ui() -> void:
 	var rl := []
 	for k in relics:
 		rl.append("%s: %s" % [Rules.RELICS[k].n, Rules.RELICS[k].d])
-	relic_lbl.text = "\n".join(rl) if rl.size() > 0 else "아직 없어요. 캡슐에서 나와요."
+	relic_lbl.text = "\n".join(rl) if rl.size() > 0 else "없음 · 캡슐에서 획득"
 	# 캡슐 버튼: 코인이 충분하면 금색, 모자라면 종이색
 	var can := phase == "place" and coins >= COST
 	for st in ["normal", "pressed", "disabled"]:
