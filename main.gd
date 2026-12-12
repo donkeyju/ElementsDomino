@@ -72,6 +72,13 @@ var flash_t := -1.0      # 하얗게 밝아지기 시작한 때
 var menu_yaw := 0.0
 var title_grid: HBoxContainer
 var lv_strip: Control
+var lv_board: Control
+var lv_token: TextureRect
+var lv_pos: Array = []       # 칸마다 판 안 위치(가운데)
+var lv_cur := -1             # 내 말이 서 있는 칸 (판 안 순서)
+var lv_last := {}            # 테마별로 마지막에 말이 서 있던 칸 (깨고 돌아오면 거기서 폴짝)
+var lv_bob: Tween
+const LV_T := 46             # 판 칸 크기
 var lv_page := 0
 var lv_drag := {}          # 넘기기: {x = 누른 곳, off = 그때 위치, moved = 끌었는지}
 var lv_dots: Label
@@ -790,51 +797,128 @@ func open_dev() -> void:
 	modal.visible = true
 
 func refresh_levels() -> void:
-	for c in title_grid.get_children():
-		c.queue_free()
+	for c in lv_board.get_children():
+		if c != lv_token:
+			c.queue_free()
 	var total := 0
 	var ls: Array = Rules.theme_levels(cur_theme)
 	title_head.text = "%s · 스테이지 고르기" % Rules.TNAME[cur_theme]
-	for k in ls.size():
+	# 뱀 모양 길: 윗줄 왼→오, 아랫줄 오→왼 (끝 칸이 보스)
+	var n := ls.size()
+	var per := ceili(n / 2.0)
+	var gap := (440.0 - 24.0) / per
+	lv_pos.clear()
+	for k in n:
+		var row := 0 if k < per else 1
+		var col := k if row == 0 else per - 1 - (k - per)
+		lv_pos.append(Vector2(12 + gap * (col + 0.5), 58 if row == 0 else 150))
+	lv_cur = -1
+	for k in n:
 		var i: int = ls[k]
 		var L: Dictionary = Rules.LEVELS[i]
 		var m: int = stars.get(i, 0)
 		total += star_n(m)
 		var ok := unlocked(i)
+		if ok and (m & 1) == 0 and lv_cur < 0:
+			lv_cur = k
+		var kind: String = L.get("kind", "")
+		var sz := LV_T + (8 if kind != "" else 0)
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(LV_W, LV_H)
-		b.mouse_filter = Control.MOUSE_FILTER_PASS   # 칸 위에서 끌어도 넘기기가 되게
-		var kind: String = L.get("kind", "")
+		b.size = Vector2(sz, sz)
+		b.position = lv_pos[k] - b.size / 2.0
 		b.disabled = not ok
-		b.add_theme_stylebox_override("normal", pix_box(WSLAB))
-		b.add_theme_stylebox_override("hover", pix_box(WSLAB_H))
+		var rim := GOLD if (ok and m != 0) else (WSLAB if ok else WSLAB_D)
+		b.add_theme_stylebox_override("normal", pix_box(rim))
+		b.add_theme_stylebox_override("hover", pix_box(GOLD_H if ok and m != 0 else WSLAB_H))
 		b.add_theme_stylebox_override("pressed", pix_box(PAPER))
 		b.add_theme_stylebox_override("disabled", pix_box(WSLAB_D))
-		var v := VBoxContainer.new()
-		v.set_anchors_preset(Control.PRESET_FULL_RECT)
-		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		v.add_theme_constant_override("separation", 4)
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(v)
-		var head := "중간보스" if kind == "mid" else ("보스" if kind == "boss" else str(k + 1))
-		var big := shadow_label(head, (Color("#ff8a4a") if kind != "" else Color("#f6f1e7")) if ok else Color("#5a5560"))
-		big.add_theme_font_size_override("font_size", 36 if kind == "" else 24)
-		big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		big.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(big)
-		var st := shadow_label((star(m, 1) + star(m, 2) + star(m, 4)) if ok else "잠김", Color("#ffd23f") if ok else Color("#5a5560"))
-		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(st)
+		lv_board.add_child(b)
+		if kind != "":   # 보스 칸: 체스 말 그림
+			var ic := TextureRect.new()
+			ic.texture = icon_tex("king" if kind == "boss" else "rook")
+			ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.size = Vector2(sz - 14, sz - 14)
+			ic.position = Vector2(7, 7)
+			ic.modulate = Color.WHITE if ok else Color(0.4, 0.38, 0.42)
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(ic)
+		else:
+			var num := shadow_label(str(k + 1), (Color("#2a1a00") if m != 0 else Color("#f6f1e7")) if ok else Color("#5a5560"))
+			num.add_theme_font_size_override("font_size", 24)
+			if m != 0:
+				num.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+			num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			num.size = b.size
+			num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(num)
+		if ok and m != 0:   # 칸 아래 별
+			var st := shadow_label(star(m, 1) + star(m, 2) + star(m, 4), Color("#ffd23f"))
+			st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			st.size = Vector2(sz + 20, 14)
+			st.position = lv_pos[k] + Vector2(-(sz + 20) / 2.0, sz / 2.0 + 1)
+			st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			lv_board.add_child(st)
 		var idx := i
+		var kk := k
 		b.pressed.connect(func():
-			if lv_drag.get("moved", false):   # 넘기려고 끈 거면 들어가지 않음
-				return
+			lv_last[cur_theme] = kk
 			go(func(): start_level(idx), "piece"))
-		title_grid.add_child(b)
-	lv_go(0, true)
-	title_info.text = "★ %d/%d" % [total, ls.size() * 3]
+	if lv_cur < 0:   # 다 깼으면 마지막 칸, 하나도 안 열렸으면 첫 칸
+		lv_cur = n - 1 if unlocked(ls[n - 1]) else 0
+	lv_board.move_child(lv_token, -1)
+	lv_place_token()
+	lv_board.queue_redraw()
+	title_info.text = "★ %d/%d" % [total, n * 3]
+	lv_dots.text = ""
+
+# 내 말: 지난번 칸에서 지금 칸까지 한 칸씩 폴짝폴짝 이동한 뒤, 제자리에서 살짝 들썩임
+func lv_tok_at(k: int) -> Vector2:
+	return lv_pos[k] + Vector2(-13.5, -LV_T / 2.0 - 27)
+
+func lv_place_token() -> void:
+	if lv_bob:
+		lv_bob.kill()
+	var from: int = clampi(lv_last.get(cur_theme, lv_cur), 0, lv_pos.size() - 1)
+	lv_last[cur_theme] = lv_cur
+	lv_token.position = lv_tok_at(from)
+	var tw := create_tween()
+	lv_bob = tw
+	if from < lv_cur:
+		tw.tween_interval(0.35)
+		for k in range(from + 1, lv_cur + 1):
+			var a := lv_tok_at(k - 1)
+			var b := lv_tok_at(k)
+			tw.tween_method(func(t: float): lv_token.position = a.lerp(b, t) + Vector2(0, -16 * sin(PI * t)), 0.0, 1.0, 0.28)
+	tw.tween_callback(func():
+		var bt := create_tween().set_loops()
+		lv_bob = bt
+		var p := lv_tok_at(lv_cur)
+		bt.tween_property(lv_token, "position", p + Vector2(0, -3), 0.45).set_trans(Tween.TRANS_SINE)
+		bt.tween_property(lv_token, "position", p, 0.45).set_trans(Tween.TRANS_SINE))
+
+# 판 그림: 바탕 체스판 무늬 + 칸 사이를 잇는 점선 길
+func lv_draw() -> void:
+	var c := 22.0
+	var sz := lv_board.size
+	for y in ceili(sz.y / c):
+		for x in ceili(sz.x / c):
+			var col := Color("#2e2934") if (x + y) % 2 == 0 else Color("#26222b")
+			lv_board.draw_rect(Rect2(Vector2(x, y) * c, Vector2(c, c)).intersection(Rect2(Vector2.ZERO, sz)), col)
+	for k in range(1, lv_pos.size()):
+		var a: Vector2 = lv_pos[k - 1]
+		var b: Vector2 = lv_pos[k]
+		var d := a.distance_to(b)
+		var steps := int(d / 7.0)
+		for j in range(1, steps):
+			var p := a.lerp(b, j / float(steps))
+			if p.distance_to(a) < LV_T / 2.0 + 3 or p.distance_to(b) < LV_T / 2.0 + 3:
+				continue
+			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color("#8a6f4a"))
+			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 1)), Color("#c4a676"))
 
 # 스테이지 칸 줄 넘기기
 func lv_pages() -> int:
@@ -1633,24 +1717,19 @@ func build_title() -> void:
 	title_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hd.add_child(title_head)
 	mk_btn("← 테마 고르기", func(): show_screen("themes"), hd)
-	# 큼직한 칸을 한 줄로 늘어놓고, 옆으로 밀어 넘김 (◀ ▶ 버튼도 있음)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	title_sel.add_child(row)
-	var prev := mk_btn("◀", func(): lv_go(lv_page - 1), row)
-	prev.custom_minimum_size = Vector2(22, LV_H)
-	lv_strip = Control.new()
-	lv_strip.clip_contents = true
-	lv_strip.custom_minimum_size = Vector2(LV_PER * LV_W + (LV_PER - 1) * LV_GAP, LV_H)
-	lv_strip.mouse_filter = Control.MOUSE_FILTER_STOP
-	lv_strip.gui_input.connect(lv_input)
-	row.add_child(lv_strip)
-	title_grid = HBoxContainer.new()
-	title_grid.add_theme_constant_override("separation", LV_GAP)
-	title_grid.mouse_filter = Control.MOUSE_FILTER_PASS
-	lv_strip.add_child(title_grid)
-	var nxt := mk_btn("▶", func(): lv_go(lv_page + 1), row)
-	nxt.custom_minimum_size = Vector2(22, LV_H)
+	# 보드게임 판: 칸들이 뱀 모양 길로 이어지고, 내 말이 지금 칸 위에 서 있음
+	lv_board = Control.new()
+	lv_board.custom_minimum_size = Vector2(440, 196)
+	lv_board.draw.connect(lv_draw)
+	title_sel.add_child(slab(lv_board, Vector2(4, 4)))
+	title_grid = HBoxContainer.new()   # (안 씀: 예전 이름 유지용)
+	lv_token = TextureRect.new()
+	lv_token.texture = icon_tex("token")
+	lv_token.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	lv_token.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	lv_token.size = Vector2(27, 27)
+	lv_token.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lv_board.add_child(lv_token)
 	var foot := HBoxContainer.new()
 	title_sel.add_child(foot)
 	title_info = shadow_label("", Color("#e4cfa3"))
@@ -2462,6 +2541,9 @@ const ICONS := {
 	coin = ["..ooooo..", ".oyyyyyo.", "oyllyyydo", "oylyyyydo", "oylyyyydo", "oyyyyyddo", "oydddddo.", ".ooooooo."],
 	chest = [".ooooooooo.", "obhhhhhhhbo", "obbbbbbbbbo", "ooooooooooo", "obbbbybbbbo", "obbbbobbbbo", "obbbbbbbbbo", "ooooooooooo"],
 	slime = ["...ooo...", "..oqqqo..", ".oqyqyqo.", ".oqqqqqo.", "..oqqqo..", "..ooooo..", "...oqo...", "..oqqqo..", ".oqqqqqo.", "ooooooooo"],   # 남은 적: 저주받은 폰
+	token = ["...ooo...", "..olyyo..", "..oyyyo..", "...ooo...", "..oyyyo..", "...oyo...", "..oyyyo..", ".oyyyyyo.", "ooooooooo"],   # 내 말 (금색 폰)
+	king = ["....o....", "...ooo...", "....o....", "..ooooo..", "..oqqqo..", "...oqo...", "..oqqqo..", ".oqqqqqo.", "ooooooooo"],
+	rook = ["o.o.o.o..", "ooooooo..", ".oqqqo...", ".oqqqo...", ".oqqqo...", "oqqqqqo..", "ooooooo.."],
 	flag = ["oo.......", "osffffo..", "osfffffo.", "osffffo..", "osoooo...", "os.......", "os.......", "oo......."],
 }
 func icon_tex(name: String) -> ImageTexture:
