@@ -6,6 +6,7 @@ extends Node
 
 const STEP := 560.0    # 연쇄 1박자 = 0.56초
 const COST := 4        # 블럭 더 뽑기 값
+const MSG_H := 18      # 판 위 안내 띠 줄 높이 (띠가 판을 가리지 않게 판은 그 아래에 맞춤)
 const LEFT_W := 112    # 왼쪽 도구 패널 너비(도트). 사용자 요청: 판이 가려지지 않게 UI를 모두 왼쪽 세로 줄로
 const SIDE_W := 220    # 오른쪽 메뉴 패널 너비
 const CHAIN_SIZE := 4.2  # 연쇄 따라가기 때 화면 세로에 보이는 칸 수 (작을수록 크게 보임)
@@ -2009,8 +2010,9 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	var ma := 1.0 if (clock - msg_t < 2000.0 and not animating and not res_panel.visible) else 0.0
 	msg.modulate.a = lerpf(msg.modulate.a, ma, k * (3 if ma > 0.5 else 8))
 	msg.visible = msg.modulate.a > 0.02 and not title.visible
-	msg.position = Vector2(lw + 4, 4)
-	msg.size = Vector2(msg.custom_minimum_size.x, 0)
+	# 안내 띠: 판 위쪽 전용 줄(MSG_H)의 가운데에 한 줄로 → 판을 가리지 않음
+	msg.size = Vector2(msg.custom_minimum_size.x, MSG_H - 2)
+	msg.position = Vector2(lw + (vp.x - lw - msg.size.x) / 2.0, 2)
 	# 결과 창: 왼쪽 패널 안, 상태 칩 아래에 겹쳐 뜸 (판은 가리지 않음)
 	var ry := hud.get_global_rect().end.y + 4
 	push_btn.visible = not res_panel.visible   # 결과 창이 떠 있을 땐 아래 버튼을 숨겨 겹치지 않게
@@ -2019,7 +2021,7 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	res_panel.position = Vector2(lw - LEFT_W + 4, maxf(4.0, minf(ry, vp.y - res_panel.size.y - 4)))
 	cam_btn.visible = cam_man != null and not animating
 	# 카메라 목표: 기본은 판 전체가 화면에 꽉 차게
-	var area := Rect2(lw + 2, 2, vp.x - lw - 4, vp.y - 4)
+	var area := Rect2(lw + 2, MSG_H + 2, vp.x - lw - 4, vp.y - MSG_H - 4)
 	var pit := 52.0 if view == 1 else 89.9
 	var tgt = board.fit_params(area, vp, pit)
 	var yaw := 0.0
@@ -2052,7 +2054,7 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 
 func snap_camera() -> void:
 	var vp := get_viewport().get_visible_rect().size
-	var tgt = board.fit_params(Rect2(LEFT_W + 2, 2, vp.x - LEFT_W - 4, vp.y - 4), vp, 52.0 if view == 1 else 89.9)
+	var tgt = board.fit_params(Rect2(LEFT_W + 2, MSG_H + 2, vp.x - LEFT_W - 4, vp.y - MSG_H - 4), vp, 52.0 if view == 1 else 89.9)
 	board.size = tgt.size
 	board.focus = tgt.focus
 	board.off = tgt.off
@@ -2544,6 +2546,8 @@ const ICONS := {
 	token = ["...ooo...", "..olyyo..", "..oyyyo..", "...ooo...", "..oyyyo..", "...oyo...", "..oyyyo..", ".oyyyyyo.", "ooooooooo"],   # 내 말 (금색 폰)
 	king = ["....o....", "...ooo...", "....o....", "..ooooo..", "..oqqqo..", "...oqo...", "..oqqqo..", ".oqqqqqo.", "ooooooooo"],
 	rook = ["o.o.o.o..", "ooooooo..", ".oqqqo...", ".oqqqo...", ".oqqqo...", "oqqqqqo..", "ooooooo.."],
+	v_top = ["ooooooooooo", "osososososo", "ooooooooooo", "osososososo", "ooooooooooo", "osososososo", "ooooooooooo"],   # 위에서 보기
+	v_tilt = ["...oooooooo", "..osososos.", ".oooooooo..", "osososos...", "oooooooo...", "...........", "..........."],   # 비스듬히 보기
 	flag = ["oo.......", "osffffo..", "osfffffo.", "osffffo..", "osoooo...", "os.......", "os.......", "oo......."],
 }
 func icon_tex(name: String) -> ImageTexture:
@@ -2558,6 +2562,17 @@ func icon_tex(name: String) -> ImageTexture:
 			var ch: String = rows[y][x]
 			if ch != ".":
 				img.set_pixel(x, y, Color(ICON_PAL[ch]))
+	var t := ImageTexture.create_from_image(img)
+	_tex[key] = t
+	return t
+
+# 아이콘 2배 크기 (버튼용)
+func icon_big(name: String) -> ImageTexture:
+	var key := "icon2" + name
+	if _tex.has(key):
+		return _tex[key]
+	var img := icon_tex(name).get_image()
+	img.resize(img.get_width() * 2, img.get_height() * 2, Image.INTERPOLATE_NEAREST)
 	var t := ImageTexture.create_from_image(img)
 	_tex[key] = t
 	return t
@@ -2684,11 +2699,13 @@ func build_ui() -> void:
 	dir_btn = mk_btn("→", func(): set_dir((last_dir + 1) % 8), row)
 	dir_btn.custom_minimum_size = Vector2(28, 0)
 	dir_btn.tooltip_text = "세울 방향 (누르면 회전)"
-	view_btn = mk_btn("위에서", toggle_view, row)
+	view_btn = mk_btn("", toggle_view, row)
+	view_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	view_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	push_btn = mk_btn("밀기!", try_push, col)
-	push_btn.custom_minimum_size = Vector2(0, 26)
+	push_btn.custom_minimum_size = Vector2(0, 32)
 	push_btn.add_theme_font_override("font", font_bold)
+	push_btn.add_theme_font_size_override("font_size", 24)
 	push_btn.add_theme_stylebox_override("normal", pix_box(GOLD))
 	push_btn.add_theme_stylebox_override("hover", pix_box(GOLD_H))
 	push_btn.add_theme_stylebox_override("pressed", pix_box(GOLD_P))
@@ -2752,11 +2769,11 @@ func card(parent: Node, title: String) -> VBoxContainer:
 	h.add_child(dot)
 	var l := Label.new()
 	l.text = title
-	l.add_theme_color_override("font_color", Color("#8a2a17"))
+	l.add_theme_color_override("font_color", Color("#ffd23f"))
 	l.add_theme_font_override("font", font_bold)
 	h.add_child(l)
 	var line := ColorRect.new()
-	line.color = Color("#c4a676")
+	line.color = Color("#6e4a2c")
 	line.custom_minimum_size = Vector2(0, 1)
 	v.add_child(line)
 	return v
@@ -2892,8 +2909,6 @@ func build_side() -> void:
 	tool_btns.mute = toggle_row(c3, "소리", func():
 		sfx.mute = not sfx.mute
 		ui())
-	var tip := small("연쇄 중 한 손가락으로 끌면 돌리기, 두 손가락으로 옮기기·확대.")
-	c3.add_child(tip)
 	var c4 := card(sv, "이번 판")
 	tool_btns.retry = wide_btn("다시 하기 (체력 -1)", func():
 		if phase != "place":
@@ -3105,7 +3120,9 @@ func say(t: String) -> void:
 	msg_t = clock
 	var maxw := get_viewport().get_visible_rect().size.x - LEFT_W - 8   # 왼쪽 패널 옆, 판 폭 안에서만
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16
-	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > maxw else TextServer.AUTOWRAP_OFF
+	msg.autowrap_mode = TextServer.AUTOWRAP_OFF          # 절대 두 줄로 꺾지 않음
+	msg.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	msg.clip_text = true
 	msg.custom_minimum_size = Vector2(minf(w, maxw), 0)
 	msg.size = Vector2.ZERO
 
@@ -3232,10 +3249,11 @@ func ui() -> void:
 		var key: String = x.k
 		b.pressed.connect(func():
 			sel_key = key
-			say(Rules.pname(x.p) + " 선택 · 빈 칸을 눌러 세우기 (끌면 방향)")
 			ui())
 		hand_box.add_child(b)
-	view_btn.text = "위에서" if view == 1 else "비스듬히"
+	view_btn.text = ""
+	view_btn.icon = icon_big("v_top" if view == 1 else "v_tilt")
+	view_btn.tooltip_text = "위에서 보기" if view == 1 else "비스듬히 보기"
 	push_btn.disabled = phase != "place"
 	side_btn.text = "☰ 메뉴"
 	# 오른쪽 메뉴: 가방 목록
