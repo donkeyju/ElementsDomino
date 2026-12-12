@@ -70,7 +70,15 @@ var title_head: Label
 var flash_rect: ColorRect
 var flash_t := -1.0      # 하얗게 밝아지기 시작한 때
 var menu_yaw := 0.0
-var title_grid: GridContainer
+var title_grid: HBoxContainer
+var lv_strip: Control
+var lv_page := 0
+var lv_drag := {}          # 넘기기: {x = 누른 곳, off = 그때 위치, moved = 끌었는지}
+var lv_dots: Label
+const LV_W := 96          # 스테이지 칸 크기
+const LV_H := 116
+const LV_GAP := 8
+const LV_PER := 4          # 한 쪽에 보이는 칸 수
 var title_info: Label
 
 # ----- 노드 -----
@@ -795,38 +803,83 @@ func refresh_levels() -> void:
 		var ok := unlocked(i)
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(70, 46)
+		b.custom_minimum_size = Vector2(LV_W, LV_H)
+		b.mouse_filter = Control.MOUSE_FILTER_PASS   # 칸 위에서 끌어도 넘기기가 되게
 		var kind: String = L.get("kind", "")
-		var head := "중간보스" if kind == "mid" else ("보스" if kind == "boss" else str(k + 1))
-		b.text = "%s\n%s" % [head, (star(m, 1) + star(m, 2) + star(m, 4)) if ok else "잠김"]
 		b.disabled = not ok
 		b.add_theme_stylebox_override("normal", pix_box(WSLAB))
 		b.add_theme_stylebox_override("hover", pix_box(WSLAB_H))
 		b.add_theme_stylebox_override("pressed", pix_box(PAPER))
 		b.add_theme_stylebox_override("disabled", pix_box(WSLAB_D))
-		b.add_theme_color_override("font_color", Color("#ffd23f") if star_n(m) == 3 else (Color("#ff8a4a") if kind != "" else Color("#e4cfa3")))
-		b.add_theme_color_override("font_hover_color", Color("#fff0a0"))
-		b.add_theme_color_override("font_disabled_color", Color("#6e6874"))
+		var v := VBoxContainer.new()
+		v.set_anchors_preset(Control.PRESET_FULL_RECT)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", 4)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(v)
+		var head := "중간보스" if kind == "mid" else ("보스" if kind == "boss" else str(k + 1))
+		var big := shadow_label(head, (Color("#ff8a4a") if kind != "" else Color("#f6f1e7")) if ok else Color("#5a5560"))
+		big.add_theme_font_size_override("font_size", 36 if kind == "" else 24)
+		big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		big.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(big)
+		var st := shadow_label((star(m, 1) + star(m, 2) + star(m, 4)) if ok else "잠김", Color("#ffd23f") if ok else Color("#5a5560"))
+		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(st)
 		var idx := i
-		var num := k + 1
-		b.pressed.connect(func(): go(func(): start_level(idx), "piece"))
-		var LL: Dictionary = Rules.LEVELS[idx]
-		var size_txt := ""
-		if LL.has("W"):
-			size_txt = " (%dx%d)" % [LL.W, LL.H]
-		elif LL.has("map"):
-			var rows: Array = LL.map
-			size_txt = " (%dx%d)" % [String(rows[0]).length(), rows.size()]
-		b.mouse_entered.connect(func(): title_info.text = "%d. %s%s" % [num, LL.get("n", ""), size_txt])
+		b.pressed.connect(func():
+			if lv_drag.get("moved", false):   # 넘기려고 끈 거면 들어가지 않음
+				return
+			go(func(): start_level(idx), "piece"))
 		title_grid.add_child(b)
-	title_info.text = "모은 별 %d/%d · 별: 전멸, 한 번에, 목표 개수 이하" % [total, ls.size() * 3]
+	lv_go(0, true)
+	title_info.text = "★ %d/%d" % [total, ls.size() * 3]
+
+# 스테이지 칸 줄 넘기기
+func lv_pages() -> int:
+	return maxi(1, ceili(title_grid.get_child_count() / float(LV_PER)))
+
+func lv_go(p: int, instant := false) -> void:
+	lv_page = clampi(p, 0, lv_pages() - 1)
+	var maxoff := maxf(0.0, title_grid.get_child_count() * (LV_W + LV_GAP) - LV_GAP - lv_strip.custom_minimum_size.x)
+	var x := -minf(lv_page * LV_PER * (LV_W + LV_GAP), maxoff)
+	if instant:
+		title_grid.position.x = x
+	else:
+		create_tween().tween_property(title_grid, "position:x", x, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var dots := ""
+	for i in lv_pages():
+		dots += "●" if i == lv_page else "○"
+	lv_dots.text = dots if lv_pages() > 1 else ""
+
+func lv_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.pressed:
+			lv_drag = {x = ev.position.x, off = title_grid.position.x, moved = false}
+		elif not lv_drag.is_empty():
+			var dx: float = ev.position.x - lv_drag.x
+			if lv_drag.moved:
+				lv_go(lv_page + (1 if dx < -30 else (-1 if dx > 30 else 0)))
+			# moved 표시는 이번 놓기(눌림 판정)가 끝난 뒤 지움
+			var was: bool = lv_drag.moved
+			lv_drag = {moved = was}
+			get_tree().process_frame.connect(func(): lv_drag = {}, CONNECT_ONE_SHOT)
+	elif ev is InputEventMouseMotion and lv_drag.has("x"):
+		var dx: float = ev.position.x - lv_drag.x
+		if absf(dx) > 6:
+			lv_drag.moved = true
+		if lv_drag.moved:
+			title_grid.position.x = lv_drag.off + dx
+	elif ev is InputEventScreenDrag and lv_drag.has("x"):
+		lv_drag.moved = true
 
 # 테마 고르기: 테마마다 카드 한 장 (모은 별, 잠김 표시)
 func refresh_themes() -> void:
 	for c in themes_row.get_children():
 		c.queue_free()
 	const TCOL := {tutorial = Color("#9fe0a0"), normal = Color("#efe6d2"), pond = Color("#3aa0ff"), elec = Color("#ffd23f"), lava = Color("#ff6b3d")}
-	const TDESC := {tutorial = "규칙 익히기", normal = "기본 블럭", pond = "물 건너기", elec = "전선 따라", lava = "불 번짐"}
+	const TDESC := {tutorial = "기본 규칙", normal = "구슬\n스위치\n문", pond = "물\n연잎", elec = "전선\n물웅덩이", lava = "용암\n나무더미"}
 	for k in Rules.THEME_ORDER.size():
 		var th: String = Rules.THEME_ORDER[k]
 		var ls: Array = Rules.theme_levels(th)
@@ -849,7 +902,7 @@ func refresh_themes() -> void:
 		v.add_theme_constant_override("separation", 6)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pc.add_child(v)
-		var lines := [["연습" if th == "tutorial" else "테마 %d" % k, Color("#9c8b74")], [Rules.TNAME[th], col]]
+		var lines := [["연습" if th == "tutorial" else "테마 %d" % k, Color("#9c8b74")], [Rules.TNAME[th], col], [TDESC[th], Color("#e4cfa3") if open else Color("#6e6874")]]
 		if open:
 			lines.append(["★ %d/%d" % [got, ls.size() * 3], Color("#ffd23f")])
 		else:
@@ -1521,18 +1574,18 @@ func build_title() -> void:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	mcc.add_child(hb)
-	mode_card(hb, "스테이지 모드", Color("#ffd23f"), [
+	mode_card(hb, "스테이지 모드", Color("#ffd23f"), ["정해진 퍼즐", "별 3개 모으기"], [
 		"테마별 정해진 퍼즐",
 		"튜토리얼 뒤 테마마다 판 10개",
 		"별 3개: 전멸 · 한 번에 · 목표 개수",
 		"다시 하기는 공짜",
-	], func(): go(func(): show_screen("themes")), "flag")
-	mode_card(hb, "도전 모드", Color("#ff8a4a"), [
+	], func(): go(func(): show_screen("themes")))
+	mode_card(hb, "도전 모드", Color("#ff8a4a"), ["무작위 8판 + 보스", "체력 5 · 캡슐 뽑기"], [
 		"무작위 맵 8판 + 보스",
 		"체력 5, 남은 적만큼 감소",
 		"코인으로 캡슐 뽑아 가방 키우기",
 		"매번 다른 판",
-	], func(): go(new_run, "piece"), "chest")
+	], func(): go(new_run, "piece"))
 	var back := mk_btn("← 처음 화면", func(): show_screen("menu"), modes_box)
 	back.position = Vector2(8, 5)
 	var mh := shadow_label("모드 선택", Color("#ffd23f"))
@@ -1580,13 +1633,31 @@ func build_title() -> void:
 	title_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hd.add_child(title_head)
 	mk_btn("← 테마 고르기", func(): show_screen("themes"), hd)
-	title_grid = GridContainer.new()
-	title_grid.columns = 5
-	title_grid.add_theme_constant_override("h_separation", 4)
-	title_grid.add_theme_constant_override("v_separation", 4)
-	title_sel.add_child(slab(title_grid, Vector2(6, 6)))
+	# 큼직한 칸을 한 줄로 늘어놓고, 옆으로 밀어 넘김 (◀ ▶ 버튼도 있음)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	title_sel.add_child(row)
+	var prev := mk_btn("◀", func(): lv_go(lv_page - 1), row)
+	prev.custom_minimum_size = Vector2(22, LV_H)
+	lv_strip = Control.new()
+	lv_strip.clip_contents = true
+	lv_strip.custom_minimum_size = Vector2(LV_PER * LV_W + (LV_PER - 1) * LV_GAP, LV_H)
+	lv_strip.mouse_filter = Control.MOUSE_FILTER_STOP
+	lv_strip.gui_input.connect(lv_input)
+	row.add_child(lv_strip)
+	title_grid = HBoxContainer.new()
+	title_grid.add_theme_constant_override("separation", LV_GAP)
+	title_grid.mouse_filter = Control.MOUSE_FILTER_PASS
+	lv_strip.add_child(title_grid)
+	var nxt := mk_btn("▶", func(): lv_go(lv_page + 1), row)
+	nxt.custom_minimum_size = Vector2(22, LV_H)
+	var foot := HBoxContainer.new()
+	title_sel.add_child(foot)
 	title_info = shadow_label("", Color("#e4cfa3"))
-	title_sel.add_child(title_info)
+	title_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(title_info)
+	lv_dots = shadow_label("", Color("#ffd23f"))
+	foot.add_child(lv_dots)
 	# 하얗게 밝아지는 막 (맨 위)
 	flash_rect = ColorRect.new()
 	flash_rect.color = Color(1, 1, 1, 0)
@@ -1596,7 +1667,7 @@ func build_title() -> void:
 	title.add_child(flash_rect)
 
 # 모드 소개 칸 하나 (칸 어디를 눌러도 들어감)
-func mode_card(parent: Node, name_: String, col: Color, lines: Array, cb: Callable, ic := "") -> void:
+func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Array, cb: Callable) -> void:
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 10)
@@ -1610,21 +1681,19 @@ func mode_card(parent: Node, name_: String, col: Color, lines: Array, cb: Callab
 	pc.mouse_entered.connect(func(): pc.add_theme_stylebox_override("panel", pix_box(WOOD_H, Vector2(3, 3))))
 	pc.mouse_exited.connect(func(): pc.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(3, 3))))
 	parent.add_child(pc)
-	if ic != "":   # 큰 도트 아이콘 (4배)
-		var tr := TextureRect.new()
-		tr.texture = icon_tex(ic)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		tr.custom_minimum_size = Vector2(0, 40)
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(tr)
 	var t := shadow_label(name_, col)
 	t.add_theme_font_size_override("font_size", 24)
 	t.add_theme_constant_override("shadow_offset_x", 2)
 	t.add_theme_constant_override("shadow_offset_y", 2)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
+	for ln in short:   # 핵심 규칙만 짧게
+		var l := Label.new()
+		l.text = ln
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.add_theme_color_override("font_color", Color("#e4cfa3"))
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(l)
 	# 오른쪽 위 [?]: 누르면 설명 창 (설명 글은 여기에만)
 	var q := Button.new()
 	q.text = "?"
