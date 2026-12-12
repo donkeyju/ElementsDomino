@@ -1316,7 +1316,7 @@ func guide_tab(i: int) -> void:
 func build_guide() -> void:
 	guide = dim_layer()
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(8, 6)))
+	pc.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(8, 6)))
 	pc.custom_minimum_size = Vector2(456, 252)
 	guide.get_child(1).add_child(pc)
 	var v := VBoxContainer.new()
@@ -1345,19 +1345,19 @@ func build_guide() -> void:
 	# 속성: 왼쪽에서 고르면 오른쪽에 실제 게임 장면이 움직임
 	var p2 := guide_scroll(v)
 	clip_view(p2, [
-		["fire", "불 = 번짐", Rules.EL.fire.c, "장작에 닿으면 이어진 장작을 타고 번지고 옆 칸의 말도 태움 · 용암칸은 불 연쇄만 건넘"],
-		["water", "물 = 밀기", Rules.EL.water.c, "버틴 말은 1칸 밀려나 뒤를 침 · 지나간 칸은 젖음 · 물 연쇄만 물칸을 건넘"],
-		["elec", "전기 = 한 번에", Rules.EL.elec.c, "전선·젖은 길에 닿으면 이어진 곳 전체에 한꺼번에 번개"],
+		["fire", "불 = 번짐", Rules.EL.fire.c, "장작 타고 번짐 · 옆 말도 태움"],
+		["water", "물 = 밀기", Rules.EL.water.c, "맞은 말 1칸 밀림 · 지나간 칸 젖음"],
+		["elec", "전기 = 한 번에", Rules.EL.elec.c, "전선·젖은 길 전체에 번개"],
 	])
-	guide_el(p2, "", "무속성", "앞에서 온 속성을 그대로 전달 · 불과 물이 만나면 증기가 되어 속성 사라짐")
-	p2.add_child(small_wide("약점 속성은 피해 2, 면역 속성은 피해 0"))
+	guide_el(p2, "", "무속성", "앞의 속성 그대로 전달 · 불+물 = 증기")
+	p2.add_child(small_wide("약점 피해 2 · 면역 피해 0"))
 	# 적: 쓰러지는 모양 장면 + 적 카드
 	var p3 := guide_scroll(v)
 	clip_view(p3, [
-		["pawn", "폰", Color("#f6f1e7"), "쓰러지며 맞은 쪽 앞 1칸을 침"],
-		["bishop", "비숍", Color("#f6f1e7"), "반으로 쪼개져 앞 대각선 2칸을 각각 침"],
-		["knight", "나이트", Color("#f6f1e7"), "반으로 쪼개져 L자 2칸을 침 · 벽·구멍은 못 넘음"],
-		["rook", "룩", Color("#f6f1e7"), "맞은 쪽으로 미끄러져 처음 부딪힌 것을 침"],
+		["pawn", "폰", Color("#f6f1e7"), "맞은 쪽 앞 1칸"],
+		["bishop", "비숍", Color("#f6f1e7"), "쪼개져 앞 대각선 2칸"],
+		["knight", "나이트", Color("#f6f1e7"), "쪼개져 L자 2칸 · 벽·구멍 못 넘음"],
+		["rook", "룩", Color("#f6f1e7"), "미끄러져 처음 닿은 것"],
 	])
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -1478,7 +1478,7 @@ const PC_NAME := {pawn = "폰: 앞 1칸", bishop = "비숍: 앞 대각 2칸", kn
 func guide_foe(parent: Node, k: String) -> void:
 	var f: Dictionary = Rules.FOES[k]
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", pix_box(STONE, Vector2(5, 4)))
+	pc.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(5, 4)))
 	pc.custom_minimum_size = Vector2(214, 0)
 	parent.add_child(pc)
 	var r := HBoxContainer.new()
@@ -1865,21 +1865,34 @@ func gacha(mode: String) -> void:
 	modal_box.add_child(row)
 	for o in opts:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(118, 96)
+		b.custom_minimum_size = Vector2(118 if opts.size() < 4 else 92, 96)
 		b.icon = capsule_tex(o.cc)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		# 카드: 나무 테두리 돌판, 첫 줄 금색 이름, 아래는 같은 도미노끼리 묶어 "1칸 ×3" 처럼 짧게
 		var t: String = o.rar + "\n"
 		if o.has("relic"):
 			t += Rules.RELICS[o.relic].n
 		elif o.has("heal"):
 			t += "체력 +3"
 		else:
-			var names := []
+			var cnt := {}
+			var order := []
 			for it in o.items:
-				names.append(Rules.pname({k = it[0], el = it[1]}).replace(" 도미노", ""))
+				var nm: String = Rules.pname({k = it[0], el = it[1]}).replace(" 도미노", "")
+				if not cnt.has(nm):
+					order.append(nm)
+				cnt[nm] = cnt.get(nm, 0) + 1
+			var names := []
+			for nm in order:
+				names.append(nm if cnt[nm] == 1 else "%s ×%d" % [nm, cnt[nm]])
 			t += "\n".join(names)
 		b.text = t
+		b.add_theme_stylebox_override("normal", pix_box(WSLAB, Vector2(4, 6)))
+		b.add_theme_stylebox_override("hover", pix_box(WSLAB_H, Vector2(4, 6)))
+		b.add_theme_stylebox_override("pressed", pix_box(WSLAB_D, Vector2(4, 6)))
+		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
+			b.add_theme_color_override(fc, INK)
 		b.pressed.connect(func():
 			if o.has("relic"):
 				relics[o.relic] = 1
@@ -3333,43 +3346,35 @@ func ui() -> void:
 	tool_btns.shop_card.get_parent().visible = mode == "challenge"
 	tool_btns.relic_card.get_parent().visible = mode == "challenge"
 
-const HELP := """[color=#ffd23f]조작법[/color]
-1. 아래 손패에서 도미노를 고릅니다.
-2. 빈 칸을 누르면 [방향] 쪽으로 도미노가 세워져요. 칸을 누른 채 [b]끌면[/b] 끈 쪽을 보고 세워져요.
-3. 세운 도미노를 한 번 더 누르면 손패로 돌아와요. 세운 도미노를 끌면 방향만 바뀌어요.
-4. 노란 줄무늬 [b]밀기 칸[/b]에 도미노를 세우고 [밀기!]를 누르면, 도미노가 선 밀기 칸이 모두 한꺼번에 밀려요. 밀기는 판마다 한 번.
-5. 쓰러진 도미노는 사라지고, 쓰지 않은 도미노는 다음 판으로 가져가요.
-6. [b]회색 도미노[/b]는 맵에 처음부터 깔린 줄이에요. 줄 사이 빈틈을 내 도미노로 메워 이어 주세요.
-7. 판을 깨면 캡슐 3개 중 하나를 골라요. 오른쪽 [메뉴]에서 코인으로 더 뽑을 수도 있어요.
-8. 밀면 카메라가 연쇄를 따라가요. [메뉴]에서 끌 수 있어요.
-9. 카메라 직접 조작: 연쇄 중 한 손가락으로 끌면 돌리기. 언제든 두 손가락으로 옮기기·벌려서 확대·비틀어 돌리기. [시점 초기화]로 되돌려요.
-   (컴퓨터: 오른쪽 버튼 끌기 = 돌리기, 가운데 버튼 끌기 = 옮기기, 휠 = 확대, C = 초기화)
+const HELP := """[color=#f5c542]조작[/color]
+- 왼쪽 손패에서 도미노 고르기 → 빈 칸 누르기
+- 칸을 누른 채 끌기: 끈 쪽을 보고 세우기
+- 세운 도미노 누르기: 회수 · 끌기: 방향 바꾸기
+- 노란 줄무늬 [b]밀기 칸[/b]에 세우고 [b]PUSH[/b]: 판마다 한 번
+- 회색 도미노: 처음부터 깔린 줄 · 빈틈을 내 도미노로 잇기
+- 판 오른쪽 아래 버튼: 위에서 보기 · 시점 초기화
+- 두 손가락: 옮기기 · 확대 · 돌리기
+- 컴퓨터: 오른쪽 끌기 돌리기 · 휠 확대 · C 초기화
 
-[color=#ffd23f]도미노와 속성[/color]
-- 도미노의 점 개수가 크기예요. 색은 속성(흰색 무속성, 주황 불, 파랑 물, 노랑 전기).
-- [b]도미노는 등을 맞아야 넘어져요.[/b] 맞은 방향과 도미노가 보는 방향 차이가 45도 이하여야 해요. 옆면을 맞으면 '툭' 흔들리기만 해요(미리보기에 빨간 X). 90도로 꺾으려면 45도 도미노를 하나 끼우세요.
-- 점 1개: 앞 1칸을 칩니다. 점 2개(긴 도미노): 2칸을 한 번에 쳐서 구멍을 넘어가요(바위엔 막힘).
-- Y자 도미노(갈래): 넘어지면 두 팔이 앞쪽 대각선 두 칸을 칩니다.
-- 구슬: 친 방향으로 굴러가다 처음 부딪힌 것에서 멈춰요.
-- 속성은 연쇄를 따라 이어져요. 무속성 도미노는 앞에서 온 속성을 그대로 전해요.
-- [color=#3aa0ff]물[/color]에 맞은 적은 쓰러지든 버티든 1칸 밀려나요. 구멍·물·용암으로 밀리면 빠져요.
-- [color=#3aa0ff]물[/color]이 지나간 칸은 젖어요. 젖은 길에 [color=#ffd23f]전기[/color]가 닿으면 이어진 젖은 길 전체와 바로 옆 적이 감전!
-- [color=#ff6b3d]불[/color]과 [color=#3aa0ff]물[/color]이 만나면 증기: 속성이 사라져요.
-- 약점이면 피해 2, 면역이면 피해 0.
+[color=#f5c542]도미노[/color]
+- [b]등을 맞아야 넘어짐[/b]: 방향 차이 45도 이하 · 옆면은 흔들림만
+- 1칸: 앞 1칸 · 2칸: 구멍 넘어 2칸 앞 · 갈래: 앞 대각선 두 칸
+- 구슬: 굴러가 처음 닿은 것에서 멈춤
 
-[color=#ffd23f]테마와 지형[/color]
-- 1~2 노말(흰색 1칸·2칸, 구슬·버튼·문) → 3~4 연못 → 5~6 공장 → 7~8 용암 → 9 보스.
-- 물칸: 못 세워요. 물 연쇄만 건너요. 초록 연잎에는 세울 수 있어요.
-- 전선: 전기가 닿으면 이어진 전선 전체에 한 번에. 위에 선 도미노는 전기를 띠고 넘어져요.
-- 물웅덩이: 전기가 닿으면 이어진 웅덩이 위 적이 모두 감전돼요.
-- 나무더미: 불이 닿으면 이어진 나무를 타고 옆으로 번져요. 용암칸은 불만 건너요.
-- 보스: 맞을 때마다 약점이 정해진 순서로 바뀌어요.
-- [color=#a8e6ff]반사벽[/color]: 비스듬한 은빛 벽. [b]구슬만[/b] 튕겨요. 똑바로(동서남북) 굴러온 구슬이 90도 꺾여요. 도미노 연쇄는 바위처럼 막혀요.
-- [color=#b39dff]버튼과 문[/color]: 버튼 위에는 못 세워요. 도미노나 말이 쓰러지며 버튼 칸에 닿거나, 구슬·룩이 지나가면 문이 모두 열려요. 닫힌 문은 바위처럼 막고, 열린 문은 빈 바닥이에요: 1칸 도미노는 못 넘고, 2칸 도미노·구슬·룩은 지나가요.
-- 말: 폰은 맞은 쪽 한 칸, 비숍은 비스듬히 두 칸, 나이트는 L자 두 칸(벽·구멍은 못 넘음), 룩은 미끄러져 처음 닿은 것을 쳐요.
+[color=#f5c542]속성[/color]
+- 연쇄를 따라 이어짐 · 무속성은 앞의 속성을 그대로 전달
+- [color=#ff6b3d]불[/color] = 번짐 · 장작을 타고 퍼짐, 용암칸 건너기
+- [color=#3aa0ff]물[/color] = 밀기 · 맞은 말 1칸 밀림, 지나간 칸 젖음
+- [color=#ffd23f]전기[/color] = 한 번에 · 이어진 전선·젖은 길 전체에 번개
+- 불 + 물 = 증기: 속성 사라짐 · 약점 피해 2, 면역 피해 0
 
-[color=#ffd23f]두 가지 모드[/color]
-- 스테이지 모드: 정해진 퍼즐 10개. 별 3개 = 전멸, 다시 하기 없이 한 번에 전멸, 목표 개수 이하의 도미노로 전멸. 다시 하기는 공짜예요.
-- 도전 모드: 무작위 맵 8판 + 보스. 체력, 코인, 캡슐 뽑기가 있어요.
+[color=#f5c542]말[/color]
+- 폰: 맞은 쪽 1칸 · 비숍: 대각선 2칸
+- 나이트: L자 2칸(벽·구멍 못 넘음) · 룩: 미끄러져 첫 대상
 
-모든 맵은 지금 가방의 도미노로 정답 배치를 먼저 깔고 만들어서, 모든 적을 한 번에 잡는 방법이 항상 있어요."""
+[color=#f5c542]지형[/color]
+- 버튼: 쓰러지며 닿기 · 구슬·룩 지나가기 → 문 열림
+- 버튼 위엔 못 세움
+- 열린 문: 빈 바닥 · 2칸·구슬·룩만 통과
+- 반사벽: 구슬만 90도로 튕김 · 도미노는 막힘
+- 물칸·용암칸: 못 세움 · 연잎 위는 가능"""
