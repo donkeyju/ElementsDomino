@@ -132,17 +132,13 @@ func stone_tex(base: Color, v: int, moss: bool, seed_: int) -> ImageTexture:
 	var lo := base.darkened(0.16)
 	# 돌 조각 나누기: 각 조각은 [x0, y0, x1, y1]
 	var parts := [[0, 0, n, n]]
-	if v == 1:
+	if v == 99:   # (나눈 돌판은 칸이 헷갈려서 안 씀; v는 얼룩 모양만 바꿈)
 		parts = [[0, 0, n, 12], [0, 12, n, n]]
-	elif v == 2:
-		parts = [[0, 0, 12, n], [12, 0, n, n]]
 	for pr in parts:
 		var tint := rng.randf_range(-0.05, 0.05)
 		for y in range(pr[1], pr[3]):
 			for x in range(pr[0], pr[2]):
 				var c: Color = base.lightened(tint) if tint > 0 else base.darkened(-tint)
-				if rng.randf() < 0.12:   # 돌 표면 얼룩
-					c = c.darkened(0.07) if rng.randf() < 0.5 else c.lightened(0.05)
 				if x == pr[2] - 1 or y == pr[3] - 1:
 					c = mortar           # 이음매 (오른쪽·아래)
 				elif x == pr[0] or y == pr[1]:
@@ -150,7 +146,20 @@ func stone_tex(base: Color, v: int, moss: bool, seed_: int) -> ImageTexture:
 				elif x == pr[2] - 2 or y == pr[3] - 2:
 					c = lo               # 그늘진 모서리
 				img.set_pixel(x, y, c)
-	if v == 3:   # 금: 비스듬히 꺾인 가는 선
+	# 돌 표면: 자잘한 점 대신 큼직하고 흐린 얼룩 몇 개 (닳은 자국)
+	for i in 3:
+		var bx := rng.randi_range(3, n - 8)
+		var by := rng.randi_range(3, n - 8)
+		var bw := rng.randi_range(3, 5)
+		var bh := rng.randi_range(2, 4)
+		var lighter := rng.randf() < 0.5
+		for y in range(by, by + bh):
+			for x in range(bx, bx + bw):
+				if (x == bx or x == bx + bw - 1) and (y == by or y == by + bh - 1):
+					continue   # 모서리 깎아 둥글게
+				var c0 := img.get_pixel(x, y)
+				img.set_pixel(x, y, c0.lightened(0.035) if lighter else c0.darkened(0.04))
+	if false:   # (예전: 금 간 선. 어색하다는 의견으로 뺌)
 		var cx := rng.randi_range(5, 10)
 		var cy := rng.randi_range(4, 8)
 		for i in 9:
@@ -165,10 +174,10 @@ func stone_tex(base: Color, v: int, moss: bool, seed_: int) -> ImageTexture:
 	if moss:     # 이끼: 이음매 근처에 초록 점 무리
 		var mx := rng.randi_range(0, n - 1)
 		var my := n - 2 if rng.randf() < 0.5 else 1
-		for i in 10:
-			var px := clampi(mx + rng.randi_range(-3, 3), 0, n - 1)
-			var py := clampi(my + rng.randi_range(-2, 1), 0, n - 1)
-			img.set_pixel(px, py, Color("#5d6b34") if rng.randf() < 0.6 else Color("#7b8a44"))
+		for i in 6:
+			var px := clampi(mx + rng.randi_range(-2, 2), 0, n - 1)
+			var py := clampi(my + rng.randi_range(-1, 1), 0, n - 1)
+			img.set_pixel(px, py, img.get_pixel(px, py).lerp(Color("#5d6b34"), 0.6))
 	var t := ImageTexture.create_from_image(img)
 	_stone[key] = t
 	return t
@@ -337,23 +346,22 @@ func build_terrain(map: Dictionary) -> void:
 	# 판 몸통 (돌 받침)
 	box(terrain, Vector3(W + 0.3, 0.6, H + 0.3), Vector3(W / 2.0, -0.42, H / 2.0), stone_base(fl, true).darkened(0.5))
 	box(terrain, Vector3(W + 0.5, 0.12, H + 0.5), Vector3(W / 2.0, -0.66, H / 2.0), stone_base(fl, true).darkened(0.65))
-	# 판 둘레 낮은 돌담: 길이가 조금씩 다른 돌덩이를 이어 붙임 (시작화면 그림의 테두리 벽)
-	var wrng := RandomNumberGenerator.new()
-	wrng.seed = W * 31 + H
-	var wall_c := stone_base(fl, false).darkened(0.12)
-	var runs := [[Vector3(-0.2, 0, -0.2), Vector3(1, 0, 0), W + 0.4], [Vector3(-0.2, 0, H + 0.2), Vector3(1, 0, 0), W + 0.4],
-		[Vector3(-0.2, 0, -0.2), Vector3(0, 0, 1), H + 0.4], [Vector3(W + 0.2, 0, -0.2), Vector3(0, 0, 1), H + 0.4]]
-	for r in runs:
-		var t0 := 0.0
-		var L: float = r[2]
-		while t0 < L - 0.01:
-			var seg := minf(wrng.randf_range(0.6, 1.1), L - t0)
-			var ctr: Vector3 = r[0] + r[1] * (t0 + seg / 2.0)
-			var sz := Vector3(seg - 0.04, 0.22, 0.36) if r[1].x != 0 else Vector3(0.36, 0.22, seg - 0.04)
-			var h := wrng.randf_range(-0.03, 0.03)
-			var wb := box(terrain, sz, ctr + Vector3(0, 0.0 + h, 0), wall_c.darkened(wrng.randf_range(0.0, 0.12)))
-			wb.material_override = block_mat(wall_c.darkened(wrng.randf_range(0.0, 0.12)))
-			t0 += seg
+	# 판 둘레 낮은 돌담: 칸마다 같은 크기 돌덩이를 가지런히, 네 모서리엔 조금 큰 기둥돌
+	var wall_c := stone_base(fl, false).darkened(0.1)
+	var wm := block_mat(wall_c)
+	for i in W:
+		for zz in [-0.2, H + 0.2]:
+			var wb := box(terrain, Vector3(0.96, 0.22, 0.36), Vector3(i + 0.5, 0.0, zz), wall_c)
+			wb.material_override = wm
+	for j in H:
+		for xx in [-0.2, W + 0.2]:
+			var wb := box(terrain, Vector3(0.36, 0.22, 0.96), Vector3(xx, 0.0, j + 0.5), wall_c)
+			wb.material_override = wm
+	var cm := block_mat(wall_c.darkened(0.08))
+	for cx in [-0.2, W + 0.2]:
+		for cz in [-0.2, H + 0.2]:
+			var cb := box(terrain, Vector3(0.44, 0.3, 0.44), Vector3(cx, 0.04, cz), wall_c)
+			cb.material_override = cm
 	for y in H:
 		for x in W:
 			var c: Dictionary = m.cells[y * W + x]
@@ -383,7 +391,7 @@ func build_terrain(map: Dictionary) -> void:
 			box(terrain, Vector3(1, 0.1, 1), p + Vector3(0, -0.05, 0), stone_base(fl, dark_cell).darkened(0.3))
 			var hsh := (x * 73856093) ^ (y * 19349663) ^ int(m.get("seed", 0))
 			hsh = absi(hsh)
-			floor_plane(terrain, Vector2(1, 1), p + Vector3(0, 0.001, 0), stone_mat(stone_base(fl, dark_cell), 3 if hsh % 4 == 0 else 0, (hsh >> 3) % 4 == 0, (hsh >> 6) % 3))
+			floor_plane(terrain, Vector2(1, 1), p + Vector3(0, 0.001, 0), stone_mat(stone_base(fl, dark_cell), hsh % 3, (hsh >> 3) % 4 == 0, (hsh >> 6) % 3))
 			if c.push:
 				var pm := MeshInstance3D.new()
 				var plane := PlaneMesh.new()
