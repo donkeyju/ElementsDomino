@@ -2039,7 +2039,7 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	# 결과 창: 오른쪽에 세로로 (아래 줄 위)
 	push_btn.disabled = phase != "place"
 	var pr := push_ready()
-	push_btn.self_modulate = Color(1, 1, 1) * (1.0 + (0.18 * (0.5 + 0.5 * sin(clock / 260.0)) if pr else 0.0))
+	push_btn.self_modulate = Color(0.55, 0.5, 0.45) if push_btn.disabled else Color(1, 1, 1) * (1.0 + (0.18 * (0.5 + 0.5 * sin(clock / 260.0)) if pr else 0.0))
 	push_btn.self_modulate.a = 1.0
 	push_shine.queue_redraw()
 	res_panel.size = Vector2(LEFT_W - 8, 0)
@@ -2525,6 +2525,60 @@ const SLAB := [Color("#2a2530"), Color("#120e14"), Color("#37313d"), Color("#211
 const GOLD := [Color("#f5c542"), Color("#5a3a08"), Color("#fff0a0"), Color("#c9921f")]
 const GOLD_H := [Color("#ffd75e"), Color("#5a3a08"), Color("#fff6c0"), Color("#d9a22f")]
 const GOLD_P := [Color("#d9a22f"), Color("#5a3a08"), Color("#b58318"), Color("#f5c542")]
+# PUSH 전용 두꺼운 금판 버튼: 위 밝은 줄, 금색 면, 아래 어두운 옆면(두께), 네 모서리 징.
+# lip = 옆면 두께 (평소 4, 누르면 1 → 면이 아래로 쑥 들어감)
+func push_box(lip: int, hot := false) -> StyleBoxTexture:
+	var key := "pushbox%d%s" % [lip, hot]
+	var tex: ImageTexture = _tex.get(key)
+	var n := 24
+	if tex == null:
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var O := Color("#2a1604")
+		var top := 4 - lip   # 눌리면 면이 내려감
+		var face_hi := Color("#fff6c0") if hot else Color("#fff0a0")
+		var face := Color("#ffd75e") if hot else Color("#f5c542")
+		var face_lo := Color("#ecb535") if hot else Color("#e2a92a")
+		for y in n:
+			for x in n:
+				var edge := x == 0 or x == n - 1 or y == top or y == n - 1
+				var corner := (x == 0 or x == n - 1) and (y == top or y == n - 1)
+				if y < top or corner:
+					continue
+				var c := face
+				if edge:
+					c = O
+				elif y >= n - 1 - lip:   # 아래 옆면(두께)
+					c = Color("#b5781c") if y == n - 1 - lip else Color("#7a4a0e")
+				elif y == n - 2 - lip:
+					c = Color("#c08a1c")   # 면 아래 테두리
+				elif y == top + 1:
+					c = face_hi
+				elif x == 1 and y < n - 2 - lip:
+					c = face_hi
+				elif x == n - 2:
+					c = Color("#d39a22")
+				elif y >= top + (n - top - lip) / 2 + 1:
+					c = face_lo
+				img.set_pixel(x, y, c)
+		# 모서리 징 4개 (어두운 점 + 밝은 반짝)
+		for pt in [Vector2i(3, top + 3), Vector2i(n - 4, top + 3), Vector2i(3, n - 4 - lip), Vector2i(n - 4, n - 4 - lip)]:
+			img.set_pixel(pt.x, pt.y, Color("#8a5a12"))
+			img.set_pixel(pt.x - 1, pt.y - 1, Color("#fff6c0"))
+		tex = ImageTexture.create_from_image(img)
+		_tex[key] = tex
+	var st := StyleBoxTexture.new()
+	st.texture = tex
+	st.texture_margin_left = 6
+	st.texture_margin_right = 6
+	st.texture_margin_top = 7
+	st.texture_margin_bottom = 9
+	st.content_margin_left = 6
+	st.content_margin_right = 6
+	st.content_margin_top = 4 - lip   # 글씨도 면과 같이 내려감
+	st.content_margin_bottom = lip + 1
+	return st
+
 func pix_box(pal: Array, pad := Vector2(5, 2)) -> StyleBoxTexture:
 	var key := "box%s%s%s%s" % [pal[0].to_html(), pal[1].to_html(), pal[2].to_html(), pal[3].to_html()]
 	var tex: ImageTexture = _tex.get(key)
@@ -2737,7 +2791,7 @@ func build_ui() -> void:
 	cam_btn.custom_minimum_size = Vector2(30, 26)
 	cam_btn.tooltip_text = "시점 초기화"
 	push_btn = mk_btn("PUSH", try_push, col)
-	push_btn.custom_minimum_size = Vector2(90, 32)
+	push_btn.custom_minimum_size = Vector2(90, 34)
 	# PUSH 돋보이기: 밀 준비가 되면 숨 쉬듯 밝아지고, 빛줄기가 주기적으로 훑고 지나감
 	push_btn.clip_contents = true
 	push_shine = Control.new()
@@ -2749,15 +2803,20 @@ func build_ui() -> void:
 			return
 		var x := lerpf(-30.0, push_btn.size.x + 10.0, q / 0.45)
 		var hgt := push_btn.size.y
-		push_shine.draw_colored_polygon(PackedVector2Array([Vector2(x + 8, 2), Vector2(x + 18, 2), Vector2(x + 10, hgt - 2), Vector2(x, hgt - 2)]), Color(1, 1, 0.9, 0.55)))
+		push_shine.draw_colored_polygon(PackedVector2Array([Vector2(x + 8, 2), Vector2(x + 18, 2), Vector2(x + 11, hgt - 6), Vector2(x + 1, hgt - 6)]), Color(1, 1, 0.9, 0.55)))
 	push_btn.add_child(push_shine)
 	push_btn.add_theme_font_override("font", font_bold)
 	push_btn.add_theme_font_size_override("font_size", 24)
-	push_btn.add_theme_stylebox_override("normal", pix_box(GOLD))
-	push_btn.add_theme_stylebox_override("hover", pix_box(GOLD_H))
-	push_btn.add_theme_stylebox_override("pressed", pix_box(GOLD_P))
-	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+	push_btn.add_theme_stylebox_override("normal", push_box(4))
+	push_btn.add_theme_stylebox_override("hover", push_box(4, true))
+	push_btn.add_theme_stylebox_override("pressed", push_box(1, true))
+	push_btn.add_theme_stylebox_override("disabled", push_box(4))
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
 		push_btn.add_theme_color_override(k, Color("#3b2008"))
+	# 글씨는 금판에 새긴 느낌: 아래쪽에 밝은 1점 그림자
+	push_btn.add_theme_color_override("font_shadow_color", Color("#fff0a0"))
+	push_btn.add_theme_constant_override("shadow_offset_x", 0)
+	push_btn.add_theme_constant_override("shadow_offset_y", 1)
 	# 결과 줄
 	res_panel = PanelContainer.new()
 	res_panel.add_theme_stylebox_override("panel", pix_box(PAPER, Vector2(5, 4)))
