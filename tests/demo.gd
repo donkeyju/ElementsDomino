@@ -98,7 +98,13 @@ func _process(_d: float) -> void:
 		main.get_viewport().get_texture().get_image().save_png("/tmp/shot_cam.png")
 	if t > 50 and main.phase == "result" and not has_meta("r"):
 		set_meta("r", t)
-	if has_meta("r") and t == get_meta("r") + 40:
+	var rs := 40
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--rshot="):   # 결과가 뜬 뒤 몇 프레임 뒤에 찍을지
+			rs = int(a.split("=")[1])
+	if has_meta("r") and t == get_meta("r") + 60 and "--rhide" in OS.get_cmdline_user_args():
+		main.res_hidden = true   # 결과 패널 숨기기 시험
+	if has_meta("r") and t == get_meta("r") + rs:
 		main.get_viewport().get_texture().get_image().save_png("/tmp/shot_result.png")
 		get_tree().quit()
 	if t > 2000:

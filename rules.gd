@@ -1490,7 +1490,20 @@ static func level_hand(i: int) -> Array:
 		var a: PackedStringArray = s.split(":")
 		h.append({k = a[0], el = a[1] if a.size() > 1 else "", id = n})
 		n += 1
+	# 여유 블럭 2개 (사용자 결정 12-13): 가방에 가장 많은 종류부터 하나씩 더 줌 → 깨기는 조금 편하고,
+	# 별 "목표 개수 이하"는 최소 풀이를 찾아야 얻음. 정답(sol)은 앞쪽 번호를 쓰므로 뒤에 붙여도 안전
+	var cnt := {}
+	for x in h:
+		var key: String = x.k + ":" + x.el
+		cnt[key] = cnt.get(key, 0) + 1
+	var keys := cnt.keys()
+	keys.sort_custom(func(p, q): return cnt[p] > cnt[q])
+	for j in SPARE:
+		var a2: PackedStringArray = keys[j % keys.size()].split(":")
+		h.append({k = a2[0], el = a2[1], id = n})
+		n += 1
 	return h
+const SPARE := 2
 
 # 정답 글자의 넷째 칸: b=2칸, w/f/e=물/불/전기 도미노 (예: "3,4,0,bw" = 물 2칸)
 const EL_TAG := {water = "w", fire = "f", elec = "e"}
