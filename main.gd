@@ -2598,19 +2598,23 @@ func icon_big(name: String) -> ImageTexture:
 	return t
 
 # 체력: 하트 옆에 최대 체력만큼 칸을 나눈 막대 (찬 칸 빨강, 빈 칸 어두운 갈색)
-func hp_bar() -> Control:
+func hp_bar(big := false) -> Control:
 	var c := Control.new()
-	c.custom_minimum_size = Vector2(max_hp * 9 + 1, 10)
+	# big: 아래 줄용 (PUSH 높이에 맞춘 큰 칸). 칸 크기 cw x ch
+	var cw := 13 if big else 9
+	var ch := 18 if big else 10
+	c.custom_minimum_size = Vector2(max_hp * cw + 1, ch)
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.draw.connect(func():
 		for i in max_hp:
-			var r := Rect2(i * 9, 0, 10, 10)
+			var r := Rect2(i * cw, 0, cw + 1, ch)
 			c.draw_rect(r, Color("#2f1b0e"))
 			var on := i < hp
-			c.draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(8, 8)), Color("#e8323c") if on else Color("#6b4a33"))
-			c.draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(8, 2)), Color("#ff8a8a") if on else Color("#7f5a3f"))
-			c.draw_rect(Rect2(r.position + Vector2(1, 7), Vector2(8, 2)), Color("#a8202a") if on else Color("#5a3d29")))
+			var iw := cw - 1
+			c.draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(iw, ch - 2)), Color("#e8323c") if on else Color("#6b4a33"))
+			c.draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(iw, 2 if not big else 3)), Color("#ff8a8a") if on else Color("#7f5a3f"))
+			c.draw_rect(Rect2(r.position + Vector2(1, ch - (3 if not big else 4)), Vector2(iw, 2 if not big else 3)), Color("#a8202a") if on else Color("#5a3d29")))
 	return c
 
 func pixel_font(path: String) -> FontFile:
@@ -2695,6 +2699,7 @@ func build_ui() -> void:
 	chip_grid.columns = 4
 	chip_grid.add_theme_constant_override("h_separation", 2)
 	chip_grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chip_grid.add_theme_constant_override("h_separation", 4)
 	chip_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(chip_grid)
 	# (방향 화살표 버튼은 뺌: 방향은 칸을 누른 채 끌어서 정하거나, 이어 놓으면 자동)
@@ -3044,6 +3049,34 @@ func piece_tile(p: Dictionary, n: int, on: bool) -> Button:
 	b.add_child(bl)
 	return b
 
+# 아래 줄용 큰 칩: PUSH 버튼과 같은 높이(32), 아이콘 2배, 글씨 24
+func chip_big(icon: String, extra: Control = null, t := "") -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.custom_minimum_size = Vector2(0, 32)
+	p.add_theme_stylebox_override("panel", pix_box(PAPER, Vector2(6, 0)))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(h)
+	var ic := TextureRect.new()
+	ic.texture = icon_big(icon)
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(ic)
+	if extra != null:
+		extra.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(extra)
+	if t != "":
+		var l := Label.new()
+		l.text = t
+		l.add_theme_font_size_override("font_size", 24)
+		l.add_theme_color_override("font_color", INK)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(l)
+	return p
+
 func chip(t: String, icon := "", extra: Control = null) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3225,10 +3258,12 @@ func ui() -> void:
 	var chips := []
 	if mode == "stage":
 		chips = [chip("목표 %d" % par())]
+		chips[0].custom_minimum_size = Vector2(0, 32)
+		chips[0].get_child(0).get_child(0).add_theme_font_size_override("font_size", 24)
 		chips[0].tooltip_text = "별 3개 목표: 이 개수 이하로 전멸"
 		coin_chip = side_btn
 	else:
-		chips = [chip("", "heart", hp_bar()), chip(str(coins), "coin")]
+		chips = [chip_big("heart", hp_bar(true)), chip_big("coin", null, str(coins))]
 		chips[0].tooltip_text = "체력"
 		chips[1].tooltip_text = "코인"
 		coin_chip = chips[1]
