@@ -2030,19 +2030,15 @@ func build_title() -> void:
 	gap.custom_minimum_size = Vector2(0, 6)
 	mv.add_child(gap)
 	var gs := mk_btn("Game Start", func(): go(func(): show_screen("intro"), "box"), mv)
-	gs.custom_minimum_size = Vector2(0, 46)
-	gs.add_theme_font_size_override("font_size", 24)
+	gs.custom_minimum_size = Vector2(0, 32)
 	gs.add_theme_stylebox_override("normal", pix_box(GOLD))
 	gs.add_theme_stylebox_override("hover", pix_box(GOLD_H))
 	gs.add_theme_stylebox_override("pressed", pix_box(GOLD_P))
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		gs.add_theme_color_override(k, Color("#2a1a00"))
-	var gb := mk_btn("게임 가이드", open_guide, mv)
-	gb.custom_minimum_size = Vector2(0, 40)
-	gb.add_theme_font_size_override("font_size", 24)
+	mk_btn("게임 가이드", open_guide, mv).custom_minimum_size = Vector2(0, 28)
 	dev_btn = mk_btn("개발자", open_dev, mv)
-	dev_btn.custom_minimum_size = Vector2(0, 40)
-	dev_btn.add_theme_font_size_override("font_size", 24)
+	dev_btn.custom_minimum_size = Vector2(0, 28)
 	dev_btn.visible = false
 	# --- 시작 영상 (누르면 건너뛰기) ---
 	intro_box = Control.new()
@@ -2173,7 +2169,7 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	v.add_theme_constant_override("separation", 10)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pc := slab(v, Vector2(12, 10))
-	pc.custom_minimum_size = Vector2(216, 210)
+	pc.custom_minimum_size = Vector2(200, 170)
 	pc.mouse_filter = Control.MOUSE_FILTER_STOP
 	pc.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
@@ -2182,7 +2178,7 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	pc.mouse_exited.connect(func(): pc.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(3, 3))))
 	parent.add_child(pc)
 	var t := shadow_label(name_, col)
-	t.add_theme_font_size_override("font_size", 36)
+	t.add_theme_font_size_override("font_size", 24)
 	t.add_theme_constant_override("shadow_offset_x", 2)
 	t.add_theme_constant_override("shadow_offset_y", 2)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2198,7 +2194,7 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	var q := Button.new()
 	q.text = "?"
 	q.focus_mode = Control.FOCUS_NONE
-	q.custom_minimum_size = Vector2(28, 28)
+	q.custom_minimum_size = Vector2(20, 20)
 	q.pressed.connect(func(): show_modal(name_, "\n".join(lines), [["닫기", close_modal]]))
 	var qa := Control.new()   # 칸 안쪽 오른쪽 위에 겹쳐 놓기
 	qa.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2206,10 +2202,10 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	pc.add_child(qa)
 	q.anchor_left = 1.0
 	q.anchor_right = 1.0
-	q.offset_left = -34
+	q.offset_left = -26
 	q.offset_right = -6
 	q.offset_top = 6
-	q.offset_bottom = 34
+	q.offset_bottom = 26
 	qa.add_child(q)
 
 # 나무 테두리 안에 어두운 돌판 (시작화면 그림의 돌바닥·나무 상자 느낌)
@@ -3178,8 +3174,7 @@ func build_ui() -> void:
 	hud = VBoxContainer.new()
 	ui_root.add_child(hud)
 	side_btn = mk_btn("☰ 메뉴", toggle_side, hud)
-	side_btn.custom_minimum_size = Vector2(92, 30)
-	side_btn.add_theme_font_size_override("font_size", 24)
+	side_btn.custom_minimum_size = Vector2(64, 20)
 	side_btn.add_theme_color_override("font_color", Color("#ffd23f"))
 	chip_top = VBoxContainer.new()   # (예전 판 이름 칩 자리: 이제 안 씀)
 	chip_top.visible = false
