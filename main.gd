@@ -7,7 +7,8 @@ extends Node
 const STEP := 560.0    # 연쇄 1박자 = 0.56초
 const COST := 4        # 블럭 더 뽑기 값
 const MSG_H := 18      # 판 위 안내 띠 줄 높이 (띠가 판을 가리지 않게 판은 그 아래에 맞춤)
-const LEFT_W := 112    # 왼쪽 도구 패널 너비(도트). 사용자 요청: 판이 가려지지 않게 UI를 모두 왼쪽 세로 줄로
+const LEFT_W := 112    # (예전 왼쪽 패널 너비: 결과 창 폭 등에 씀)
+const DOCK_H := 38     # 아래 얇은 줄 높이: 손패 · 목표/체력 · PUSH (사용자 A안)
 const SIDE_W := 220    # 오른쪽 메뉴 패널 너비
 const CHAIN_SIZE := 4.2  # 연쇄 따라가기 때 화면 세로에 보이는 칸 수 (작을수록 크게 보임)
 
@@ -258,7 +259,7 @@ func start_stage() -> void:
 			names.append(Rules.EL[x].n)
 		begin_map("보스 등장! 체력 %d · 약점이 %s 순서로 바뀜%s" % [bs.hp, "→".join(names), note])
 	else:
-		begin_map(note.strip_edges())   # 테마 설명 글은 뺌 (튜토리얼에서만 설명)
+		begin_map(("STAGE %d " % stage + note).strip_edges())   # 판 번호만 잠깐 (테마 설명 글은 뺌)
 
 # 스테이지 모드: 정해진 맵과 정해진 가방으로 시작
 func start_level(i: int) -> void:
@@ -279,7 +280,9 @@ func start_level(i: int) -> void:
 			x.p = hand[x.pi]
 	var L: Dictionary = Rules.LEVELS[i]
 	cur_theme = Rules.group_of(i)
-	begin_map(L.tip if L.get("tm", "") == "tutorial" else "")   # 안내 글은 튜토리얼 판에서만
+	# 판 이름은 시작할 때 잠깐만 (튜토리얼은 이름 뒤에 한 줄 안내)
+	var nm := "%d. %s" % [i + 1, L.n]
+	begin_map(nm + " · " + L.tip if L.get("tm", "") == "tutorial" else nm)
 
 # 정답에 쓰인 내 도미노 수 (별 목표)
 func par() -> int:
@@ -2008,11 +2011,13 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	# 연출 중에는 도구 줄을 내려 숨기고 화면 전체로 보여줌
 	dock_t = lerpf(dock_t, 0.0 if animating else 1.0, 1.0 - exp(-delta * 10.0))
 	side_t = lerpf(side_t, 1.0 if side_open and not animating else 0.0, 1.0 - exp(-delta * 12.0))
-	# 왼쪽 패널: 연출 중에는 왼쪽으로 밀려 들어가 숨고, 판이 화면 전체를 씀
-	var lw := LEFT_W * dock_t
-	dock.position = Vector2(lw - LEFT_W, 0)
-	dock.size = Vector2(LEFT_W, vp.y)
-	# 메뉴도 왼쪽에서 나와 패널 위를 덮음 (판은 그대로 보임)
+	# 아래 줄과 위 메뉴 버튼: 연출 중에는 화면 밖으로 밀려 숨고, 판이 화면 전체를 씀
+	var dh := DOCK_H * dock_t
+	dock.position = Vector2(0, vp.y - dh)
+	dock.size = Vector2(vp.x, DOCK_H)
+	hud.position = Vector2(2, 2 - 24 * (1.0 - dock_t))
+	hud.visible = not title.visible and dock_t > 0.01
+	# 메뉴는 왼쪽에서 나와 덮음 (판은 그대로 보임)
 	side.position = Vector2(-(SIDE_W + 4) * (1.0 - side_t), 0)
 	side.size = Vector2(SIDE_W, vp.y)
 	side.visible = side_t > 0.01
@@ -2020,24 +2025,22 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	update_flash()
 	if title.visible and screen == "menu":
 		menu_camera(delta)
-	# 안내 글: 판 왼쪽 위(패널 바로 옆)에 글 길이만큼만 잠깐 (2초) 떴다가 빠르게 사라짐 → 판을 오래 가리지 않음
+	# 안내 글: 화면 위 가운데에 한 줄로 잠깐 (2초) 떴다가 빠르게 사라짐
 	var ma := 1.0 if (clock - msg_t < 2000.0 and not animating and not res_panel.visible) else 0.0
 	msg.modulate.a = lerpf(msg.modulate.a, ma, k * (3 if ma > 0.5 else 8))
 	msg.visible = msg.modulate.a > 0.02 and not title.visible
-	# 안내 띠: 판 위쪽 전용 줄(MSG_H)의 가운데에 한 줄로 → 판을 가리지 않음
 	msg.size = Vector2(msg.custom_minimum_size.x, MSG_H - 2)
-	msg.position = Vector2(lw + (vp.x - lw - msg.size.x) / 2.0, 2)
-	# 결과 창: 왼쪽 패널 안, 상태 칩 아래에 겹쳐 뜸 (판은 가리지 않음)
-	var ry := hud.get_global_rect().end.y + 4
-	push_btn.visible = not res_panel.visible   # 결과 창이 떠 있을 땐 아래 버튼을 숨겨 겹치지 않게
+	msg.position = Vector2((vp.x - msg.size.x) / 2.0, 3)
+	# 결과 창: 오른쪽에 세로로 (아래 줄 위)
+	push_btn.disabled = phase != "place"
 	res_panel.size = Vector2(LEFT_W - 8, 0)
-	res_panel.position = Vector2(lw - LEFT_W + 4, maxf(4.0, minf(ry, vp.y - res_panel.size.y - 4)))
+	res_panel.position = Vector2(vp.x - res_panel.size.x - 4, maxf(4.0, vp.y - dh - res_panel.size.y - 4))
 	cam_btn.disabled = cam_man == null   # 카메라를 직접 움직였을 때만 밝아짐
-	cam_box.visible = dock.visible and dock_t > 0.5 and not side_open
+	cam_box.visible = dock.visible and dock_t > 0.5 and not side_open and not res_panel.visible
 	cam_box.size = Vector2.ZERO
-	cam_box.position = vp - cam_box.get_combined_minimum_size() - Vector2(6, 6)
+	cam_box.position = vp - cam_box.get_combined_minimum_size() - Vector2(6, dh + 4)
 	# 카메라 목표: 기본은 판 전체가 화면에 꽉 차게
-	var area := Rect2(lw + 2, MSG_H + 2, vp.x - lw - 4, vp.y - MSG_H - 4)
+	var area := Rect2(2, 4, vp.x - 4, vp.y - dh - 6)
 	var pit := 52.0 if view == 1 else 89.9
 	var tgt = board.fit_params(area, vp, pit)
 	var yaw := 0.0
@@ -2070,7 +2073,7 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 
 func snap_camera() -> void:
 	var vp := get_viewport().get_visible_rect().size
-	var tgt = board.fit_params(Rect2(LEFT_W + 2, MSG_H + 2, vp.x - LEFT_W - 4, vp.y - MSG_H - 4), vp, 52.0 if view == 1 else 89.9)
+	var tgt = board.fit_params(Rect2(2, 4, vp.x - 4, vp.y - DOCK_H - 6), vp, 52.0 if view == 1 else 89.9)
 	board.size = tgt.size
 	board.focus = tgt.focus
 	board.off = tgt.off
@@ -2663,51 +2666,37 @@ func build_ui() -> void:
 	msg.add_theme_color_override("font_color", INK)
 	msg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(msg)
-	# 왼쪽 세로 패널: 위 = 메뉴 버튼·상태 칩, 가운데 = 가방(블럭 보유), 아래 = 방향·시점·밀기
-	dock = PanelContainer.new()
-	dock.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(4, 4)))
-	ui_root.add_child(dock)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 4)
-	dock.add_child(col)
+	# 위 왼쪽: 메뉴 버튼 하나만 (설명·전체 화면은 메뉴 안)
 	hud = VBoxContainer.new()
-	hud.add_theme_constant_override("separation", 2)
-	col.add_child(hud)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 2)
-	hud.add_child(top)
-	side_btn = mk_btn("☰ 메뉴", toggle_side, top)
-	side_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ui_root.add_child(hud)
+	side_btn = mk_btn("☰ 메뉴", toggle_side, hud)
+	side_btn.custom_minimum_size = Vector2(64, 20)
 	side_btn.add_theme_color_override("font_color", Color("#ffd23f"))
-	var help_btn := mk_btn("?", func(): help.visible = true, top)
-	help_btn.custom_minimum_size = Vector2(20, 0)
-	# 전체 화면 (웹·폰 브라우저에서 주소창을 숨김)
-	var full_btn := mk_btn("⛶", func():
-		var w := DisplayServer.window_get_mode()
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if w == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN), top)
-	full_btn.custom_minimum_size = Vector2(20, 0)
-	chip_top = VBoxContainer.new()
-	chip_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip_top = VBoxContainer.new()   # (예전 판 이름 칩 자리: 이제 안 씀)
+	chip_top.visible = false
 	hud.add_child(chip_top)
-	chip_grid = GridContainer.new()
-	chip_grid.columns = 2
-	chip_grid.add_theme_constant_override("h_separation", 2)
-	chip_grid.add_theme_constant_override("v_separation", 2)
-	chip_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(chip_grid)
-	var tray := PanelContainer.new()
-	tray.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tray.add_theme_stylebox_override("panel", pix_box(TRAY, Vector2(3, 3)))
-	col.add_child(tray)
+	# 아래 얇은 줄: 왼쪽 손패 칸들 · 오른쪽 목표(도전 모드는 체력·코인) · PUSH
+	dock = PanelContainer.new()
+	dock.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(2, 2)))
+	ui_root.add_child(dock)
+	var col := HBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	dock.add_child(col)
 	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	tray.add_child(sc)
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	col.add_child(sc)
 	hand_box = GridContainer.new()
-	hand_box.columns = 3
+	hand_box.columns = 32   # 한 줄로 옆으로 늘어섬
 	hand_box.add_theme_constant_override("h_separation", 2)
-	hand_box.add_theme_constant_override("v_separation", 2)
 	sc.add_child(hand_box)
+	chip_grid = GridContainer.new()
+	chip_grid.columns = 4
+	chip_grid.add_theme_constant_override("h_separation", 2)
+	chip_grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chip_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(chip_grid)
 	# (방향 화살표 버튼은 뺌: 방향은 칸을 누른 채 끌어서 정하거나, 이어 놓으면 자동)
 	# 시점 버튼: 패널이 아니라 판 화면 오른쪽 아래 구석에 떠 있음 (판을 보는 방법이라 판 옆에)
 	cam_box = VBoxContainer.new()
@@ -2722,7 +2711,7 @@ func build_ui() -> void:
 	cam_btn.custom_minimum_size = Vector2(30, 26)
 	cam_btn.tooltip_text = "시점 초기화"
 	push_btn = mk_btn("PUSH", try_push, col)
-	push_btn.custom_minimum_size = Vector2(0, 32)
+	push_btn.custom_minimum_size = Vector2(90, 32)
 	push_btn.add_theme_font_override("font", font_bold)
 	push_btn.add_theme_font_size_override("font_size", 24)
 	push_btn.add_theme_stylebox_override("normal", pix_box(GOLD))
@@ -2838,6 +2827,11 @@ func build_side() -> void:
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tl.add_theme_color_override("font_color", Color("#ffe39a"))
 	head.add_child(tl)
+	mk_btn("?", func(): help.visible = true, head).custom_minimum_size = Vector2(24, 0)
+	# 전체 화면 (웹·폰 브라우저에서 주소창을 숨김)
+	mk_btn("⛶", func():
+		var w := DisplayServer.window_get_mode()
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if w == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN), head).custom_minimum_size = Vector2(24, 0)
 	mk_btn("✕", toggle_side, head).custom_minimum_size = Vector2(24, 0)
 	var ss := ScrollContainer.new()
 	ss.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -3137,7 +3131,7 @@ func say(t: String) -> void:
 		return
 	msg.text = t
 	msg_t = clock
-	var maxw := get_viewport().get_visible_rect().size.x - LEFT_W - 8   # 왼쪽 패널 옆, 판 폭 안에서만
+	var maxw := get_viewport().get_visible_rect().size.x - 2 * 72   # 위 왼쪽 메뉴 버튼과 겹치지 않게
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16
 	msg.autowrap_mode = TextServer.AUTOWRAP_OFF          # 절대 두 줄로 꺾지 않음
 	msg.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -3227,33 +3221,19 @@ func groups() -> Array:
 func ui() -> void:
 	for c in chip_top.get_children() + chip_grid.get_children():
 		c.queue_free()
-	var alive = map.enemies.filter(func(e): return not e.get("dead", false)).size() if not map.is_empty() else 0
-	var left_s: String = "…" if phase == "anim" else str(alive)
+	# 아래 줄 정보는 꼭 필요한 것만: 스테이지 모드 = 목표 개수, 도전 모드 = 체력 · 코인
 	var chips := []
 	if mode == "stage":
-		var m: int = stars.get(level, 0)
-		chips = [
-			chip("%d. %s" % [level + 1, Rules.LEVELS[level].n], "flag"),
-			chip(star(m, 1) + star(m, 2) + star(m, 4)),
-			chip("목표 %d" % par(), "chest"),
-			chip(str(hand.size()), "chest"),
-			chip(left_s, "slime"),
-		]
-		chips[2].get_child(0).get_child(0).queue_free()
+		chips = [chip("목표 %d" % par())]
+		chips[0].tooltip_text = "별 3개 목표: 이 개수 이하로 전멸"
+		coin_chip = side_btn
 	else:
-		chips = [
-			chip("BOSS" if stage == 9 else "STAGE %d" % stage, "flag"),
-			chip("", "heart", hp_bar()),
-			chip(str(coins), "coin"),
-			chip(str(hand.size()), "chest"),
-			chip(left_s, "slime"),
-		]
-	for i in chips.size():
-		chips[i].size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		(chip_top if i == 0 else chip_grid).add_child(chips[i])
-		chips[i].tooltip_text = ["스테이지", "체력" if mode != "stage" else "별", "코인" if mode != "stage" else "목표 개수", "가방", "남은 적"][i]
-		if i == 2:
-			coin_chip = chips[i]
+		chips = [chip("", "heart", hp_bar()), chip(str(coins), "coin")]
+		chips[0].tooltip_text = "체력"
+		chips[1].tooltip_text = "코인"
+		coin_chip = chips[1]
+	for c in chips:
+		chip_grid.add_child(c)
 	var g := groups()
 	if not g.any(func(x): return x.k == sel_key):
 		sel_key = g[0].k if g.size() > 0 else ""
@@ -3262,6 +3242,9 @@ func ui() -> void:
 	if g.is_empty():
 		var l := Label.new()
 		l.text = "가방 비어 있음"
+		l.custom_minimum_size = Vector2(0, 34)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.add_theme_color_override("font_color", Color("#9c8b74"))
 		hand_box.add_child(l)
 	for x in g:
 		var b := piece_tile(x.p, x.n, x.k == sel_key)
