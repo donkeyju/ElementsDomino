@@ -196,6 +196,9 @@ func _ready() -> void:
 				ui()
 	else:
 		show_screen("menu")
+		var ua := OS.get_cmdline_user_args()
+		if ua.is_empty() or "--logo" in ua:
+			show_logo()
 		for a in OS.get_cmdline_user_args():   # 시험용: -- --screen=modes 로 그 화면부터
 			if a.begins_with("--screen="):
 				show_screen(a.substr(9))
@@ -1098,6 +1101,68 @@ func go(cb: Callable, kind := "flip") -> void:
 	curtain.visible = true
 	curtain.mouse_filter = Control.MOUSE_FILTER_STOP
 
+# =====================================================================
+# 개발사 로고 화면: 어두운 바탕에 로고가 서서히 나타났다가 (0.8초), 잠시 머문 뒤
+# 체스판 칸 뒤집기 전환으로 메인 화면으로 넘어감. 아무 데나 누르면 바로 넘어감
+# =====================================================================
+const LOGO_IN := 800.0
+const LOGO_HOLD := 2200.0
+const LOGO_BG := Color(0.035, 0.03, 0.04)
+var logo_layer: CanvasLayer
+var logo_img: TextureRect
+var logo_t0 := 0.0
+var logo_left := false
+
+func show_logo() -> void:
+	logo_layer = CanvasLayer.new()
+	logo_layer.layer = 45          # 메뉴보다 위, 화면 전환(50)보다 아래
+	add_child(logo_layer)
+	var bg := ColorRect.new()
+	bg.color = LOGO_BG
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	bg.gui_input.connect(func(ev):
+		if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and ev.pressed:
+			leave_logo())
+	logo_layer.add_child(bg)
+	logo_img = TextureRect.new()
+	logo_img.texture = load("res://art/brand/logo.png")
+	logo_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo_img.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS   # 로고는 도트 그림이 아니라 부드럽게
+	logo_img.set_anchors_preset(Control.PRESET_FULL_RECT)
+	logo_img.offset_top = 30
+	logo_img.offset_bottom = -30
+	logo_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo_img.modulate.a = 0.0
+	logo_layer.add_child(logo_img)
+	logo_t0 = clock
+
+func update_logo() -> void:
+	if logo_layer == null or logo_left:
+		return
+	var q := clock - logo_t0
+	var r := clampf(q / LOGO_IN, 0.0, 1.0)
+	logo_img.modulate.a = r * r * (3.0 - 2.0 * r)
+	if q > LOGO_IN + LOGO_HOLD:
+		leave_logo()
+
+func leave_logo() -> void:
+	if logo_left:
+		return
+	logo_left = true
+	logo_img.modulate.a = 1.0
+	go(func():
+		logo_layer.queue_free()
+		logo_layer = null)
+	tr_org = curtain.size / 2   # 물결은 화면 가운데서 퍼짐
+	# 가운데서 퍼지면 덮는 시간이 짧아지므로 다시 계산
+	var far := 0.0
+	for c in [Vector2.ZERO, Vector2(curtain.size.x, 0), Vector2(0, curtain.size.y), curtain.size]:
+		far = maxf(far, tr_org.distance_to(c) / TR_CELL)
+	tr_cover = far * TR_WAVE + TR_FLIP
+	tr_open = tr_cover
+
 func build_curtain() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 50
@@ -1976,6 +2041,7 @@ func gacha(mode: String) -> void:
 func _process(delta: float) -> void:
 	clock += delta * 1000.0
 	update_curtain()
+	update_logo()
 	update_guide_clips()
 	if map.is_empty():
 		return
