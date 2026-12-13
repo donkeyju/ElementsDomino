@@ -31,6 +31,14 @@ const SOUNDS := {
 	"fanfare": preload("res://sfx/fanfare.ogg"),           # 전멸 팡파레
 	"ting": preload("res://sfx/ting.ogg"),                 # 별·코인 '띵'
 	"get_item": preload("res://sfx/get_item.ogg"),         # 캡슐 받기
+	"click": preload("res://sfx/click.ogg"),               # 버튼 딸깍
+	"knock": preload("res://sfx/knock.ogg"),               # 나무 '똑' (PUSH, 옆면만 맞음 '툭')
+	"switch": preload("res://sfx/switch.ogg"),             # 바닥 스위치 눌림
+	"door": preload("res://sfx/door.ogg"),                 # 문 열림 '덜컹'
+	"roll": preload("res://sfx/roll.ogg"),                 # 구슬 굴러가기 시작
+	"creak": preload("res://sfx/creak.ogg"),               # 나무 삐걱 (화면 전환 상자·킹)
+	"fail": preload("res://sfx/fail.ogg"),                 # 실패 (적이 남음)
+	"coin": preload("res://sfx/coin.ogg"),                 # 코인 '찰랑'
 }
 # 배경음악: 메뉴 화면용, 게임(판) 화면용
 const MUSIC := {
@@ -44,7 +52,7 @@ var _bgm_name := ""
 var _bgm_tw: Tween
 
 # 같은 소리가 너무 촘촘히 겹치면 시끄러우니, 이 시간(ms) 안에는 한 번만
-const GAP := {"domino": 40, "enemy_hit": 60, "enemy_crack": 60, "fire": 250, "elec": 250, "water": 250, "ting": 50}
+const GAP := {"domino": 40, "enemy_hit": 60, "enemy_crack": 60, "fire": 250, "elec": 250, "water": 250, "ting": 50, "coin": 55, "knock": 60, "switch": 100, "door": 200, "roll": 300}
 var _last := {}
 var _spl := []   # 녹음 파일용 플레이어 묶음
 

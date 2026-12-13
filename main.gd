@@ -463,6 +463,7 @@ func try_push() -> void:
 	if ds.is_empty():
 		return say("밀기 칸(노란 줄무늬)에 먼저 세우기")
 	pre_push = map.duplicate(true)
+	sfx.play("knock", -2.0, 0.75)   # PUSH: 묵직한 '쿵'
 	phase = "anim"
 	show_sol = false
 	board.show_solution(false)
@@ -523,6 +524,13 @@ func run_chain(ds: Array, slow: bool) -> void:
 	for h in o.hits:
 		var e: Dictionary = map.enemies[h.e]
 		ev.append({t = h.t, k = "hit", h = h, kill = e.get("dead", false) and e.deadT == h.t})
+	# 글자 효과(딸깍!, 덜컹 등)에 맞춰 나는 소리
+	for f in o.fx:
+		if FX_SOUND.has(f.txt):
+			ev.append({t = f.t, k = "fxs", s = FX_SOUND[f.txt]})
+	for r in o.rolls:   # 구슬이 굴러가기 시작
+		if r.path.size() > 1:
+			ev.append({t = r.path[0].t, k = "fxs", s = ["roll", -4.0, 1.0]})
 	if no_final:   # 가이드 장면 찍기: 전멸 연출 없이
 		last_kill = null
 	if last_kill != null:
@@ -543,9 +551,18 @@ func run_chain(ds: Array, slow: bool) -> void:
 	board.build_trail(tr)
 	board.set_ghost(null, 0, null)
 
+# 글자 효과 → [소리 이름, 크기(dB), 높낮이]
+const FX_SOUND := {
+	"딸깍!": ["switch", -2.0, 1.0], "덜컹": ["door", -3.0, 1.0], "툭": ["knock", -8.0, 1.25],
+	"팅!": ["ting", -10.0, 1.6], "퐁당!": ["water", -10.0, 1.3], "첨벙!": ["water", -10.0, 1.2],
+	"치익!": ["fire", -8.0, 1.2], "지글!": ["fire", -8.0, 1.2],
+}
+
 # 연출 사건 하나가 일어날 때 (소리, 콤보 숫자, 히트스톱, 전멸 연출)
 func fire_event(e: Dictionary, now: float) -> void:
 	match e.k:
+		"fxs":
+			sfx.play(e.s[0], e.s[1], e.s[2])
 		"fall":
 			var d: Dictionary = map.doms[e.f.d]
 			anim.combo.append({x = d.x, y = d.y, t = e.t, n = e.n})
@@ -721,7 +738,7 @@ func _btn_down(b: Control) -> void:
 	b.pivot_offset = b.size / 2
 	var tw := b.create_tween()
 	tw.tween_property(b, "scale", Vector2(0.9, 0.9), 0.05)
-	sfx.play("domino", -6.0, 1.35)   # 버튼 딸깍
+	sfx.play("click", -4.0, randf_range(0.97, 1.03))   # 버튼 딸깍
 	buzz(8, 0.3)
 
 func _btn_up(b: Control) -> void:
@@ -1317,10 +1334,10 @@ func update_curtain() -> void:
 			if q > 120:   # 소리 파일의 '쿵'이 0.2초쯤 뒤에 나서 미리 틀어 뚜껑 닫히는 때(330)에 맞춤
 				tr_sound("thud", tr_thud)
 			if q > tr_cover + 60:
-				tr_sound("creak", func(): sfx.beep(180, 0.2, "tri", 0.12))
+				tr_sound("creak", func(): sfx.play("creak", -8.0, 1.1))
 		"piece":
 			if q > 60:
-				tr_sound("creak", func(): sfx.beep(140, 0.3, "tri", 0.1))
+				tr_sound("creak", func(): sfx.play("creak", -6.0, 0.9))
 			if q > 320:   # 킹이 쓰러지는 '쿠웅' (소리 앞부분이 0.2초쯤 깔려서 미리 틂)
 				tr_sound("thud", func(): sfx.play("break_boss", -3.0))
 	if q >= tr_cover and tr_cb != null:
@@ -2551,7 +2568,7 @@ func _draw_overlay() -> void:
 			keep.append(c)
 			continue
 		if q >= 1:
-			sfx.play("ting", -12.0, randf_range(1.4, 1.6))   # 코인 도착 '찰랑' 
+			sfx.play("coin", -10.0, randf_range(0.95, 1.1))   # 코인 도착 '찰랑' 
 			continue
 		keep.append(c)
 		var p: Vector2
@@ -3508,6 +3525,8 @@ func res_label(t: String, col: Color, size := 12) -> Label:
 # 결과 패널 만들기. d: title, sub, stars(얻은 별 비트), new_bits, conds [[글, 비트]], rows [[이름, 값]], coin(합계), note
 # 별은 하나씩 크게 박히고, 줄은 하나씩 나타나고, 코인은 0부터 올라감. 버튼은 마지막에 나타남
 func result_card(d: Dictionary, btns: Array) -> void:
+	if str(d.get("title", "")).begins_with("적 "):   # 적이 남은 실패
+		sfx.play("fail", -4.0)
 	for c in res_panel.get_children():
 		c.queue_free()
 	res_timed = []
@@ -3662,7 +3681,10 @@ func update_result() -> void:
 					it[3] = ""
 	if not res_coin.is_empty() and is_instance_valid(res_coin.l):
 		var q2 := clampf((el - res_coin.at) / 600.0, 0.0, 1.0)
-		res_coin.l.text = str(res_coin.base + int(round((res_coin.total - res_coin.base) * q2)))
+		var txt := str(res_coin.base + int(round((res_coin.total - res_coin.base) * q2)))
+		if txt != res_coin.l.text:
+			sfx.play("coin", -9.0, 1.0 + q2 * 0.3)   # 숫자 올라갈 때 찰랑찰랑 (점점 높게)
+		res_coin.l.text = txt
 
 func say(t: String) -> void:
 	if t == "":   # 빈 글: 안내 띠를 바로 숨김

@@ -22,6 +22,14 @@ Pixabay 콘텐츠 라이선스: 상업용 무료, 출처 표기 의무 없음(�
 | fanfare.ogg | Universfield - Level Up Fanfare (151765) | 0.05s부터 2.6s |
 | ting.ogg | u_vfd6lcdzng - Ting Sound (197759) | 0.08s부터 1.4s |
 | get_item.ogg | freesound_gamestudio - Get Item (394523) | 0.02s부터 1.4s |
+| click.ogg | freesoundeffects - Button Click (289742) | 0s부터 0.15s |
+| knock.ogg | u_scysdwddsp - Wood Effect (254997) | 0.72s부터 0.30s |
+| switch.ogg | Dragon Studio - Button Press 3 (386171) | 0.59s부터 0.38s |
+| door.ogg | Dragon Studio - Heavy Door Unlocking (515258) | 0.05s부터 1.4s |
+| roll.ogg | Dragon Studio - Heavy Rock Rolling (515254) | 0.08s부터 1.4s |
+| creak.ogg | Dragon Studio - Boat Creaking (636724) | 0s부터 1.1s |
+| fail.ogg | Universfield - Fail Trumpet (144746) | 0s부터 1.6s |
+| coin.ogg | driken5482 - Retro Coin 4 (236671) | 0s부터 0.18s |
 | bgm_menu.ogg | SamuelFJohanns - Intense Fantasy Soundtrack (201079) | 0.9s부터 20.9s, 반복 |
 | bgm_game.ogg | freesound_community - Monk Chant Fantasy (23137) | 전체 94s, 반복 |
 
