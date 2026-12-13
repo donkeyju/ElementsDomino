@@ -48,6 +48,7 @@ var clock := 0.0         # 게임 시계(밀리초). 프레임마다 흐른 시�
 var msg_t := 0.0         # 안내 글이 나온 때 (몇 초 뒤 흐려짐)
 # 직접 움직인 카메라 {focus 보는 곳, size 확대, yaw 좌우 회전, pitch 내려다보는 각도}. null이면 자동 카메라
 var cam_man = null
+var push_hint_t := -1e9   # PUSH를 눌렀는데 밀기 칸이 비었을 때: 밀기 칸 반짝임 시작 시각
 var inspect_e = null      # 꾹 누르고 있는 적 (쓰러지는 모양 표를 보여 줌)
 var no_final := false     # 시험용: 전멸 연출 끄기 (가이드 장면 찍을 때)
 var touches := {}        # 화면에 닿은 손가락들 (번호 → 위치)
@@ -470,7 +471,15 @@ func try_push() -> void:
 		return
 	var ds := push_starts()
 	if ds.is_empty():
-		return say("밀기 칸(노란 줄무늬)에 먼저 세우기")
+		# 밀 도미노가 없음: 글만으로는 놓치기 쉬워서, PUSH 버튼을 흔들고 밀기 칸을 반짝임
+		push_btn.pivot_offset = push_btn.size / 2
+		var tw := push_btn.create_tween()
+		for k in 4:
+			tw.tween_property(push_btn, "rotation", 0.06 * (1 if k % 2 == 0 else -1), 0.04)
+		tw.tween_property(push_btn, "rotation", 0.0, 0.04)
+		sfx.beep(180, 0.12, "square", 0.05)
+		push_hint_t = clock
+		return say("밀기 칸(노란 줄무늬)에 도미노를 먼저 세우기")
 	pre_push = map.duplicate(true)
 	sfx.play("knock", -2.0, 0.75)   # PUSH: 묵직한 '쿵'
 	phase = "anim"
@@ -2366,7 +2375,9 @@ func _process(delta: float) -> void:
 		anim.last = now
 		if paused:
 			dt = 0.0
-			anim.stop = maxf(anim.stop, now + 1.0)   # 히트스톱 시계도 멈춘 채로
+		# 안전장치: 히트스톱이 비정상으로 길면(0.5초 넘게 남음) 바로 풀어 줌 → 연출이 멈춰 버리지 않게
+		if anim.stop - now > 500.0:
+			anim.stop = 0.0
 		# 연쇄가 이어질수록 빨라지고, 맞을 때 잠깐 멈추고(히트스톱), 마지막 처치 뒤엔 느려짐(슬로모션)
 		if now >= anim.stop:
 			var sp := 1.0 + 0.07 * minf(maxf(anim.at, 0.0), 10.0)
@@ -2601,6 +2612,14 @@ func _draw_overlay() -> void:
 	var animating := anim != null
 	var at: float = anim.at if animating else 1e9
 	var W: int = map.W
+	# 밀기 칸 반짝임 (PUSH를 눌렀는데 밀 도미노가 없을 때 1.2초)
+	var ph := (now - push_hint_t) / 1200.0
+	if ph >= 0.0 and ph < 1.0:
+		for k in map.cells.size():
+			if map.cells[k].push:
+				var c0 := cpos(k % W, k / W)
+				var a := (1.0 - ph) * (0.5 + 0.5 * sin(ph * 30.0))
+				overlay.draw_rect(Rect2(c0.round() - Vector2(12, 12), Vector2(24, 24)), Color(1, 0.85, 0.2, a), false, 2.0)
 	if phase == "place":
 		# (밀기 칸 글씨는 사용자 요청으로 뺌: 노란 줄무늬만으로 시작 칸 표시)
 		# 누르고 있는 칸 테두리
