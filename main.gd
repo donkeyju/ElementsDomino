@@ -1131,8 +1131,8 @@ func show_logo() -> void:
 	logo_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo_img.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS   # 로고는 도트 그림이 아니라 부드럽게
 	logo_img.set_anchors_preset(Control.PRESET_FULL_RECT)
-	logo_img.offset_top = 30
-	logo_img.offset_bottom = -30
+	logo_img.offset_top = 68
+	logo_img.offset_bottom = -68
 	logo_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	logo_img.modulate.a = 0.0
 	logo_layer.add_child(logo_img)
