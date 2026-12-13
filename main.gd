@@ -6,6 +6,7 @@ extends Node
 
 const STEP := 560.0    # 연쇄 1박자 = 0.56초
 const COST := 4        # 블럭 더 뽑기 값
+const RETRY_COST := 3  # 도전 모드 다시 하기 값 (코인). 체력은 판이 끝날 때 남은 적만큼만 줄어요
 const MSG_H := 18      # 판 위 안내 띠 줄 높이 (띠가 판을 가리지 않게 판은 그 아래에 맞춤)
 const LEFT_W := 112    # (예전 왼쪽 패널 너비: 결과 창 폭 등에 씀)
 const DOCK_H := 38     # 아래 얇은 줄 높이: 손패 · 목표/체력 · PUSH (사용자 A안)
@@ -47,6 +48,7 @@ var clock := 0.0         # 게임 시계(밀리초). 프레임마다 흐른 시�
 var msg_t := 0.0         # 안내 글이 나온 때 (몇 초 뒤 흐려짐)
 # 직접 움직인 카메라 {focus 보는 곳, size 확대, yaw 좌우 회전, pitch 내려다보는 각도}. null이면 자동 카메라
 var cam_man = null
+var inspect_e = null      # 꾹 누르고 있는 적 (쓰러지는 모양 표를 보여 줌)
 var no_final := false     # 시험용: 전멸 연출 끄기 (가이드 장면 찍을 때)
 var touches := {}        # 화면에 닿은 손가락들 (번호 → 위치)
 var gesture = null       # 두 손가락 제스처 직전 상태
@@ -224,6 +226,7 @@ func sort_hand() -> void:
 
 func new_run() -> void:
 	mode = "challenge"
+	run = {kills = 0, coins = 0, chain = 0, retries = 0}
 	title.visible = false
 	screen = ""
 	hp = 5
@@ -344,17 +347,23 @@ func reset_stage() -> void:
 	if mode == "stage":
 		say("처음 상태로 되돌림")
 	else:
-		say("처음 상태로 되돌림 · 체력 -1 (캡슐·코인도 판 시작 때로)")
+		say("처음 상태로 · 코인 -%d" % RETRY_COST)
 	ui()
 
-# 다시 하기 (스테이지 모드는 공짜, 도전 모드는 체력 -1)
+# 다시 하기 (스테이지 모드는 공짜, 도전 모드는 코인 RETRY_COST개)
+#  판 시작 때 코인으로 되돌린 뒤 값을 냄 → 판 중에 산 캡슐은 되돌려지고 그 값은 돌려받음
+func can_retry() -> bool:
+	return mode == "stage" or int(snap.coins) >= RETRY_COST
+
 func retry() -> void:
 	if mode == "stage":
 		tries += 1
 		reset_stage()
 		return
-	hp -= 1
 	reset_stage()
+	coins -= RETRY_COST
+	run.retries += 1
+	ui()
 
 func dom_at(x: int, y: int):
 	for d in map.doms:
@@ -567,6 +576,9 @@ func fire_event(e: Dictionary, now: float) -> void:
 			var d: Dictionary = map.doms[e.f.d]
 			anim.combo.append({x = d.x, y = d.y, t = e.t, n = e.n})
 		"land":
+			if mode == "challenge":
+				run.chain = maxi(run.chain, e.n)
+			buzz(12, 0.25)   # 도미노가 넘어져 닿을 때마다 약하게
 			# 연쇄가 길어질수록 조금씩 높아지고(신나게), 매번 살짝 다르게(기계음 같지 않게)
 			sfx.play("domino", -4.0, 0.95 + mini(e.n, 16) * 0.015 + randf_range(-0.06, 0.06))
 		"hit":
@@ -581,7 +593,7 @@ func fire_event(e: Dictionary, now: float) -> void:
 					sfx.play("elec", -4.0)
 				"water":
 					sfx.play("water", -5.0)
-			buzz(40 if e.kill else 20, 0.8 if e.kill else 0.5)
+			buzz(70 if e.kill else 25, 1.0 if e.kill else 0.5)   # 처치는 크게
 			if e.h.dmg:
 				anim.stop = now + (140 if e.kill else 80)   # 히트스톱: 맞는 순간 잠깐 멈춤
 		"break":
@@ -591,7 +603,7 @@ func fire_event(e: Dictionary, now: float) -> void:
 			anim.flash = now
 			anim.banner = now
 			sfx.play("fanfare", -2.0, 1.0, 0.1)
-			buzz(160, 1.0)
+			buzz(350, 1.0)   # 전멸은 가장 크고 길게
 			if mode == "challenge":
 				coin_burst(now)
 
@@ -619,12 +631,12 @@ func end_stage() -> void:
 	if left:
 		say("남은 적 %d" % alive.size())
 		var btns := [["결과 받기", func(): settle(left, gain)]]
-		if hp > 1:
-			btns.append(["다시 하기", retry])
+		if can_retry():
+			btns.append(["다시 하기 (코인 %d)" % RETRY_COST, retry])
 		btns.append(["다시보기", replay])
 		result_card({title = "적 %d 남음" % alive.size(), sub = "BOSS" if stage == 9 else "STAGE %d" % stage,
 			rows = [["처치 %d" % kills, "+%d" % kills], ["남은 적", "체력 -%d" % left, Color("#e8323c")]],
-			coin = coins + gain, coin_from = coins, note = "다시 하기: 체력 -1" if hp > 1 else ""}, btns)
+			coin = coins + gain, coin_from = coins, note = "다시 하기: 코인 -%d" % RETRY_COST if can_retry() else "코인 부족: 다시 하기 불가"}, btns)
 		return
 	say("적 전멸!")
 	var rws := [["처치 %d" % kills, "+%d" % kills], ["전멸 보너스", "+2"]]
@@ -637,6 +649,8 @@ func settle(left: int, gain: int) -> void:
 	var fell = map.doms.filter(func(d): return d.get("fell", false))
 	hp -= left
 	coins += gain
+	run.kills += kills
+	run.coins += gain
 	for d in map.doms:
 		if not d.get("fell", false) and not d.get("fixed", false):
 			hand.append(d.p)
@@ -649,13 +663,9 @@ func settle(left: int, gain: int) -> void:
 	ui()
 	var boss_alive = map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))
 	if hp <= 0:
-		return show_modal("게임 오버", "스테이지 %d에서 체력 0\n새 판은 처음 가방으로 시작" % stage, [["새로 시작", func():
-			close_modal()
-			new_run()]])
+		return run_over(false)
 	if stage == 9 and not boss_alive:
-		return show_modal("클리어!", "보스 처치! 남은 체력 %d/%d" % [hp, max_hp], [["한 번 더", func():
-			close_modal()
-			new_run()]])
+		return run_over(true)
 	if stage == 9:
 		return show_modal("보스 생존", "체력 -%d · 남은 체력 %d\n캡슐 하나 받고 보스판 재도전" % [left, hp], [["계속", func(): gacha("free")]])
 	gacha("free")
@@ -799,6 +809,163 @@ func skip_anim() -> void:
 	anim.stop = 0.0
 	anim.ei = anim.ev.size()
 
+# =====================================================================
+# 도전 모드 최종 결과: 화면 가운데 큰 판에 이번 도전 기록을 한 줄씩 보여 줌
+#  숫자는 0부터 올라가고, 최고 기록을 넘으면 "최고 기록!" 딱지. 끝나면 버튼 두 개
+# =====================================================================
+var run := {kills = 0, coins = 0, chain = 0, retries = 0}
+var best := {stage = 0, kills = 0, chain = 0, clears = 0}
+var final_box: Control
+
+func run_over(won: bool) -> void:
+	res_panel.visible = false
+	var reach := stage   # 끝난 판 (보스판은 9)
+	var news := {}
+	if reach > best.stage:
+		news.stage = true
+		best.stage = reach
+	if run.kills > best.kills:
+		news.kills = true
+		best.kills = run.kills
+	if run.chain > best.chain:
+		news.chain = true
+		best.chain = run.chain
+	if won:
+		best.clears += 1
+	write_save()
+	if final_box != null:
+		final_box.queue_free()
+	final_box = dim_layer()
+	final_box.visible = true
+	(final_box.get_child(0) as ColorRect).color = Color(0, 0, 0, 0.0)
+	final_box.create_tween().tween_property(final_box.get_child(0), "color:a", 0.8, 0.4)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(14, 8)))
+	pc.custom_minimum_size = Vector2(300, 0)
+	final_box.get_child(1).add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	pc.add_child(v)
+	# 제목: 크게 쿵 박힘
+	var tl := shadow_label("보스 처치!" if won else "게임 오버", Color("#ffd23f") if won else Color("#e8323c"))
+	tl.add_theme_font_size_override("font_size", 36)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(tl)
+	var sub := res_label("도전 모드 · %s 도달" % ("BOSS" if reach == 9 else "STAGE %d" % reach), Color("#9c8b74"))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sub)
+	# 진행 막대: 1~8판 + 보스, 도달한 곳까지 채움
+	var bar := Control.new()
+	bar.custom_minimum_size = Vector2(0, 12)
+	bar.draw.connect(func():
+		var n := 9
+		var w := 24.0
+		var x0 := roundf((bar.size.x - n * (w + 2)) / 2)
+		for i in n:
+			var on := i + 1 < reach or (i + 1 == reach and won)
+			var cur := i + 1 == reach and not won
+			var col := Color("#ffd23f") if on else (Color("#e8323c") if cur else Color("#3a3640"))
+			var r := Rect2(x0 + i * (w + 2), 2, w if i < 8 else w + 6, 8)
+			bar.draw_rect(r.grow(1), Color("#17131a"))
+			bar.draw_rect(r, col))
+	v.add_child(bar)
+	var line := ColorRect.new()
+	line.color = Color("#6e4a2c")
+	line.custom_minimum_size = Vector2(0, 1)
+	v.add_child(line)
+	var rows := [
+		["쓰러뜨린 적", run.kills, "", news.has("kills")],
+		["모은 코인", run.coins, "", false],
+		["최고 연쇄", run.chain, "", news.has("chain")],
+		["다시 하기", run.retries, "번", false],
+	]
+	if won:
+		rows.append(["남은 체력", hp, "/%d" % max_hp, false])
+	var t := 0.45
+	for rw in rows:
+		var r := HBoxContainer.new()
+		r.modulate.a = 0.0
+		v.add_child(r)
+		var a := res_label(rw[0], INK)
+		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(a)
+		if rw[3]:
+			var nw := res_label("최고 기록!", Color("#ff8a2a"))
+			nw.modulate.a = 0.0
+			r.add_child(nw)
+			var tw0 := nw.create_tween()
+			tw0.tween_interval(t + 0.5)
+			tw0.tween_property(nw, "modulate:a", 1.0, 0.05)
+			tw0.tween_callback(func(): sfx.play("ting", -3.0, 1.3))
+		var val := res_label("0" + rw[2], Color("#f5c542"))
+		val.custom_minimum_size = Vector2(44, 0)
+		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		r.add_child(val)
+		var tw := r.create_tween()
+		tw.tween_interval(t)
+		tw.tween_property(r, "modulate:a", 1.0, 0.12)
+		tw.tween_callback(func(): sfx.play("coin", -8.0, 0.9))
+		var target: int = rw[1]
+		var suf: String = rw[2]
+		tw.tween_method(func(x: float): val.text = str(int(round(x))) + suf, 0.0, float(target), 0.4)
+		t += 0.35
+	# 마지막 가방: 도미노 그림 한 줄
+	var bag := HBoxContainer.new()
+	bag.alignment = BoxContainer.ALIGNMENT_CENTER
+	bag.add_theme_constant_override("separation", 2)
+	bag.modulate.a = 0.0
+	v.add_child(bag)
+	var bl := res_label("가방 ", Color("#9c8b74"))
+	bag.add_child(bl)
+	for i in mini(hand.size(), 14):
+		var ic := TextureRect.new()
+		ic.texture = piece_tex(hand[i])
+		bag.add_child(ic)
+	bag.create_tween().tween_interval(t).finished.connect(func(): bag.modulate.a = 1.0)
+	t += 0.3
+	# 최고 기록 한 줄
+	var bst := res_label("최고: %s · 연쇄 %d · 클리어 %d번" % ["BOSS" if best.stage >= 9 else "STAGE %d" % best.stage, best.chain, best.clears], Color("#9c8b74"))
+	bst.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bst.modulate.a = 0.0
+	v.add_child(bst)
+	bst.create_tween().tween_interval(t).finished.connect(func(): bst.modulate.a = 1.0)
+	# 버튼: 마지막에 나타남
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	row.modulate.a = 0.0
+	v.add_child(row)
+	var b1 := mk_btn("다시 도전", func():
+		final_box.queue_free()
+		final_box = null
+		go(new_run, "piece"), row)
+	b1.custom_minimum_size = Vector2(100, 24)
+	for st in ["normal", "hover", "pressed"]:
+		b1.add_theme_stylebox_override(st, pix_box(GOLD))
+	for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b1.add_theme_color_override(fc, Color("#2a1a00"))
+	var to_menu := func(): show_screen("menu")
+	var b2 := mk_btn("처음 화면", func():
+		final_box.queue_free()
+		final_box = null
+		go(to_menu), row)
+	b2.custom_minimum_size = Vector2(100, 24)
+	row.create_tween().tween_interval(t + 0.3).finished.connect(func(): row.modulate.a = 1.0)
+	# 제목 쿵: 크게 시작해서 줄어들며 박힘 + 소리
+	tl.pivot_offset = Vector2(150, 20)
+	tl.scale = Vector2(1.6, 1.6)
+	tl.modulate.a = 0.0
+	var tt := tl.create_tween()
+	tt.tween_property(tl, "modulate:a", 1.0, 0.08)
+	tt.parallel().tween_property(tl, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if won:
+		sfx.play("fanfare", -1.0)
+		buzz(160, 1.0)
+	else:
+		sfx.play("box_thud", -3.0)
+		sfx.play("fail", -3.0, 1.0, 0.25)
+		buzz(220, 0.8)
+
 # ----- 저장 (기기 안에 별 기록을 남김. 웹에서는 브라우저 저장소) -----
 const SAVE_PATH := "user://save.cfg"
 # 별은 판 이름표(예: normal_3)로 저장해서, 판 순서가 바뀌어도 기록이 섞이지 않아요
@@ -810,6 +977,8 @@ func load_save() -> void:
 		stars[i] = int(cf.get_value("stars2", Rules.level_id(i), 0))
 		if cf.get_value("fails", Rules.level_id(i), false):
 			fails[i] = true
+	for k in best:
+		best[k] = int(cf.get_value("best", k, 0))
 	volume = float(cf.get_value("settings", "volume", 0.8))
 	vib_on = bool(cf.get_value("settings", "vibrate", true))
 	sfx.mute = bool(cf.get_value("settings", "mute", false))
@@ -823,6 +992,8 @@ func write_save() -> void:
 			cf.set_value("stars2", Rules.level_id(k), stars[k])
 	for k in fails:
 		cf.set_value("fails", Rules.level_id(k), true)
+	for k in best:
+		cf.set_value("best", k, best[k])
 	cf.set_value("settings", "volume", volume)
 	cf.set_value("settings", "vibrate", vib_on)
 	cf.set_value("settings", "mute", sfx.mute)
@@ -1859,15 +2030,19 @@ func build_title() -> void:
 	gap.custom_minimum_size = Vector2(0, 6)
 	mv.add_child(gap)
 	var gs := mk_btn("Game Start", func(): go(func(): show_screen("intro"), "box"), mv)
-	gs.custom_minimum_size = Vector2(0, 32)
+	gs.custom_minimum_size = Vector2(0, 46)
+	gs.add_theme_font_size_override("font_size", 24)
 	gs.add_theme_stylebox_override("normal", pix_box(GOLD))
 	gs.add_theme_stylebox_override("hover", pix_box(GOLD_H))
 	gs.add_theme_stylebox_override("pressed", pix_box(GOLD_P))
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		gs.add_theme_color_override(k, Color("#2a1a00"))
-	mk_btn("게임 가이드", open_guide, mv).custom_minimum_size = Vector2(0, 28)
+	var gb := mk_btn("게임 가이드", open_guide, mv)
+	gb.custom_minimum_size = Vector2(0, 40)
+	gb.add_theme_font_size_override("font_size", 24)
 	dev_btn = mk_btn("개발자", open_dev, mv)
-	dev_btn.custom_minimum_size = Vector2(0, 28)
+	dev_btn.custom_minimum_size = Vector2(0, 40)
+	dev_btn.add_theme_font_size_override("font_size", 24)
 	dev_btn.visible = false
 	# --- 시작 영상 (누르면 건너뛰기) ---
 	intro_box = Control.new()
@@ -1998,7 +2173,7 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	v.add_theme_constant_override("separation", 10)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pc := slab(v, Vector2(12, 10))
-	pc.custom_minimum_size = Vector2(200, 170)
+	pc.custom_minimum_size = Vector2(216, 210)
 	pc.mouse_filter = Control.MOUSE_FILTER_STOP
 	pc.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
@@ -2007,7 +2182,7 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	pc.mouse_exited.connect(func(): pc.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(3, 3))))
 	parent.add_child(pc)
 	var t := shadow_label(name_, col)
-	t.add_theme_font_size_override("font_size", 24)
+	t.add_theme_font_size_override("font_size", 36)
 	t.add_theme_constant_override("shadow_offset_x", 2)
 	t.add_theme_constant_override("shadow_offset_y", 2)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2023,7 +2198,7 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	var q := Button.new()
 	q.text = "?"
 	q.focus_mode = Control.FOCUS_NONE
-	q.custom_minimum_size = Vector2(20, 20)
+	q.custom_minimum_size = Vector2(28, 28)
 	q.pressed.connect(func(): show_modal(name_, "\n".join(lines), [["닫기", close_modal]]))
 	var qa := Control.new()   # 칸 안쪽 오른쪽 위에 겹쳐 놓기
 	qa.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2031,10 +2206,10 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	pc.add_child(qa)
 	q.anchor_left = 1.0
 	q.anchor_right = 1.0
-	q.offset_left = -26
+	q.offset_left = -34
 	q.offset_right = -6
 	q.offset_top = 6
-	q.offset_bottom = 26
+	q.offset_bottom = 34
 	qa.add_child(q)
 
 # 나무 테두리 안에 어두운 돌판 (시작화면 그림의 돌바닥·나무 상자 느낌)
@@ -2180,6 +2355,14 @@ func _process(delta: float) -> void:
 	if map.is_empty():
 		return
 	var now := clock
+	# 적을 0.35초 꾹 누르면 그 적의 쓰러지는 모양 표를 보여 줌
+	if down != null and inspect_e == null and down.c != null and drag_dir == null and now - down.get("t", now) > 350:
+		for e in map.enemies:
+			if not e.get("dead", false) and e.x == down.c.x and e.y == down.c.y:
+				inspect_e = e
+				hover = null
+				board.set_ghost(null, 0, null)
+				buzz(15, 0.4)
 	var at := 1e9
 	var animating := false
 	if anim != null:
@@ -2396,8 +2579,7 @@ const GLYPH := {
 	knight = [Vector2i(-1, -2), Vector2i(1, -2)],
 	rook = [Vector2i(0, -1), Vector2i(0, -2)],
 }
-func piece_glyph(p: Vector2, pc: String) -> void:
-	var c := 3.0
+func piece_glyph(p: Vector2, pc: String, c := 3.0) -> void:
 	var cells: Array = GLYPH.get(pc, GLYPH.pawn)
 	var o := p.round() + Vector2(c + 1, 2 * (c + 1))   # 말 자리 (그림 아래 가운데)
 	overlay.draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(3 * (c + 1) + 1, 3 * (c + 1) + 1)), Color(0.08, 0.09, 0.12, 0.85))
@@ -2481,13 +2663,16 @@ func _draw_overlay() -> void:
 		var big: bool = e.type == "boss"
 		var top = board.to_screen(Vector3(ep.x + 0.5, board.enemy_h(e.type) + 0.08, ep.y + 0.55)).round()
 		var n: int = e.max
-		var pw := 5.0 if n <= 4 else 3.0
+		var pw := 6.0 if n <= 4 else 4.0
 		for i in n:
-			var r := Rect2(top.x - n * (pw + 1) / 2.0 + i * (pw + 1), top.y - 4, pw, 3)
+			var r := Rect2(roundf(top.x - n * (pw + 2) / 2.0) + i * (pw + 2), top.y - 5, pw, 4)
 			overlay.draw_rect(r.grow(1), Color("#14161f"))
 			overlay.draw_rect(r, Color("#ff4d6d") if i < hp_show else Color("#3a3d4a"))
-		if not big:
-			piece_glyph(Vector2(top.x + n * (pw + 1) / 2.0 + 3, top.y - 11), Rules.FOES.get(e.type, {}).get("pc", "pawn"))
+		# 쓰러지는 모양 표: 평소엔 숨기고, 이 적을 꾹 누르고 있을 때만 크게
+		if not big and inspect_e == e:
+			var pcn: String = Rules.FOES.get(e.type, {}).get("pc", "pawn")
+			piece_glyph(Vector2(top.x - 12, top.y - 36), pcn, 5.0)
+			text_at(Vector2(top.x, top.y - 52), PC_NAME[pcn], Color("#ffd23f"))
 	if animating:
 		# 물에 밀린 적: 지나간 자리에 물줄기와 물방울
 		for e in map.enemies:
@@ -2620,7 +2805,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				if gesture_lock:
 					return
 				if phase == "place":
-					down = {c = board.cell_at(ev.position), p = ev.position}
+					down = {c = board.cell_at(ev.position), p = ev.position, t = clock}
 					drag_dir = null
 					hover = down.c
 					update_ghost()
@@ -2637,7 +2822,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 					drag_dir = null
 					hover = null
 					board.set_ghost(null, 0, null)
-					if c != null and not gesture_lock:
+					var was_inspect = inspect_e != null
+					inspect_e = null
+					if c != null and not gesture_lock and not was_inspect:
 						click_cell(c.x, c.y, dir)
 		elif ev.button_index == MOUSE_BUTTON_RIGHT or ev.button_index == MOUSE_BUTTON_MIDDLE:
 			if ev.pressed:
@@ -2991,7 +3178,8 @@ func build_ui() -> void:
 	hud = VBoxContainer.new()
 	ui_root.add_child(hud)
 	side_btn = mk_btn("☰ 메뉴", toggle_side, hud)
-	side_btn.custom_minimum_size = Vector2(64, 20)
+	side_btn.custom_minimum_size = Vector2(92, 30)
+	side_btn.add_theme_font_size_override("font_size", 24)
 	side_btn.add_theme_color_override("font_color", Color("#ffd23f"))
 	chip_top = VBoxContainer.new()   # (예전 판 이름 칩 자리: 이제 안 씀)
 	chip_top.visible = false
@@ -3183,10 +3371,10 @@ func build_side() -> void:
 	head.add_child(tl)
 	mk_btn("?", func(): help.visible = true, head).custom_minimum_size = Vector2(24, 0)
 	# 전체 화면 (웹·폰 브라우저에서 주소창을 숨김)
-	mk_btn("⛶", func():
+	icon_btn("full", func():
 		var w := DisplayServer.window_get_mode()
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if w == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN), head).custom_minimum_size = Vector2(24, 0)
-	mk_btn("✕", toggle_side, head).custom_minimum_size = Vector2(24, 0)
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if w == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN), head)
+	icon_btn("close", toggle_side, head)
 	var ss := ScrollContainer.new()
 	ss.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ss.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -3309,14 +3497,14 @@ func build_side() -> void:
 		buzz(30, 0.6)
 		ui())
 	var c4 := card(sv, "이번 판")
-	tool_btns.retry = wide_btn("다시 하기 (체력 -1)", func():
+	tool_btns.retry = wide_btn("다시 하기", func():
 		if phase != "place":
 			return
 		if not map.doms.any(func(d): return not d.get("fixed", false)):
 			say("되돌릴 것 없음")
 			return
-		if mode == "challenge" and hp <= 1:
-			say("체력 1: 다시 하기 불가")
+		if not can_retry():
+			say("코인 부족 (필요 %d)" % RETRY_COST)
 			return
 		retry(), c4)
 	wide_btn("밀지 않고 끝내기", func():
@@ -3379,6 +3567,37 @@ func mk_btn(t: String, cb: Callable, parent: Node) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(cb)
 	parent.add_child(b)
+	return b
+
+# 글꼴에 없는 기호 대신 도트로 직접 그린 아이콘 버튼 (full = 전체 화면 네 모서리, close = X)
+func icon_btn(kind: String, cb: Callable, parent: Node) -> Button:
+	var b := mk_btn("", cb, parent)
+	b.custom_minimum_size = Vector2(24, 20)
+	var ic := Control.new()
+	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.draw.connect(func():
+		var c := (ic.size / 2).floor()
+		var col := Color("#f6f1e7")
+		var sh := Color("#2a1a00")
+		var rects := []
+		if kind == "full":
+			var x0 := c.x - 6
+			var y0 := c.y - 5
+			var x1 := c.x + 6
+			var y1 := c.y + 5
+			for p in [[x0, y0, 0, 0], [x1 - 4, y0, 2, 0], [x0, y1 - 4, 0, 2], [x1 - 4, y1 - 4, 2, 2]]:
+				rects.append(Rect2(p[0], p[1] + p[3], 4, 2))      # 가로 획
+				rects.append(Rect2(p[0] + p[2], p[1], 2, 4))      # 세로 획
+		else:
+			for i in 8:
+				rects.append(Rect2(c.x - 4 + i, c.y - 4 + i, 2, 2))
+				rects.append(Rect2(c.x + 2 - i, c.y - 4 + i, 2, 2))
+		for r in rects:
+			ic.draw_rect(Rect2(r.position + Vector2(1, 1), r.size), sh)
+		for r in rects:
+			ic.draw_rect(r, col))
+	b.add_child(ic)
 	return b
 
 func yellow(t: String) -> Label:
@@ -3912,7 +4131,7 @@ func ui() -> void:
 	tool_btns.vol.set_value_no_signal(round(volume * 10))
 	set_pill(tool_btns.pixel, pixel)
 	tool_btns.sol.text = "정답 숨기기" if show_sol else "정답 보기 (테스트용)"
-	tool_btns.retry.text = "다시 하기" if mode == "stage" else "다시 하기 (체력 -1)"
+	tool_btns.retry.text = "다시 하기" if mode == "stage" else "다시 하기 (코인 %d)" % RETRY_COST
 	tool_btns.shop_card.get_parent().visible = mode == "challenge"
 	tool_btns.relic_card.get_parent().visible = mode == "challenge"
 
