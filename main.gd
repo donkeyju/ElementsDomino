@@ -30,7 +30,9 @@ var pre_push := {}
 var anim = null          # 연출 정보 (연출 중이 아니면 null)
 var last_dir := 0
 var view := 1            # 1 = 3/4 시점, 0 = 위에서 보기
-var prev := true         # 경로 미리보기
+var prev := true         # 경로 미리보기 (개발자 설정에서만 바꿈)
+var dev_on := false
+var fails := {}          # 판 번호 → 처음 깨기 전에 실패한 적 있음 (별 "한 번에"는 첫 클리어 전 실패가 없어야)
 var follow := true       # 연쇄 따라가기 카메라
 var down = null          # 손가락을 댄 곳
 var drag_dir = null
@@ -623,7 +625,7 @@ func settle(left: int, gain: int) -> void:
 	gacha("free")
 
 # ----- 스테이지 모드 결과: 별 3개 -----
-#  ★ 전멸  ★ 한 번에(다시 하기 없이) 전멸  ★ 도미노 목표 개수 이하로 전멸
+#  ★ 전멸  ★ 처음 도전에 바로(첫 클리어 전 실패 없음)  ★ 도미노 목표 개수 이하로 전멸 (가방엔 여유 2개)
 func end_level() -> void:
 	phase = "result"
 	ui()
@@ -633,11 +635,15 @@ func end_level() -> void:
 	var btn_list := []
 	if alive.size() > 0:
 		say("남은 적 %d" % alive.size())
+		if not cleared(level):   # 처음 깨기 전 실패 기록 → 이 판의 "한 번에" 별은 더 못 얻음
+			fails[level] = true
+			write_save()
 		result_card({title = "적 %d 남음" % alive.size(), sub = "%d. %s" % [level + 1, Rules.LEVELS[level].n], note = "다시 하기 무료"},
 			[["다시 하기", retry], ["다시보기", replay], ["스테이지 목록", func(): show_title(true)]])
 		return
 	var got := 1
-	if tries == 0:
+	var before0: int = stars.get(level, 0)
+	if before0 == 0 and not fails.get(level, false):   # 처음 깰 때, 그 전에 한 번도 실패 안 했으면
 		got |= 2
 	if used <= pr:
 		got |= 4
@@ -657,7 +663,7 @@ func end_level() -> void:
 		btn_list.append(["목록", func(): show_title(true)])
 	result_card({title = "전멸!", sub = "%d. %s" % [level + 1, Rules.LEVELS[level].n], stars = got,
 		new_bits = (got & ~before) if before != 0 else 0,
-		conds = [["전멸", 1], ["한 번에", 2], ["%d개 이하로 (이번 %d개)" % [pr, used], 4]]}, btn_list)
+		conds = [["전멸", 1], ["처음 도전에 바로", 2], ["%d개 이하로 (이번 %d개)" % [pr, used], 4]]}, btn_list)
 
 func star(mask: int, bit: int) -> String:
 	return "★" if mask & bit else "☆"
@@ -670,17 +676,32 @@ const SAVE_PATH := "user://save.cfg"
 # 별은 판 이름표(예: normal_3)로 저장해서, 판 순서가 바뀌어도 기록이 섞이지 않아요
 func load_save() -> void:
 	var cf := ConfigFile.new()
-	if cf.load(SAVE_PATH) != OK or not cf.has_section("stars2"):
+	if cf.load(SAVE_PATH) != OK:
 		return
 	for i in Rules.LEVELS.size():
 		stars[i] = int(cf.get_value("stars2", Rules.level_id(i), 0))
+		if cf.get_value("fails", Rules.level_id(i), false):
+			fails[i] = true
 
 func write_save() -> void:
 	var cf := ConfigFile.new()
 	for k in stars:
 		if stars[k] != 0:
 			cf.set_value("stars2", Rules.level_id(k), stars[k])
+	for k in fails:
+		cf.set_value("fails", Rules.level_id(k), true)
 	cf.save(SAVE_PATH)
+
+func preview_on() -> bool:
+	if dev_on:
+		return prev
+	# 튜토리얼 판 전부 + 각 테마의 첫 판(스테이지 1)에서만 (사용자 결정 12-13)
+	if mode != "stage":
+		return false
+	if Rules.LEVELS[level].get("tm", "") == "tutorial":
+		return true
+	var ls: Array = Rules.theme_levels(Rules.group_of(level))
+	return ls.size() > 0 and ls[0] == level
 
 func cleared(i: int) -> bool:
 	return (int(stars.get(i, 0)) & 1) != 0
@@ -787,6 +808,9 @@ var dev_taps := 0
 var dev_btn: Button
 var dev_side_btn: Button
 func unlock_dev() -> void:
+	dev_on = true
+	if tool_btns.has("prev"):
+		tool_btns.prev.get_parent().visible = true
 	if dev_btn:
 		dev_btn.visible = true
 	if dev_side_btn:
@@ -1685,7 +1709,7 @@ func build_title() -> void:
 	mode_card(hb, "스테이지 모드", Color("#ffd23f"), ["정해진 퍼즐", "별 3개 모으기"], [
 		"테마별 정해진 퍼즐",
 		"튜토리얼 뒤 테마마다 판 10개",
-		"별 3개: 전멸 · 한 번에 · 목표 개수",
+		"별 3개: 전멸 · 처음 도전에 바로 · 목표 개수 이하",
 		"다시 하기는 공짜",
 	], func(): go(func(): show_screen("themes")))
 	mode_card(hb, "도전 모드", Color("#ff8a4a"), ["무작위 8판 + 보스", "체력 5 · 캡슐 뽑기"], [
@@ -2216,8 +2240,8 @@ func _draw_overlay() -> void:
 				g.p = dd.p
 			for t in targets_of(g):
 				arrow(cpos(g.x, g.y), cpos(lerpf(g.x, t.x, 0.8), lerpf(g.y, t.y, 0.8)), Color(1, 1, 1, 0.9), 2.0)
-		# 경로 미리보기 (점선) 와 예상 피해
-		if prev:
+		# 경로 미리보기 (점선) 와 예상 피해: 튜토리얼 판에서만 (사용자 결정 12-13). 개발자 모드에선 설정대로
+		if preview_on():
 			var sd := push_starts()
 			if sd.size() > 0:
 				var o := Rules.simulate(map, sd, false, relics)
@@ -3037,6 +3061,7 @@ func build_side() -> void:
 	c1.add_child(relic_lbl)
 	var c3 := card(sv, "설정")
 	tool_btns.prev = toggle_row(c3, "경로 미리보기", toggle_prev)
+	tool_btns.prev.get_parent().visible = dev_on   # 미리보기는 튜토리얼 전용, 설정 줄은 개발자만
 	tool_btns.follow = toggle_row(c3, "연쇄 따라가기", func():
 		follow = not follow
 		ui())
