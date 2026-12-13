@@ -2612,7 +2612,7 @@ func icon_big(name: String) -> ImageTexture:
 func hp_bar(big := false) -> Control:
 	var c := Control.new()
 	# big: 아래 줄용 (PUSH 높이에 맞춘 큰 칸). 칸 크기 cw x ch
-	var cw := 13 if big else 9
+	var cw := 12 if big else 9
 	var ch := 18 if big else 10
 	c.custom_minimum_size = Vector2(max_hp * cw + 1, ch)
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -2695,7 +2695,7 @@ func build_ui() -> void:
 	dock.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(2, 2)))
 	ui_root.add_child(dock)
 	var col := HBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
+	col.add_theme_constant_override("separation", 4)
 	dock.add_child(col)
 	# 블럭 칸: 6칸 고정. 종류가 더 많으면 양쪽 ◀ ▶ 로 한 칸씩 넘김
 	var hrow := HBoxContainer.new()
@@ -3088,9 +3088,9 @@ func chip_big(icon: String, extra: Control = null, t := "") -> PanelContainer:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.custom_minimum_size = Vector2(0, 32)
-	p.add_theme_stylebox_override("panel", pix_box(PAPER, Vector2(6, 0)))
+	p.add_theme_stylebox_override("panel", pix_box(PAPER, Vector2(4, 0)))
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 4)
+	h.add_theme_constant_override("separation", 3)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(h)
 	var ic := TextureRect.new()
@@ -3103,9 +3103,12 @@ func chip_big(icon: String, extra: Control = null, t := "") -> PanelContainer:
 		extra.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(extra)
 	if t != "":
+		# 숫자 칸 폭은 두 자리(99)에 맞춰 고정 → 코인이 10개를 넘어도 줄이 밀리지 않음 (100 이상은 99+)
 		var l := Label.new()
-		l.text = t
-		l.add_theme_font_size_override("font_size", 24)
+		l.text = t if t.length() < 3 else "99+"
+		l.custom_minimum_size = Vector2(32, 0)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.add_theme_font_size_override("font_size", 24 if t.length() < 3 else 12)
 		l.add_theme_color_override("font_color", INK)
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(l)

@@ -14,6 +14,9 @@ func _ready() -> void:
 			main.start_stage()
 		if a.begins_with("--level="):
 			main.start_level(int(a.split("=")[1]) - 1)
+		if a.begins_with("--coins="):   # 코인 칸 폭 확인용
+			main.coins = int(a.split("=")[1])
+			main.ui()
 		if a == "--title":
 			main.show_title(true)
 
