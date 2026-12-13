@@ -1107,7 +1107,7 @@ func go(cb: Callable, kind := "flip") -> void:
 # =====================================================================
 const LOGO_IN := 800.0
 const LOGO_HOLD := 2200.0
-const LOGO_BG := Color(0.035, 0.03, 0.04)
+const LOGO_BG := Color8(253, 253, 253)   # 로고 그림 바탕색과 똑같이
 var logo_layer: CanvasLayer
 var logo_img: TextureRect
 var logo_t0 := 0.0
