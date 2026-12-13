@@ -486,9 +486,9 @@ func try_push() -> void:
 		return say("밀기 칸(노란 줄무늬)에 도미노를 먼저 세우기")
 	pre_push = map.duplicate(true)
 	sfx.play("knock", -2.0, 0.75)   # PUSH: 묵직한 '쿵'
-	phase = "anim"
 	show_sol = false
 	board.show_solution(false)
+	phase = "anim"
 	run_chain(ds, false)
 	say("")   # 밀 때는 안내 글 없음
 	ui()

@@ -541,6 +541,10 @@ func place_domino(node: Node3D, x: float, y: float, dir: int, th: float) -> void
 # ----- 움직이는 것들 (도미노, 적, 구슬) 다시 만들기 -----
 func build_dynamic() -> void:
 	clear(dyn)
+	# 정답 보기 반투명 도미노도 dyn 안에 있어서 같이 지워짐 → 목록을 비우고, 켜져 있었으면 아래에서 다시 그림
+	# (예전엔 지워진 도미노를 목록에 남겨 둬서, 다음에 정답 보기를 끄거나 PUSH 할 때 오류로 멈췄음)
+	var sol_was_on := not sol_nodes.is_empty()
+	sol_nodes.clear()
 	dom_nodes.clear()
 	en_nodes.clear()
 	ball_nodes.clear()
@@ -635,6 +639,8 @@ func build_dynamic() -> void:
 		dyn.add_child(mi)
 		ball_nodes.append(mi)
 		add_outline(mi)
+	if sol_was_on:
+		show_solution(true)
 
 func set_ghost(cell, dir: int, p) -> void:
 	if ghost:
@@ -647,7 +653,8 @@ func set_ghost(cell, dir: int, p) -> void:
 
 func show_solution(on: bool) -> void:
 	for n in sol_nodes:
-		n.queue_free()
+		if is_instance_valid(n):
+			n.queue_free()
 	sol_nodes.clear()
 	if not on:
 		return
