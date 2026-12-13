@@ -809,6 +809,52 @@ func build_pause() -> void:
 	mk_btn("▶ 계속", func(): set_paused(false), v).custom_minimum_size = Vector2(120, 24)
 	mk_btn("결과로 건너뛰기", skip_anim, v).custom_minimum_size = Vector2(120, 24)
 
+# ----- 안드로이드: 뒤로가기 버튼, 앱이 내려갈 때 -----
+# 뒤로가기: 열린 창 닫기 → 연출 중이면 일시정지/계속 → 게임 중이면 메뉴 열고 닫기
+#           → 처음 쪽 화면은 한 단계 뒤로 → 맨 처음 화면에선 "게임 끄기?" 확인
+# 앱이 뒤로 숨겨지면(홈 버튼·전화 등) 연출을 일시정지
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		back_pressed()
+	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if anim != null and not paused:
+			set_paused(true)
+
+var quit_open := false
+
+func back_pressed() -> void:
+	if logo_layer and logo_layer.visible:
+		return
+	if quit_open:
+		quit_open = false
+		close_modal()
+		return
+	if guide and guide.visible:
+		guide.visible = false
+		return
+	if final_box and final_box.visible:
+		return
+	if title.visible:
+		match screen:
+			"levels":
+				show_screen("themes")
+			"themes":
+				show_screen("modes")
+			"modes":
+				show_screen("menu")
+			"menu":
+				quit_open = true
+				show_modal("게임 종료", "게임 끄기", [["끄기", func(): get_tree().quit()], ["취소", func():
+					quit_open = false
+					close_modal()]])
+		return
+	if modal.visible:
+		return   # 캡슐 고르기 같은 창은 버튼으로만
+	if anim != null:
+		set_paused(not paused)
+		return
+	toggle_side()
+
 func set_paused(on: bool) -> void:
 	paused = on and anim != null
 	pause_box.visible = paused

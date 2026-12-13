@@ -6,6 +6,8 @@ config_version=5
 
 config/name="도미노 연쇄 퍼즐"
 run/main_scene="res://main.tscn"
+config/icon="res://art/icon/icon.png"
+config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0.992, 0.992, 0.992, 1)
