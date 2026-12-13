@@ -225,6 +225,7 @@ func sort_hand() -> void:
 
 func new_run() -> void:
 	mode = "challenge"
+	run = {kills = 0, coins = 0, chain = 0, retries = 0}
 	title.visible = false
 	screen = ""
 	hp = 5
@@ -360,6 +361,7 @@ func retry() -> void:
 		return
 	reset_stage()
 	coins -= RETRY_COST
+	run.retries += 1
 	ui()
 
 func dom_at(x: int, y: int):
@@ -554,10 +556,13 @@ func fire_event(e: Dictionary, now: float) -> void:
 			var d: Dictionary = map.doms[e.f.d]
 			anim.combo.append({x = d.x, y = d.y, t = e.t, n = e.n})
 		"land":
+			if mode == "challenge":
+				run.chain = maxi(run.chain, e.n)
+			buzz(12, 0.25)   # 도미노가 넘어져 닿을 때마다 약하게
 			sfx.beep(260 + mini(e.n, 16) * 35, 0.07, "square", 0.05 + mini(e.n, 12) * 0.004)
 		"hit":
 			sfx.beep(110 if e.h.dmg else 70, 0.25, "triangle", 0.25)
-			buzz(40 if e.kill else 20, 0.8 if e.kill else 0.5)
+			buzz(70 if e.kill else 25, 1.0 if e.kill else 0.5)   # 처치는 크게
 			if e.h.dmg:
 				anim.stop = now + (140 if e.kill else 80)   # 히트스톱: 맞는 순간 잠깐 멈춤
 			if e.kill:
@@ -568,7 +573,7 @@ func fire_event(e: Dictionary, now: float) -> void:
 			sfx.beep(523, 0.15, "square", 0.07, 0.1)
 			sfx.beep(659, 0.15, "square", 0.07, 0.22)
 			sfx.beep(784, 0.4, "square", 0.08, 0.34)
-			buzz(160, 1.0)
+			buzz(350, 1.0)   # 전멸은 가장 크고 길게
 			if mode == "challenge":
 				coin_burst(now)
 
@@ -614,6 +619,8 @@ func settle(left: int, gain: int) -> void:
 	var fell = map.doms.filter(func(d): return d.get("fell", false))
 	hp -= left
 	coins += gain
+	run.kills += kills
+	run.coins += gain
 	for d in map.doms:
 		if not d.get("fell", false) and not d.get("fixed", false):
 			hand.append(d.p)
@@ -626,13 +633,9 @@ func settle(left: int, gain: int) -> void:
 	ui()
 	var boss_alive = map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))
 	if hp <= 0:
-		return show_modal("게임 오버", "스테이지 %d에서 체력 0\n새 판은 처음 가방으로 시작" % stage, [["새로 시작", func():
-			close_modal()
-			new_run()]])
+		return run_over(false)
 	if stage == 9 and not boss_alive:
-		return show_modal("클리어!", "보스 처치! 남은 체력 %d/%d" % [hp, max_hp], [["한 번 더", func():
-			close_modal()
-			new_run()]])
+		return run_over(true)
 	if stage == 9:
 		return show_modal("보스 생존", "체력 -%d · 남은 체력 %d\n캡슐 하나 받고 보스판 재도전" % [left, hp], [["계속", func(): gacha("free")]])
 	gacha("free")
@@ -776,6 +779,166 @@ func skip_anim() -> void:
 	anim.stop = 0.0
 	anim.ei = anim.ev.size()
 
+# =====================================================================
+# 도전 모드 최종 결과: 화면 가운데 큰 판에 이번 도전 기록을 한 줄씩 보여 줌
+#  숫자는 0부터 올라가고, 최고 기록을 넘으면 "최고 기록!" 딱지. 끝나면 버튼 두 개
+# =====================================================================
+var run := {kills = 0, coins = 0, chain = 0, retries = 0}
+var best := {stage = 0, kills = 0, chain = 0, clears = 0}
+var final_box: Control
+
+func run_over(won: bool) -> void:
+	res_panel.visible = false
+	var reach := stage   # 끝난 판 (보스판은 9)
+	var news := {}
+	if reach > best.stage:
+		news.stage = true
+		best.stage = reach
+	if run.kills > best.kills:
+		news.kills = true
+		best.kills = run.kills
+	if run.chain > best.chain:
+		news.chain = true
+		best.chain = run.chain
+	if won:
+		best.clears += 1
+	write_save()
+	if final_box != null:
+		final_box.queue_free()
+	final_box = dim_layer()
+	final_box.visible = true
+	(final_box.get_child(0) as ColorRect).color = Color(0, 0, 0, 0.0)
+	final_box.create_tween().tween_property(final_box.get_child(0), "color:a", 0.8, 0.4)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(14, 8)))
+	pc.custom_minimum_size = Vector2(300, 0)
+	final_box.get_child(1).add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	pc.add_child(v)
+	# 제목: 크게 쿵 박힘
+	var tl := shadow_label("보스 처치!" if won else "게임 오버", Color("#ffd23f") if won else Color("#e8323c"))
+	tl.add_theme_font_size_override("font_size", 36)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(tl)
+	var sub := res_label("도전 모드 · %s 도달" % ("BOSS" if reach == 9 else "STAGE %d" % reach), Color("#9c8b74"))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sub)
+	# 진행 막대: 1~8판 + 보스, 도달한 곳까지 채움
+	var bar := Control.new()
+	bar.custom_minimum_size = Vector2(0, 12)
+	bar.draw.connect(func():
+		var n := 9
+		var w := 24.0
+		var x0 := roundf((bar.size.x - n * (w + 2)) / 2)
+		for i in n:
+			var on := i + 1 < reach or (i + 1 == reach and won)
+			var cur := i + 1 == reach and not won
+			var col := Color("#ffd23f") if on else (Color("#e8323c") if cur else Color("#3a3640"))
+			var r := Rect2(x0 + i * (w + 2), 2, w if i < 8 else w + 6, 8)
+			bar.draw_rect(r.grow(1), Color("#17131a"))
+			bar.draw_rect(r, col))
+	v.add_child(bar)
+	var line := ColorRect.new()
+	line.color = Color("#6e4a2c")
+	line.custom_minimum_size = Vector2(0, 1)
+	v.add_child(line)
+	var rows := [
+		["쓰러뜨린 적", run.kills, "", news.has("kills")],
+		["모은 코인", run.coins, "", false],
+		["최고 연쇄", run.chain, "", news.has("chain")],
+		["다시 하기", run.retries, "번", false],
+	]
+	if won:
+		rows.append(["남은 체력", hp, "/%d" % max_hp, false])
+	var t := 0.45
+	for rw in rows:
+		var r := HBoxContainer.new()
+		r.modulate.a = 0.0
+		v.add_child(r)
+		var a := res_label(rw[0], INK)
+		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(a)
+		if rw[3]:
+			var nw := res_label("최고 기록!", Color("#ff8a2a"))
+			nw.modulate.a = 0.0
+			r.add_child(nw)
+			var tw0 := nw.create_tween()
+			tw0.tween_interval(t + 0.5)
+			tw0.tween_property(nw, "modulate:a", 1.0, 0.05)
+			tw0.tween_callback(func(): sfx.beep(880, 0.12, "square", 0.06))
+		var val := res_label("0" + rw[2], Color("#f5c542"))
+		val.custom_minimum_size = Vector2(44, 0)
+		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		r.add_child(val)
+		var tw := r.create_tween()
+		tw.tween_interval(t)
+		tw.tween_property(r, "modulate:a", 1.0, 0.12)
+		tw.tween_callback(func(): sfx.beep(420, 0.05, "square", 0.04))
+		var target: int = rw[1]
+		var suf: String = rw[2]
+		tw.tween_method(func(x: float): val.text = str(int(round(x))) + suf, 0.0, float(target), 0.4)
+		t += 0.35
+	# 마지막 가방: 도미노 그림 한 줄
+	var bag := HBoxContainer.new()
+	bag.alignment = BoxContainer.ALIGNMENT_CENTER
+	bag.add_theme_constant_override("separation", 2)
+	bag.modulate.a = 0.0
+	v.add_child(bag)
+	var bl := res_label("가방 ", Color("#9c8b74"))
+	bag.add_child(bl)
+	for i in mini(hand.size(), 14):
+		var ic := TextureRect.new()
+		ic.texture = piece_tex(hand[i])
+		bag.add_child(ic)
+	bag.create_tween().tween_interval(t).finished.connect(func(): bag.modulate.a = 1.0)
+	t += 0.3
+	# 최고 기록 한 줄
+	var bst := res_label("최고: %s · 연쇄 %d · 클리어 %d번" % ["BOSS" if best.stage >= 9 else "STAGE %d" % best.stage, best.chain, best.clears], Color("#9c8b74"))
+	bst.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bst.modulate.a = 0.0
+	v.add_child(bst)
+	bst.create_tween().tween_interval(t).finished.connect(func(): bst.modulate.a = 1.0)
+	# 버튼: 마지막에 나타남
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	row.modulate.a = 0.0
+	v.add_child(row)
+	var b1 := mk_btn("다시 도전", func():
+		final_box.queue_free()
+		final_box = null
+		go(new_run, "piece"), row)
+	b1.custom_minimum_size = Vector2(100, 24)
+	for st in ["normal", "hover", "pressed"]:
+		b1.add_theme_stylebox_override(st, pix_box(GOLD))
+	for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b1.add_theme_color_override(fc, Color("#2a1a00"))
+	var to_menu := func(): show_screen("menu")
+	var b2 := mk_btn("처음 화면", func():
+		final_box.queue_free()
+		final_box = null
+		go(to_menu), row)
+	b2.custom_minimum_size = Vector2(100, 24)
+	row.create_tween().tween_interval(t + 0.3).finished.connect(func(): row.modulate.a = 1.0)
+	# 제목 쿵: 크게 시작해서 줄어들며 박힘 + 소리
+	tl.pivot_offset = Vector2(150, 20)
+	tl.scale = Vector2(1.6, 1.6)
+	tl.modulate.a = 0.0
+	var tt := tl.create_tween()
+	tt.tween_property(tl, "modulate:a", 1.0, 0.08)
+	tt.parallel().tween_property(tl, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if won:
+		sfx.beep(523, 0.15, "square", 0.07)
+		sfx.beep(659, 0.15, "square", 0.07, 0.12)
+		sfx.beep(784, 0.15, "square", 0.07, 0.24)
+		sfx.beep(1046, 0.4, "square", 0.08, 0.36)
+		buzz(160, 1.0)
+	else:
+		sfx.beep(196, 0.3, "square", 0.07)
+		sfx.beep(147, 0.5, "triangle", 0.25, 0.25)
+		buzz(220, 0.8)
+
 # ----- 저장 (기기 안에 별 기록을 남김. 웹에서는 브라우저 저장소) -----
 const SAVE_PATH := "user://save.cfg"
 # 별은 판 이름표(예: normal_3)로 저장해서, 판 순서가 바뀌어도 기록이 섞이지 않아요
@@ -787,6 +950,8 @@ func load_save() -> void:
 		stars[i] = int(cf.get_value("stars2", Rules.level_id(i), 0))
 		if cf.get_value("fails", Rules.level_id(i), false):
 			fails[i] = true
+	for k in best:
+		best[k] = int(cf.get_value("best", k, 0))
 	volume = float(cf.get_value("settings", "volume", 0.8))
 	vib_on = bool(cf.get_value("settings", "vibrate", true))
 	sfx.mute = bool(cf.get_value("settings", "mute", false))
@@ -799,6 +964,8 @@ func write_save() -> void:
 			cf.set_value("stars2", Rules.level_id(k), stars[k])
 	for k in fails:
 		cf.set_value("fails", Rules.level_id(k), true)
+	for k in best:
+		cf.set_value("best", k, best[k])
 	cf.set_value("settings", "volume", volume)
 	cf.set_value("settings", "vibrate", vib_on)
 	cf.set_value("settings", "mute", sfx.mute)
