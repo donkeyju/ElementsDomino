@@ -488,6 +488,7 @@ func run_chain(ds: Array, slow: bool) -> void:
 	var last_kill = null
 	var last_kill_pos := Vector3.ZERO
 	var all_dead = map.enemies.all(func(e): return e.get("dead", false))
+	var brk_ev := []   # 말이 부서지는 순간 (소리용)
 	for h in o.hits:
 		var e: Dictionary = map.enemies[h.e]
 		if e.get("dead", false) and e.deadT == h.t:
@@ -495,10 +496,11 @@ func run_chain(ds: Array, slow: bool) -> void:
 			var brk: float = e.get("brk", h.t + Board.BREAK_T)
 			var off: Vector2 = board.slide_off(e, brk)
 			kill_fx.append({x = e.x + off.x, y = e.y + off.y, t = brk, txt = "쾅!"})
+			brk_ev.append({t = brk, k = "break", pc = "boss" if e.type == "boss" else Rules.FOES.get(e.type, {}).get("pc", "pawn")})
 			if all_dead and (last_kill == null or brk >= last_kill):
 				last_kill = brk   # 전멸 연출은 마지막 말이 부서지는 순간
 				last_kill_pos = Vector3(e.x + 0.5, 0.4, e.y + 0.55)
-	var ev := []
+	var ev := brk_ev.duplicate()
 	for i in o.falls.size():
 		var f: Dictionary = o.falls[i]
 		ev.append({t = f.t, k = "fall", f = f, n = i + 1})
@@ -533,13 +535,22 @@ func fire_event(e: Dictionary, now: float) -> void:
 			var d: Dictionary = map.doms[e.f.d]
 			anim.combo.append({x = d.x, y = d.y, t = e.t, n = e.n})
 		"land":
-			sfx.beep(260 + mini(e.n, 16) * 35, 0.07, "square", 0.05 + mini(e.n, 12) * 0.004)
+			# 연쇄가 길어질수록 조금씩 높아지고(신나게), 매번 살짝 다르게(기계음 같지 않게)
+			sfx.play("domino_land", -7.0, 1.25 + mini(e.n, 16) * 0.02 + randf_range(-0.05, 0.05))
 		"hit":
-			sfx.beep(110 if e.h.dmg else 70, 0.25, "triangle", 0.25)
+			sfx.play("enemy_hit", 0.0 if e.h.dmg else -8.0, randf_range(0.95, 1.05))
+			match e.h.get("el", ""):
+				"fire":
+					sfx.play("fire", -3.0)
+				"elec":
+					sfx.play("elec", -4.0)
+				"water":
+					sfx.beep(900, 0.12, "triangle", 0.05)   # 물 소리 파일이 생기면 바꿀 자리
 			if e.h.dmg:
 				anim.stop = now + (140 if e.kill else 80)   # 히트스톱: 맞는 순간 잠깐 멈춤
-			if e.kill:
-				sfx.beep(660, 0.18, "square", 0.06, 0.08)
+		"break":
+			# 말 모양마다 다른 부서짐 소리
+			sfx.play("break_" + e.pc, -1.0, randf_range(0.95, 1.05))
 		"final":
 			anim.flash = now
 			anim.banner = now
@@ -1076,8 +1087,7 @@ func tr_sound(key: String, f: Callable) -> void:
 		f.call()
 
 func tr_thud() -> void:
-	sfx.beep(85, 0.35, "tri", 0.5)
-	sfx.beep(55, 0.25, "square", 0.05)
+	sfx.play("box_thud", -2.0)
 
 # 매 프레임: 소리, 덮기가 끝나면 화면 바꾸기, 다 걷히면 끝
 func update_curtain() -> void:
@@ -1095,15 +1105,15 @@ func update_curtain() -> void:
 					if q > tr_cover + 40 + i * tr_open / 4.0:
 						tr_sound("o%d" % i, func(): sfx.beep(520 - i * 50, 0.03, "square", 0.025))
 		"box":
-			if q > 330:
+			if q > 120:   # 소리 파일의 '쿵'이 0.2초쯤 뒤에 나서 미리 틀어 뚜껑 닫히는 때(330)에 맞춤
 				tr_sound("thud", tr_thud)
 			if q > tr_cover + 60:
 				tr_sound("creak", func(): sfx.beep(180, 0.2, "tri", 0.12))
 		"piece":
 			if q > 60:
 				tr_sound("creak", func(): sfx.beep(140, 0.3, "tri", 0.1))
-			if q > 520:
-				tr_sound("thud", tr_thud)
+			if q > 320:   # 킹이 쓰러지는 '쿠웅' (소리 앞부분이 0.2초쯤 깔려서 미리 틂)
+				tr_sound("thud", func(): sfx.play("break_boss", -3.0))
 	if q >= tr_cover and tr_cb != null:
 		var cb: Callable = tr_cb
 		tr_cb = null
