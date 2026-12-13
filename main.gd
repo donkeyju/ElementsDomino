@@ -2002,15 +2002,19 @@ func build_title() -> void:
 	gap.custom_minimum_size = Vector2(0, 6)
 	mv.add_child(gap)
 	var gs := mk_btn("Game Start", func(): go(func(): show_screen("intro"), "box"), mv)
-	gs.custom_minimum_size = Vector2(0, 32)
+	gs.custom_minimum_size = Vector2(0, 46)
+	gs.add_theme_font_size_override("font_size", 24)
 	gs.add_theme_stylebox_override("normal", pix_box(GOLD))
 	gs.add_theme_stylebox_override("hover", pix_box(GOLD_H))
 	gs.add_theme_stylebox_override("pressed", pix_box(GOLD_P))
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		gs.add_theme_color_override(k, Color("#2a1a00"))
-	mk_btn("게임 가이드", open_guide, mv).custom_minimum_size = Vector2(0, 28)
+	var gb := mk_btn("게임 가이드", open_guide, mv)
+	gb.custom_minimum_size = Vector2(0, 40)
+	gb.add_theme_font_size_override("font_size", 24)
 	dev_btn = mk_btn("개발자", open_dev, mv)
-	dev_btn.custom_minimum_size = Vector2(0, 28)
+	dev_btn.custom_minimum_size = Vector2(0, 40)
+	dev_btn.add_theme_font_size_override("font_size", 24)
 	dev_btn.visible = false
 	# --- 시작 영상 (누르면 건너뛰기) ---
 	intro_box = Control.new()
@@ -2141,7 +2145,7 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	v.add_theme_constant_override("separation", 10)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pc := slab(v, Vector2(12, 10))
-	pc.custom_minimum_size = Vector2(200, 170)
+	pc.custom_minimum_size = Vector2(216, 210)
 	pc.mouse_filter = Control.MOUSE_FILTER_STOP
 	pc.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
@@ -2150,7 +2154,7 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	pc.mouse_exited.connect(func(): pc.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(3, 3))))
 	parent.add_child(pc)
 	var t := shadow_label(name_, col)
-	t.add_theme_font_size_override("font_size", 24)
+	t.add_theme_font_size_override("font_size", 36)
 	t.add_theme_constant_override("shadow_offset_x", 2)
 	t.add_theme_constant_override("shadow_offset_y", 2)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2166,7 +2170,7 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	var q := Button.new()
 	q.text = "?"
 	q.focus_mode = Control.FOCUS_NONE
-	q.custom_minimum_size = Vector2(20, 20)
+	q.custom_minimum_size = Vector2(28, 28)
 	q.pressed.connect(func(): show_modal(name_, "\n".join(lines), [["닫기", close_modal]]))
 	var qa := Control.new()   # 칸 안쪽 오른쪽 위에 겹쳐 놓기
 	qa.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2174,10 +2178,10 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	pc.add_child(qa)
 	q.anchor_left = 1.0
 	q.anchor_right = 1.0
-	q.offset_left = -26
+	q.offset_left = -34
 	q.offset_right = -6
 	q.offset_top = 6
-	q.offset_bottom = 26
+	q.offset_bottom = 34
 	qa.add_child(q)
 
 # 나무 테두리 안에 어두운 돌판 (시작화면 그림의 돌바닥·나무 상자 느낌)
@@ -3133,7 +3137,8 @@ func build_ui() -> void:
 	hud = VBoxContainer.new()
 	ui_root.add_child(hud)
 	side_btn = mk_btn("☰ 메뉴", toggle_side, hud)
-	side_btn.custom_minimum_size = Vector2(64, 20)
+	side_btn.custom_minimum_size = Vector2(92, 30)
+	side_btn.add_theme_font_size_override("font_size", 24)
 	side_btn.add_theme_color_override("font_color", Color("#ffd23f"))
 	chip_top = VBoxContainer.new()   # (예전 판 이름 칩 자리: 이제 안 씀)
 	chip_top.visible = false
@@ -3325,10 +3330,10 @@ func build_side() -> void:
 	head.add_child(tl)
 	mk_btn("?", func(): help.visible = true, head).custom_minimum_size = Vector2(24, 0)
 	# 전체 화면 (웹·폰 브라우저에서 주소창을 숨김)
-	mk_btn("⛶", func():
+	icon_btn("full", func():
 		var w := DisplayServer.window_get_mode()
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if w == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN), head).custom_minimum_size = Vector2(24, 0)
-	mk_btn("✕", toggle_side, head).custom_minimum_size = Vector2(24, 0)
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if w == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN), head)
+	icon_btn("close", toggle_side, head)
 	var ss := ScrollContainer.new()
 	ss.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ss.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -3517,6 +3522,37 @@ func mk_btn(t: String, cb: Callable, parent: Node) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(cb)
 	parent.add_child(b)
+	return b
+
+# 글꼴에 없는 기호 대신 도트로 직접 그린 아이콘 버튼 (full = 전체 화면 네 모서리, close = X)
+func icon_btn(kind: String, cb: Callable, parent: Node) -> Button:
+	var b := mk_btn("", cb, parent)
+	b.custom_minimum_size = Vector2(24, 20)
+	var ic := Control.new()
+	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.draw.connect(func():
+		var c := (ic.size / 2).floor()
+		var col := Color("#f6f1e7")
+		var sh := Color("#2a1a00")
+		var rects := []
+		if kind == "full":
+			var x0 := c.x - 6
+			var y0 := c.y - 5
+			var x1 := c.x + 6
+			var y1 := c.y + 5
+			for p in [[x0, y0, 0, 0], [x1 - 4, y0, 2, 0], [x0, y1 - 4, 0, 2], [x1 - 4, y1 - 4, 2, 2]]:
+				rects.append(Rect2(p[0], p[1] + p[3], 4, 2))      # 가로 획
+				rects.append(Rect2(p[0] + p[2], p[1], 2, 4))      # 세로 획
+		else:
+			for i in 8:
+				rects.append(Rect2(c.x - 4 + i, c.y - 4 + i, 2, 2))
+				rects.append(Rect2(c.x + 2 - i, c.y - 4 + i, 2, 2))
+		for r in rects:
+			ic.draw_rect(Rect2(r.position + Vector2(1, 1), r.size), sh)
+		for r in rects:
+			ic.draw_rect(r, col))
+	b.add_child(ic)
 	return b
 
 func yellow(t: String) -> Label:
