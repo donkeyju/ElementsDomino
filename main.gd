@@ -7,6 +7,7 @@ extends Node
 const STEP := 560.0    # 연쇄 1박자 = 0.56초
 const COST := 4        # 블럭 더 뽑기 값
 const RETRY_COST := 3  # 도전 모드 다시 하기 값 (코인). 체력은 판이 끝날 때 남은 적만큼만 줄어요
+const NAV_BTN := Vector2(92, 26)   # 화면 위 이동 버튼(← 처음 화면 · ← 모드 고르기 · ← 테마 고르기 · ☰ 메뉴) 공통 크기
 const MSG_H := 18      # 판 위 안내 띠 줄 높이 (띠가 판을 가리지 않게 판은 그 아래에 맞춤)
 const LEFT_W := 112    # (예전 왼쪽 패널 너비: 결과 창 폭 등에 씀)
 const DOCK_H := 38     # 아래 얇은 줄 높이: 손패 · 목표/체력 · PUSH (사용자 A안)
@@ -206,6 +207,9 @@ func _ready() -> void:
 		for a in OS.get_cmdline_user_args():   # 시험용: -- --screen=modes 로 그 화면부터
 			if a.begins_with("--screen="):
 				show_screen(a.substr(9))
+			if a.begins_with("--guide="):   # 시험용: 가이드 N번 탭 열기
+				open_guide()
+				guide_tab(int(a.substr(8)))
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--snap="):
 			add_child(load("res://tests/snap.gd").new())
@@ -645,7 +649,7 @@ func end_stage() -> void:
 		btns.append(["다시보기", replay])
 		result_card({title = "적 %d 남음" % alive.size(), sub = "BOSS" if stage == 9 else "STAGE %d" % stage,
 			rows = [["처치 %d" % kills, "+%d" % kills], ["남은 적", "체력 -%d" % left, Color("#e8323c")]],
-			coin = coins + gain, coin_from = coins, note = "다시 하기: 코인 -%d" % RETRY_COST if can_retry() else "코인 부족: 다시 하기 불가"}, btns)
+			coin = coins + gain, coin_from = coins, note = "다시 하기: 코인 -%d" % RETRY_COST if can_retry() else "코인 부족"}, btns)
 		return
 	say("적 전멸!")
 	var rws := [["처치 %d" % kills, "+%d" % kills], ["전멸 보너스", "+2"]]
@@ -746,6 +750,8 @@ func apply_volume() -> void:
 
 # 모든 버튼: 누르면 살짝 눌려 작아졌다가, 떼면 통 튀어 돌아옴 + 딸깍 + 짧은 진동
 func _on_node_added(n: Node) -> void:
+	if n is ScrollContainer:
+		scrolls.append(n)
 	if n is BaseButton and not n.has_meta("pop"):
 		n.set_meta("pop", true)
 		n.button_down.connect(_btn_down.bind(n))
@@ -1234,8 +1240,7 @@ func refresh_levels() -> void:
 			go(func(): start_level(idx), "piece"))
 	if lv_cur < 0:   # 다 깼으면 마지막 칸, 하나도 안 열렸으면 첫 칸
 		lv_cur = n - 1 if unlocked(ls[n - 1]) else 0
-	lv_board.move_child(lv_token, -1)
-	lv_place_token()
+	lv_token.visible = false   # 사용자 요청: 판 위 내 말 표시 뺌 (다음 판은 열린 칸으로 보임)
 	lv_board.queue_redraw()
 	title_info.text = "★ %d/%d" % [total, n * 3]
 	lv_dots.text = ""
@@ -1749,10 +1754,10 @@ func build_guide() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 3)
 	v.add_child(head)
-	var names := ["조작", "속성", "적"]
+	var names := ["조작", "모드", "속성", "적", "부적"]
 	for i in names.size():
 		var b := mk_btn(names[i], func(): guide_tab(i), head)
-		b.custom_minimum_size = Vector2(56, 22)
+		b.custom_minimum_size = Vector2(52, 22)
 		guide_tabs.append(b)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1760,21 +1765,27 @@ func build_guide() -> void:
 	mk_btn("닫기", func(): guide.visible = false, head).custom_minimum_size = Vector2(48, 22)
 	# 조작
 	var p1 := guide_scroll(v)
-	var rt := RichTextLabel.new()
-	rt.bbcode_enabled = true
-	rt.fit_content = true
-	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rt.text = HELP
-	p1.add_child(rt)
+	p1.add_child(guide_text(HELP))
+	# 모드: 스테이지 모드 / 도전 모드 규칙
+	var pm := guide_scroll(v)
+	pm.add_child(guide_text(HELP_MODE))
 	# 속성: 왼쪽에서 고르면 오른쪽에 실제 게임 장면이 움직임
 	var p2 := guide_scroll(v)
 	clip_view(p2, [
 		["fire", "불 = 번짐", Rules.EL.fire.c, "장작 타고 번짐 · 옆 말도 태움"],
 		["water", "물 = 밀기", Rules.EL.water.c, "맞은 말 1칸 밀림 · 지나간 칸 젖음"],
 		["elec", "전기 = 한 번에", Rules.EL.elec.c, "전선·젖은 길 전체에 번개"],
+		["plain", "무속성 = 전달", Color("#f6f1e7"), "앞 도미노 속성 그대로 전달 · 장면: 불 → 무속성 → 얼음돌이(불 약점) 처치"],
 	])
-	guide_el(p2, "", "무속성", "앞의 속성 그대로 전달 · 불+물 = 증기")
-	p2.add_child(small_wide("약점 피해 2 · 면역 피해 0"))
+	p2.add_child(guide_text("[color=#f5c542]속성 섞임[/color]"))
+	clip_view(p2, [
+		["steam", "불 + 물 = 증기", Color("#c8c2b6"), "불과 물이 만나면 속성 사라짐 · 장면: 불 면역 불씨도 보통 피해로 처치"],
+		["shock", "물 → 전기 = 감전", Rules.EL.elec.c, "물 연쇄가 전기 도미노 치면 젖은 길 전체 + 바로 옆 말 감전"],
+	])
+	p2.add_child(guide_text("[color=#f5c542]약점 · 면역[/color]"))
+	clip_view(p2, [
+		["weak", "약점 2 · 면역 0", Color("#ff6b6b"), "약점 속성에 맞으면 피해 2 · 면역 속성은 피해 0\n장면 위: 얼음돌이(불 약점) 한 번에 처치\n장면 아래: 불씨(불 면역) 버팀\n말마다 약점·면역은 '적' 탭"],
+	])
 	# 적: 쓰러지는 모양 장면 + 적 카드
 	var p3 := guide_scroll(v)
 	clip_view(p3, [
@@ -1790,12 +1801,58 @@ func build_guide() -> void:
 	p3.add_child(grid)
 	for k in Rules.FOES:
 		guide_foe(grid, k)
-	guide_pages = [p1.get_parent(), p2.get_parent(), p3.get_parent()]
+	# 부적: 도전 모드 캡슐에서 나오는 지속 효과
+	var pr := guide_scroll(v)
+	pr.add_child(guide_text("[color=#f5c542]부적[/color]\n- 도전 모드 캡슐에서 획득 · 그 도전 끝까지 효과 유지\n- 최대 6개 · 아래 줄 메뉴의 부적 칸에서 확인"))
+	var rg := VBoxContainer.new()
+	rg.add_theme_constant_override("separation", 4)
+	pr.add_child(rg)
+	for k in Rules.RELICS:
+		guide_relic(rg, k)
+	guide_pages = [p1.get_parent(), pm.get_parent(), p2.get_parent(), p3.get_parent(), pr.get_parent()]
+
+func guide_text(t: String) -> RichTextLabel:
+	var rt := RichTextLabel.new()
+	rt.bbcode_enabled = true
+	rt.fit_content = true
+	rt.scroll_active = false
+	rt.mouse_filter = Control.MOUSE_FILTER_PASS
+	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rt.text = t
+	return rt
+
+# 부적 카드: 아이콘 + 이름 + 효과
+func guide_relic(parent: Node, k: String) -> void:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(5, 3)))
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(pc)
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 6)
+	pc.add_child(r)
+	var ic := TextureRect.new()
+	ic.texture = icon_tex("r_" + k)
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(24, 24)
+	r.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 0)
+	r.add_child(v)
+	var n := Label.new()
+	n.text = Rules.RELICS[k].n
+	n.add_theme_color_override("font_color", Color("#ffd23f"))
+	v.add_child(n)
+	var l := small_wide(Rules.RELICS[k].d)
+	l.add_theme_color_override("font_color", Color("#c8c2b6"))
+	v.add_child(l)
 
 # 가이드 장면: art/guide/<이름>.png (240x120 칸 8열, 초당 15장, tests/clip.gd 로 찍음)
 const CLIP_W := 240
 const CLIP_H := 120
-const CLIP_N := {fire = 70, water = 73, elec = 61, pawn = 58, bishop = 63, knight = 63, rook = 67}
+const CLIP_N := {fire = 70, water = 73, elec = 61, plain = 64, steam = 64, shock = 55, weak = 60, pawn = 58, bishop = 63, knight = 63, rook = 67}
 var guide_clips := []   # [TextureRect, 이름, 시작 시각]
 
 func clip_view(parent: Node, items: Array) -> void:
@@ -2097,6 +2154,7 @@ func build_title() -> void:
 		"매번 다른 판",
 	], func(): go(new_run, "piece"))
 	var back := mk_btn("← 처음 화면", func(): show_screen("menu"), modes_box)
+	back.custom_minimum_size = NAV_BTN
 	back.position = Vector2(8, 5)
 	var mh := shadow_label("모드 선택", Color("#ffd23f"))
 	mh.anchor_right = 1.0
@@ -2128,6 +2186,7 @@ func build_title() -> void:
 	th_h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	themes_box.add_child(th_h)
 	var tback := mk_btn("← 모드 고르기", func(): show_screen("modes"), themes_box)
+	tback.custom_minimum_size = NAV_BTN
 	tback.position = Vector2(8, 5)
 	# --- 스테이지 고르기 ---
 	var cc := CenterContainer.new()
@@ -2142,7 +2201,7 @@ func build_title() -> void:
 	title_head = shadow_label("스테이지 고르기", Color("#ffd23f"))
 	title_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hd.add_child(title_head)
-	mk_btn("← 테마 고르기", func(): show_screen("themes"), hd)
+	mk_btn("← 테마 고르기", func(): show_screen("themes"), hd).custom_minimum_size = NAV_BTN
 	# 보드게임 판: 칸들이 뱀 모양 길로 이어지고, 내 말이 지금 칸 위에 서 있음
 	lv_board = Control.new()
 	lv_board.custom_minimum_size = Vector2(440, 196)
@@ -2890,7 +2949,56 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 # 손가락 기록은 버튼 위에서 뗀 경우까지 모두 보도록 _input에서 함
 # (예전엔 버튼 위에서 손을 떼면 기록이 남아서, 두 손가락 조작 뒤 도미노가 안 놓였어요)
+# 스크롤 칸 끌어서 내리기: 스크롤바 말고 칸 안 아무 데나 누른 채 위아래로 끌면 움직임.
+# 6점 넘게 끌면 "끌기"로 보고, 눌렀던 버튼은 눌림을 취소해서 놓아도 안 눌리게 함.
+var scrolls := []          # 화면에 있는 ScrollContainer 모음 (node_added 로 자동 등록)
+var sdrag := {}            # 끌기 상태 {sc, y0, v0, on}
+
+func scroll_at(pos: Vector2) -> ScrollContainer:
+	var hit: ScrollContainer = null
+	for sc in scrolls:
+		if is_instance_valid(sc) and sc.is_visible_in_tree() and sc.get_global_rect().has_point(pos):
+			var bar: VScrollBar = sc.get_v_scroll_bar()
+			if bar.max_value - bar.page > 1.0:
+				hit = sc   # 나중에 만든 칸(위에 떠 있는 창)이 우선
+	return hit
+
+func scroll_drag(ev: InputEvent) -> void:
+	if (ev is InputEventMouseButton or ev is InputEventMouseMotion) and ev.position.x < -1000.0:
+		return   # 아래에서 만든 "눌림 취소" 신호는 그냥 통과
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.pressed:
+			var sc := scroll_at(ev.position)
+			sdrag = {} if sc == null else {sc = sc, y0 = ev.position.y, v0 = sc.scroll_vertical, on = false}
+			# 스크롤바 자체를 누른 건 원래대로
+			if sc and sc.get_v_scroll_bar().get_global_rect().has_point(ev.position):
+				sdrag = {}
+		elif not sdrag.is_empty():
+			if sdrag.on:
+				get_viewport().set_input_as_handled()   # 끈 뒤 놓은 건 버튼 누름으로 치지 않음
+			sdrag = {}
+	elif ev is InputEventMouseMotion and not sdrag.is_empty() and is_instance_valid(sdrag.sc):
+		var dy: float = ev.position.y - sdrag.y0
+		if not sdrag.on and absf(dy) > 6.0:
+			sdrag.on = true
+			# 눌려 있던 버튼은 손가락이 화면 밖으로 나가서 놓은 걸로 처리 → 눌림 취소
+			var out := InputEventMouseMotion.new()
+			out.button_mask = MOUSE_BUTTON_MASK_LEFT
+			out.position = Vector2(-9999, -9999)
+			out.global_position = out.position
+			get_viewport().push_input.call_deferred(out)
+			var up := InputEventMouseButton.new()
+			up.button_index = MOUSE_BUTTON_LEFT
+			up.pressed = false
+			up.position = Vector2(-9999, -9999)
+			up.global_position = up.position
+			get_viewport().push_input.call_deferred(up)
+		if sdrag.on:
+			sdrag.sc.scroll_vertical = int(sdrag.v0 - dy)
+			get_viewport().set_input_as_handled()
+
 func _input(ev: InputEvent) -> void:
+	scroll_drag(ev)
 	if ev is InputEventScreenTouch:
 		if ev.pressed:
 			if ev.index == 0:
@@ -3193,7 +3301,7 @@ func build_ui() -> void:
 	hud = VBoxContainer.new()
 	ui_root.add_child(hud)
 	side_btn = mk_btn("☰ 메뉴", toggle_side, hud)
-	side_btn.custom_minimum_size = Vector2(64, 20)
+	side_btn.custom_minimum_size = NAV_BTN
 	side_btn.add_theme_color_override("font_color", Color("#ffd23f"))
 	chip_top = VBoxContainer.new()   # (예전 판 이름 칩 자리: 이제 안 씀)
 	chip_top.visible = false
@@ -4028,10 +4136,10 @@ func ui() -> void:
 	# 아래 줄 정보는 꼭 필요한 것만: 스테이지 모드 = 목표 개수, 도전 모드 = 체력 · 코인
 	var chips := []
 	if mode == "stage":
-		chips = [chip("목표 %d" % par())]
+		# 목표 = 별 하나 조건: 도미노를 이 개수 이하로 써서 전멸 → "★ 도미노 N개 이하"
+		chips = [chip("도미노 %d개 이하" % par(), "star")]
 		chips[0].custom_minimum_size = Vector2(0, 32)
-		chips[0].get_child(0).get_child(0).add_theme_font_size_override("font_size", 24)
-		chips[0].tooltip_text = "별 3개 목표: 이 개수 이하로 전멸"
+		chips[0].tooltip_text = "별 1개 조건: 도미노 %d개 이하로 전멸" % par()
 		coin_chip = side_btn
 	else:
 		chips = [chip_big("heart", hp_bar(true)), chip_big("coin2", null, str(coins))]
@@ -4148,6 +4256,21 @@ func ui() -> void:
 	tool_btns.retry.text = "다시 하기" if mode == "stage" else "다시 하기 (코인 %d)" % RETRY_COST
 	tool_btns.shop_card.get_parent().visible = mode == "challenge"
 	tool_btns.relic_card.get_parent().visible = mode == "challenge"
+
+const HELP_MODE := """[color=#f5c542]스테이지 모드[/color]
+- 정해진 맵 퍼즐 · 테마 5개 × 10판
+- 튜토리얼 먼저 · 테마 보스 깨면 다음 테마 열림
+- 아래 줄 [b]목표 N개[/b] = 정답에 필요한 최소 도미노 수
+- 별 3개: 전멸 · 목표 개수 이하로 전멸 · 처음 도전에 바로 전멸
+- 다시 하기 무료 · 가방엔 목표보다 2개 여유
+
+[color=#ff8a4a]도전 모드[/color]
+- 무작위 맵 8판 + 보스 · 매번 다른 판
+- 체력 5 · 판이 끝날 때 남은 적 수만큼 체력 감소 · 0이면 끝
+- 적 처치 = 코인 · 코인으로 캡슐 뽑기(도미노·부적)
+- 판 끝나면 캡슐 하나 무료 · 남은 도미노는 다음 판으로
+- 다시 하기: 코인 3 (체력은 안 깎임)
+"""
 
 const HELP := """[color=#f5c542]조작[/color]
 - 왼쪽 손패에서 도미노 고르기 → 빈 칸 누르기
