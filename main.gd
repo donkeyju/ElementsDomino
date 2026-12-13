@@ -6,6 +6,7 @@ extends Node
 
 const STEP := 560.0    # 연쇄 1박자 = 0.56초
 const COST := 4        # 블럭 더 뽑기 값
+const RETRY_COST := 3  # 도전 모드 다시 하기 값 (코인). 체력은 판이 끝날 때 남은 적만큼만 줄어요
 const MSG_H := 18      # 판 위 안내 띠 줄 높이 (띠가 판을 가리지 않게 판은 그 아래에 맞춤)
 const LEFT_W := 112    # (예전 왼쪽 패널 너비: 결과 창 폭 등에 씀)
 const DOCK_H := 38     # 아래 얇은 줄 높이: 손패 · 목표/체력 · PUSH (사용자 A안)
@@ -344,17 +345,22 @@ func reset_stage() -> void:
 	if mode == "stage":
 		say("처음 상태로 되돌림")
 	else:
-		say("처음 상태로 되돌림 · 체력 -1 (캡슐·코인도 판 시작 때로)")
+		say("처음 상태로 · 코인 -%d" % RETRY_COST)
 	ui()
 
-# 다시 하기 (스테이지 모드는 공짜, 도전 모드는 체력 -1)
+# 다시 하기 (스테이지 모드는 공짜, 도전 모드는 코인 RETRY_COST개)
+#  판 시작 때 코인으로 되돌린 뒤 값을 냄 → 판 중에 산 캡슐은 되돌려지고 그 값은 돌려받음
+func can_retry() -> bool:
+	return mode == "stage" or int(snap.coins) >= RETRY_COST
+
 func retry() -> void:
 	if mode == "stage":
 		tries += 1
 		reset_stage()
 		return
-	hp -= 1
 	reset_stage()
+	coins -= RETRY_COST
+	ui()
 
 func dom_at(x: int, y: int):
 	for d in map.doms:
@@ -590,12 +596,12 @@ func end_stage() -> void:
 	if left:
 		say("남은 적 %d" % alive.size())
 		var btns := [["결과 받기", func(): settle(left, gain)]]
-		if hp > 1:
-			btns.append(["다시 하기", retry])
+		if can_retry():
+			btns.append(["다시 하기 (코인 %d)" % RETRY_COST, retry])
 		btns.append(["다시보기", replay])
 		result_card({title = "적 %d 남음" % alive.size(), sub = "BOSS" if stage == 9 else "STAGE %d" % stage,
 			rows = [["처치 %d" % kills, "+%d" % kills], ["남은 적", "체력 -%d" % left, Color("#e8323c")]],
-			coin = coins + gain, coin_from = coins, note = "다시 하기: 체력 -1" if hp > 1 else ""}, btns)
+			coin = coins + gain, coin_from = coins, note = "다시 하기: 코인 -%d" % RETRY_COST if can_retry() else "코인 부족: 다시 하기 불가"}, btns)
 		return
 	say("적 전멸!")
 	var rws := [["처치 %d" % kills, "+%d" % kills], ["전멸 보너스", "+2"]]
@@ -3274,14 +3280,14 @@ func build_side() -> void:
 		buzz(30, 0.6)
 		ui())
 	var c4 := card(sv, "이번 판")
-	tool_btns.retry = wide_btn("다시 하기 (체력 -1)", func():
+	tool_btns.retry = wide_btn("다시 하기", func():
 		if phase != "place":
 			return
 		if not map.doms.any(func(d): return not d.get("fixed", false)):
 			say("되돌릴 것 없음")
 			return
-		if mode == "challenge" and hp <= 1:
-			say("체력 1: 다시 하기 불가")
+		if not can_retry():
+			say("코인 부족 (필요 %d)" % RETRY_COST)
 			return
 		retry(), c4)
 	wide_btn("밀지 않고 끝내기", func():
@@ -3867,7 +3873,7 @@ func ui() -> void:
 	tool_btns.vol.set_value_no_signal(round(volume * 10))
 	set_pill(tool_btns.pixel, pixel)
 	tool_btns.sol.text = "정답 숨기기" if show_sol else "정답 보기 (테스트용)"
-	tool_btns.retry.text = "다시 하기" if mode == "stage" else "다시 하기 (체력 -1)"
+	tool_btns.retry.text = "다시 하기" if mode == "stage" else "다시 하기 (코인 %d)" % RETRY_COST
 	tool_btns.shop_card.get_parent().visible = mode == "challenge"
 	tool_btns.relic_card.get_parent().visible = mode == "challenge"
 
