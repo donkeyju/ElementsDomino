@@ -663,7 +663,7 @@ func end_level() -> void:
 		btn_list.append(["목록", func(): show_title(true)])
 	result_card({title = "전멸!", sub = "%d. %s" % [level + 1, Rules.LEVELS[level].n], stars = got,
 		new_bits = (got & ~before) if before != 0 else 0,
-		conds = [["전멸", 1], ["처음 도전에 바로", 2], ["%d개 이하로 (이번 %d개)" % [pr, used], 4]]}, btn_list)
+		conds = [["전멸", 1], ["%d개 이하로 (이번 %d개)" % [pr, used], 4], ["처음 도전에 바로", 2]]}, btn_list)
 
 func star(mask: int, bit: int) -> String:
 	return "★" if mask & bit else "☆"
@@ -904,7 +904,7 @@ func refresh_levels() -> void:
 			num.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(num)
 		if ok and m != 0:   # 칸 아래 별
-			var st := shadow_label(star(m, 1) + star(m, 2) + star(m, 4), Color("#ffd23f"))
+			var st := shadow_label(star(m, 1) + star(m, 4) + star(m, 2), Color("#ffd23f"))
 			st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			st.size = Vector2(sz + 20, 14)
 			st.position = lv_pos[k] + Vector2(-(sz + 20) / 2.0, sz / 2.0 + 1)
@@ -1709,7 +1709,7 @@ func build_title() -> void:
 	mode_card(hb, "스테이지 모드", Color("#ffd23f"), ["정해진 퍼즐", "별 3개 모으기"], [
 		"테마별 정해진 퍼즐",
 		"튜토리얼 뒤 테마마다 판 10개",
-		"별 3개: 전멸 · 처음 도전에 바로 · 목표 개수 이하",
+		"별 3개: 전멸 · 목표 개수 이하 · 처음 도전에 바로",
 		"다시 하기는 공짜",
 	], func(): go(func(): show_screen("themes")))
 	mode_card(hb, "도전 모드", Color("#ff8a4a"), ["무작위 8판 + 보스", "체력 5 · 캡슐 뽑기"], [
@@ -3314,7 +3314,7 @@ func result_card(d: Dictionary, btns: Array) -> void:
 		row.add_theme_constant_override("separation", 30)
 		v.add_child(row)
 		var star_at := {}
-		for bit in [1, 2, 4]:
+		for bit in [1, 4, 2]:   # 보이는 순서: 전멸 → 개수 → 처음 도전에 바로 (저장 비트는 그대로)
 			var holder := Control.new()
 			holder.custom_minimum_size = Vector2(26, 30)
 			row.add_child(holder)
