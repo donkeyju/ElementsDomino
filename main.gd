@@ -48,6 +48,7 @@ var clock := 0.0         # 게임 시계(밀리초). 프레임마다 흐른 시�
 var msg_t := 0.0         # 안내 글이 나온 때 (몇 초 뒤 흐려짐)
 # 직접 움직인 카메라 {focus 보는 곳, size 확대, yaw 좌우 회전, pitch 내려다보는 각도}. null이면 자동 카메라
 var cam_man = null
+var inspect_e = null      # 꾹 누르고 있는 적 (쓰러지는 모양 표를 보여 줌)
 var no_final := false     # 시험용: 전멸 연출 끄기 (가이드 장면 찍을 때)
 var touches := {}        # 화면에 닿은 손가락들 (번호 → 위치)
 var gesture = null       # 두 손가락 제스처 직전 상태
@@ -2326,6 +2327,14 @@ func _process(delta: float) -> void:
 	if map.is_empty():
 		return
 	var now := clock
+	# 적을 0.35초 꾹 누르면 그 적의 쓰러지는 모양 표를 보여 줌
+	if down != null and inspect_e == null and down.c != null and drag_dir == null and now - down.get("t", now) > 350:
+		for e in map.enemies:
+			if not e.get("dead", false) and e.x == down.c.x and e.y == down.c.y:
+				inspect_e = e
+				hover = null
+				board.set_ghost(null, 0, null)
+				buzz(15, 0.4)
 	var at := 1e9
 	var animating := false
 	if anim != null:
@@ -2542,8 +2551,7 @@ const GLYPH := {
 	knight = [Vector2i(-1, -2), Vector2i(1, -2)],
 	rook = [Vector2i(0, -1), Vector2i(0, -2)],
 }
-func piece_glyph(p: Vector2, pc: String) -> void:
-	var c := 3.0
+func piece_glyph(p: Vector2, pc: String, c := 3.0) -> void:
 	var cells: Array = GLYPH.get(pc, GLYPH.pawn)
 	var o := p.round() + Vector2(c + 1, 2 * (c + 1))   # 말 자리 (그림 아래 가운데)
 	overlay.draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(3 * (c + 1) + 1, 3 * (c + 1) + 1)), Color(0.08, 0.09, 0.12, 0.85))
@@ -2627,13 +2635,16 @@ func _draw_overlay() -> void:
 		var big: bool = e.type == "boss"
 		var top = board.to_screen(Vector3(ep.x + 0.5, board.enemy_h(e.type) + 0.08, ep.y + 0.55)).round()
 		var n: int = e.max
-		var pw := 5.0 if n <= 4 else 3.0
+		var pw := 6.0 if n <= 4 else 4.0
 		for i in n:
-			var r := Rect2(top.x - n * (pw + 1) / 2.0 + i * (pw + 1), top.y - 4, pw, 3)
+			var r := Rect2(roundf(top.x - n * (pw + 2) / 2.0) + i * (pw + 2), top.y - 5, pw, 4)
 			overlay.draw_rect(r.grow(1), Color("#14161f"))
 			overlay.draw_rect(r, Color("#ff4d6d") if i < hp_show else Color("#3a3d4a"))
-		if not big:
-			piece_glyph(Vector2(top.x + n * (pw + 1) / 2.0 + 3, top.y - 11), Rules.FOES.get(e.type, {}).get("pc", "pawn"))
+		# 쓰러지는 모양 표: 평소엔 숨기고, 이 적을 꾹 누르고 있을 때만 크게
+		if not big and inspect_e == e:
+			var pcn: String = Rules.FOES.get(e.type, {}).get("pc", "pawn")
+			piece_glyph(Vector2(top.x - 12, top.y - 36), pcn, 5.0)
+			text_at(Vector2(top.x, top.y - 52), PC_NAME[pcn], Color("#ffd23f"))
 	if animating:
 		# 물에 밀린 적: 지나간 자리에 물줄기와 물방울
 		for e in map.enemies:
@@ -2766,7 +2777,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				if gesture_lock:
 					return
 				if phase == "place":
-					down = {c = board.cell_at(ev.position), p = ev.position}
+					down = {c = board.cell_at(ev.position), p = ev.position, t = clock}
 					drag_dir = null
 					hover = down.c
 					update_ghost()
@@ -2783,7 +2794,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 					drag_dir = null
 					hover = null
 					board.set_ghost(null, 0, null)
-					if c != null and not gesture_lock:
+					var was_inspect = inspect_e != null
+					inspect_e = null
+					if c != null and not gesture_lock and not was_inspect:
 						click_cell(c.x, c.y, dir)
 		elif ev.button_index == MOUSE_BUTTON_RIGHT or ev.button_index == MOUSE_BUTTON_MIDDLE:
 			if ev.pressed:

@@ -252,7 +252,7 @@ func block_mat(c: Color) -> ShaderMaterial:
 func ring_mesh(c: Color, r: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var tm := TorusMesh.new()
-	tm.inner_radius = r - 0.05
+	tm.inner_radius = r - 0.09
 	tm.outer_radius = r
 	tm.rings = 16
 	tm.ring_segments = 4
@@ -261,6 +261,7 @@ func ring_mesh(c: Color, r: float) -> MeshInstance3D:
 	var mm := StandardMaterial3D.new()
 	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mm.albedo_color = c
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mi.material_override = mm
 	return mi
 
@@ -557,10 +558,27 @@ func build_dynamic() -> void:
 		sh.top_level = true
 		s.set_meta("shadow", sh)
 		# 발밑 속성 고리: 적의 속성 색 (무속성은 흰색)
-		var ring := ring_mesh(Sprites.elem_color(Sprites.elem(e)), 0.5 if big else 0.36)
+		var ec := Sprites.elem_color(Sprites.elem(e))
+		var ring := ring_mesh(ec, 0.56 if big else 0.46)
 		ring.top_level = true
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		s.add_child(ring)
+		# 고리 안쪽을 속성 색으로 옅게 물들인 빛 (고리와 같이 보이고 숨음)
+		var glow := MeshInstance3D.new()
+		var gcm := CylinderMesh.new()
+		gcm.top_radius = 0.5 if big else 0.4
+		gcm.bottom_radius = gcm.top_radius
+		gcm.height = 0.004
+		gcm.radial_segments = 16
+		glow.mesh = gcm
+		var gm2 := StandardMaterial3D.new()
+		gm2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gm2.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm2.albedo_color = Color(ec, 0.3)
+		glow.material_override = gm2
+		glow.position = Vector3(0, -0.004, 0)
+		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.add_child(glow)
 		s.set_meta("ring", ring)
 		# 머리 위 V자 표시: 늘 카메라를 봄, 색 = 속성
 		var fc := MeshInstance3D.new()
@@ -981,8 +999,14 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		# V자 표시: 체력 칸보다 위에 떠서 위아래로 살짝 흔들림
 		var bob := 0.04 * sin(Engine.get_process_frames() * 0.12 + i)
 		fc.position = s.position + Vector3(0, Pieces.height(e.type) + 0.30 + bob, 0)
-		fc.visible = alpha > 0 and not e.get("dead", false)
-		ring.visible = not e.get("dead", false)
+		fc.visible = false   # 머리 위 V자 표시는 뺌 (사용자 결정 12-13). 속성은 발밑 빛 고리로
+		# 발밑 속성 빛 고리: 속성 있는 말만, 천천히 숨 쉬듯 밝아졌다 어두워짐 (무속성은 고리 없음)
+		ring.visible = not e.get("dead", false) and Sprites.elem(e) != ""
+		if ring.visible:
+			var rm: StandardMaterial3D = ring.material_override
+			var pulse := 0.5 + 0.5 * sin(Engine.get_process_frames() * 0.08 + i)
+			rm.albedo_color.a = 0.65 + 0.35 * pulse
+			((ring.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D).albedo_color.a = 0.18 + 0.17 * pulse
 		# 보스는 약점이 바뀌면 눈·고리 색도 바뀜
 		if e.type == "boss":
 			var el := Sprites.elem(e)
