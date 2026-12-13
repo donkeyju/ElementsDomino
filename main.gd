@@ -38,6 +38,7 @@ var hover = null
 var side_open := false
 var side_t := 0.0
 var dock_t := 1.0
+var hud_t := 1.0
 var coins_fly := []
 var cap_th := "normal"
 var clock := 0.0         # 게임 시계(밀리초). 프레임마다 흐른 시간을 더함
@@ -124,6 +125,13 @@ var relic_row: HBoxContainer   # 메뉴의 부적 아이콘 6칸
 var shop_btn: Button
 var tool_btns := {}
 var res_panel: PanelContainer
+# 결과 패널: 메뉴와 같은 크기로 오른쪽에서 밀려 나옴. 숨기면 오른쪽 끝 "◀ 결과" 탭만 남음
+var res_hidden := false
+var res_k := 0.0
+var res_t0 := 0.0
+var res_timed := []   # [노드, 나타날 시각(ms), 종류 show/pop/on, 켜질 글]
+var res_coin := {}
+var res_tab: Button
 var modal: Control
 var modal_box: VBoxContainer
 var help: Control
@@ -576,10 +584,15 @@ func end_stage() -> void:
 		if hp > 1:
 			btns.append(["다시 하기", retry])
 		btns.append(["다시보기", replay])
-		result_bar("적 %d 남음\n처치 %d\n받기: 체력 -%d\n      코인 +%d\n%s지금 체력 %d" % [alive.size(), kills, left, gain, "다시: 체력 -1\n" if hp > 1 else "", hp], btns)
+		result_card({title = "적 %d 남음" % alive.size(), sub = "BOSS" if stage == 9 else "STAGE %d" % stage,
+			rows = [["처치 %d" % kills, "+%d" % kills], ["남은 적", "체력 -%d" % left, Color("#e8323c")]],
+			coin = coins + gain, coin_from = coins, note = "다시 하기: 체력 -1" if hp > 1 else ""}, btns)
 		return
 	say("적 전멸!")
-	result_bar("전멸!\n처치 %d\n코인 +%d\n(전멸 보너스 2)" % [kills, gain],
+	var rws := [["처치 %d" % kills, "+%d" % kills], ["전멸 보너스", "+2"]]
+	if relics.has("coin"):
+		rws.append([Rules.RELICS.coin.n, "+1"])
+	result_card({title = "클리어!", sub = "BOSS" if stage == 9 else "STAGE %d" % stage, rows = rws, coin = coins + gain, coin_from = coins},
 		[["결과 보기" if stage == 9 else "캡슐 받고 다음", func(): settle(0, gain)], ["다시보기", replay]])
 
 func settle(left: int, gain: int) -> void:
@@ -620,7 +633,7 @@ func end_level() -> void:
 	var btn_list := []
 	if alive.size() > 0:
 		say("남은 적 %d" % alive.size())
-		result_bar("적 %d 남음\n다시 하기 무료" % alive.size(),
+		result_card({title = "적 %d 남음" % alive.size(), sub = "%d. %s" % [level + 1, Rules.LEVELS[level].n], note = "다시 하기 무료"},
 			[["다시 하기", retry], ["다시보기", replay], ["스테이지 목록", func(): show_title(true)]])
 		return
 	var got := 1
@@ -632,7 +645,6 @@ func end_level() -> void:
 	stars[level] = before | got
 	write_save()
 	ui()
-	var line := "%s 전멸\n%s 한 번에\n%s %d개 이하로\n   (이번 %d개)" % [star(got, 1), star(got, 2), star(got, 4), pr, used]
 	say("전멸! 별 %d개" % star_n(got))
 	var has_next: bool = level + 1 < Rules.LEVELS.size() and Rules.group_of(level + 1) == Rules.group_of(level)
 	if has_next:
@@ -643,7 +655,9 @@ func end_level() -> void:
 	btn_list.append(["다시보기", replay])
 	if has_next:
 		btn_list.append(["목록", func(): show_title(true)])
-	result_bar("전멸!\n" + line + ("\n새 별 획득!" if (got & ~before) != 0 and before != 0 else ""), btn_list)
+	result_card({title = "전멸!", sub = "%d. %s" % [level + 1, Rules.LEVELS[level].n], stars = got,
+		new_bits = (got & ~before) if before != 0 else 0,
+		conds = [["전멸", 1], ["한 번에", 2], ["%d개 이하로 (이번 %d개)" % [pr, used], 4]]}, btn_list)
 
 func star(mask: int, bit: int) -> String:
 	return "★" if mask & bit else "☆"
@@ -2014,14 +2028,15 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var k := 1.0 - exp(-delta * 5.0)
 	# 연출 중에는 도구 줄을 내려 숨기고 화면 전체로 보여줌
-	dock_t = lerpf(dock_t, 0.0 if animating else 1.0, 1.0 - exp(-delta * 10.0))
+	dock_t = lerpf(dock_t, 0.0 if (animating or res_panel.visible) else 1.0, 1.0 - exp(-delta * 10.0))   # 결과 중에도 숨김
 	side_t = lerpf(side_t, 1.0 if side_open and not animating else 0.0, 1.0 - exp(-delta * 12.0))
 	# 아래 줄과 위 메뉴 버튼: 연출 중에는 화면 밖으로 밀려 숨고, 판이 화면 전체를 씀
 	var dh := DOCK_H * dock_t
 	dock.position = Vector2(0, vp.y - dh)
 	dock.size = Vector2(vp.x, DOCK_H)
-	hud.position = Vector2(2, 2 - 24 * (1.0 - dock_t))
-	hud.visible = not title.visible and dock_t > 0.01
+	hud_t = lerpf(hud_t, 0.0 if animating else 1.0, 1.0 - exp(-delta * 10.0))   # 메뉴 버튼은 결과 중에도 보임
+	hud.position = Vector2(2, 2 - 24 * (1.0 - hud_t))
+	hud.visible = not title.visible and hud_t > 0.01
 	# 메뉴는 왼쪽에서 나와 덮음 (판은 그대로 보임)
 	side.position = Vector2(-(SIDE_W + 4) * (1.0 - side_t), 0)
 	side.size = Vector2(SIDE_W, vp.y)
@@ -2042,14 +2057,20 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	push_btn.self_modulate = Color(0.55, 0.5, 0.45) if push_btn.disabled else Color(1, 1, 1) * (1.0 + (0.18 * (0.5 + 0.5 * sin(clock / 260.0)) if pr else 0.0))
 	push_btn.self_modulate.a = 1.0
 	push_shine.queue_redraw()
-	res_panel.size = Vector2(LEFT_W - 8, 0)
-	res_panel.position = Vector2(vp.x - res_panel.size.x - 4, maxf(4.0, vp.y - dh - res_panel.size.y - 4))
+	var rv := res_panel.visible and not res_hidden
+	res_k = lerpf(res_k, 1.0 if rv else 0.0, 1.0 - exp(-delta * 12.0))
+	res_panel.size = Vector2(SIDE_W, vp.y)
+	res_panel.position = Vector2(vp.x - SIDE_W * res_k + (0.0 if res_panel.visible else SIDE_W), 0)
+	res_tab.visible = res_panel.visible and res_hidden and res_k < 0.1
+	res_tab.size = Vector2.ZERO
+	res_tab.position = Vector2(vp.x - res_tab.get_combined_minimum_size().x - 2, vp.y / 2.0 - 14)
+	update_result()
 	cam_btn.disabled = cam_man == null   # 카메라를 직접 움직였을 때만 밝아짐
 	cam_box.visible = dock.visible and dock_t > 0.5 and not side_open and not res_panel.visible
 	cam_box.size = Vector2.ZERO
 	cam_box.position = vp - cam_box.get_combined_minimum_size() - Vector2(6, dh + 4)
 	# 카메라 목표: 기본은 판 전체가 화면에 꽉 차게
-	var area := Rect2(2, 4, vp.x - 4, vp.y - dh - 6)
+	var area := Rect2(2, 4, vp.x - 4 - SIDE_W * res_k, vp.y - dh - 6)   # 결과 패널이 나오면 왼쪽 남은 자리에 판을 맞춤
 	var pit := 52.0 if view == 1 else 89.9
 	var tgt = board.fit_params(area, vp, pit)
 	var yaw := 0.0
@@ -2612,7 +2633,7 @@ func pix_box(pal: Array, pad := Vector2(5, 2)) -> StyleBoxTexture:
 # 작은 도트 아이콘 (글자 그림 → 그림). 글자마다 색이 정해져 있음
 const ICON_PAL := {o = "#140c08", r = "#e8323c", w = "#ffb3b3", y = "#f5c542", l = "#fff1a8", d = "#c98a1a",
 	b = "#b5702f", h = "#e0a066", g = "#ff8fb1", p = "#ffd0de", k = "#3b1a14", f = "#e8323c", s = "#8a8f9c",
-	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#c9b28f", u = "#8a5a12"}
+	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#c9b28f", u = "#8a5a12", v = "#3e3644"}
 const ICONS := {
 	# 부적 아이콘 (9x9)
 	r_recycle = ["....o....", "...ono...", "..onnno..", "oooonoooo", "ommmnmmmo", "ommmmmmmo", "ommmmmmmo", "ooooooooo"],
@@ -2623,6 +2644,8 @@ const ICONS := {
 	r_coin = ["..o.o.o..", "...ooo...", "..obbbo..", ".obhhhbo.", "obhhyhhbo", "obhyyyhbo", "obhhyhhbo", ".obbbbbo.", "..ooooo.."],
 	# 아래 줄용 금화: 앞면(밝은 테두리·가운데 홈) + 아래 두께(어두운 옆면) → 동전으로 보이게
 	coin2 = ["...ooooooo...", "..ollllllyo..", ".ollyyyyyydo.", "olyyyydyyyydo", "olyyyydyyyydo", "olyyyydyyyydo", "olyyyydyyyddo", "oddyyyyyyddud", "ouddddddddduo", ".ouuuuuuuuuo.", "..ooooooooo.."],
+	star = ["......o......", ".....oyo.....", ".....oyo.....", "....oyyyo....", "ooooylyyyoooo", "oyyyllyyyyyyo", ".oyylyyyyyyo.", "..oyyyyyydo..", "..oyyyyyydo..", ".oyyydodyyyo.", ".oyydo.odyyo.", "oydo.....odyo", "oo.........oo"],
+	star_e = ["......o......", ".....ovo.....", ".....ovo.....", "....ovvvo....", "oooovvvvvoooo", "ovvvvvvvvvvvo", ".ovvvvvvvvvo.", "..ovvvvvvvo..", "..ovvvvvvvo..", ".ovvvvovvvvo.", ".ovvvo.ovvvo.", "ovvo.....ovvo", "oo.........oo"],
 	heart = [".ooo.ooo.", "owwrorrro", "owrrrrrro", "orrrrrrro", ".orrrrro.", "..orrro..", "...oro...", "....o...."],
 	coin = ["..ooooo..", ".oyyyyyo.", "oyllyyydo", "oylyyyydo", "oylyyyydo", "oyyyyyddo", "oydddddo.", ".ooooooo."],
 	chest = [".ooooooooo.", "obhhhhhhhbo", "obbbbbbbbbo", "ooooooooooo", "obbbbybbbbo", "obbbbobbbbo", "obbbbbbbbbo", "ooooooooooo"],
@@ -2819,9 +2842,12 @@ func build_ui() -> void:
 	push_btn.add_theme_constant_override("shadow_offset_y", 1)
 	# 결과 줄
 	res_panel = PanelContainer.new()
-	res_panel.add_theme_stylebox_override("panel", pix_box(PAPER, Vector2(5, 4)))
+	res_panel.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(10, 6)))
 	res_panel.visible = false
 	ui_root.add_child(res_panel)
+	res_tab = mk_btn("◀ 결과", func(): res_hidden = false, ui_root)
+	res_tab.custom_minimum_size = Vector2(0, 28)
+	res_tab.visible = false
 	build_side()   # 메뉴 패널 (왼쪽에서 나옴)
 	# 가운데 창 (캡슐, 게임 오버)
 	modal = dim_layer()
@@ -3226,32 +3252,168 @@ func show_modal(title: String, body: String, btns: Array) -> void:
 func close_modal() -> void:
 	modal.visible = false
 
-func result_bar(t: String, btns: Array) -> void:
-	for c in res_panel.get_children():
-		c.queue_free()
-	var v := VBoxContainer.new()
-	res_panel.add_child(v)
+func res_label(t: String, col: Color, size := 12) -> Label:
 	var l := Label.new()
 	l.text = t
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(LEFT_W - 20, 0)
-	v.add_child(l)
-	l.add_theme_color_override("font_color", INK)
-	v.add_theme_constant_override("separation", 3)
-	# 버튼은 세로로 한 줄씩 (좁은 왼쪽 칸에 맞게), 첫 버튼은 금색
+	l.add_theme_color_override("font_color", col)
+	if size != 12:
+		l.add_theme_font_size_override("font_size", size)
+	return l
+
+# 결과 패널 만들기. d: title, sub, stars(얻은 별 비트), new_bits, conds [[글, 비트]], rows [[이름, 값]], coin(합계), note
+# 별은 하나씩 크게 박히고, 줄은 하나씩 나타나고, 코인은 0부터 올라감. 버튼은 마지막에 나타남
+func result_card(d: Dictionary, btns: Array) -> void:
+	for c in res_panel.get_children():
+		c.queue_free()
+	res_timed = []
+	res_coin = {}
+	res_hidden = false
+	res_t0 = clock
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	res_panel.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var tl := res_label(d.title, Color("#ffd23f"), 24)
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(tl)
+	# 숨기기: 내가 어떻게 뒀는지 판을 다시 보기 (오른쪽 끝 탭으로 다시 펼침)
+	var hb := mk_btn("숨기기 ▶", func(): res_hidden = true, head)
+	hb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if d.has("sub"):
+		v.add_child(res_label(d.sub, Color("#9c8b74")))
+	var at := 350.0
+	if d.has("stars"):
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 30)
+		v.add_child(row)
+		var star_at := {}
+		for bit in [1, 2, 4]:
+			var holder := Control.new()
+			holder.custom_minimum_size = Vector2(26, 30)
+			row.add_child(holder)
+			var e := TextureRect.new()
+			e.texture = icon_big("star_e")
+			e.position = Vector2(0, 2)
+			holder.add_child(e)
+			if d.stars & bit:
+				var st := TextureRect.new()
+				st.texture = icon_big("star")
+				st.position = Vector2(0, 2)
+				st.pivot_offset = Vector2(13, 13)
+				st.visible = false
+				holder.add_child(st)
+				res_timed.append([st, at, "pop", ""])
+				star_at[bit] = at
+				at += 380.0
+		var line := ColorRect.new()
+		line.color = Color("#6e4a2c")
+		line.custom_minimum_size = Vector2(0, 1)
+		v.add_child(line)
+		for c in d.conds:
+			var r := HBoxContainer.new()
+			v.add_child(r)
+			var on: bool = d.stars & c[1] != 0
+			var l := res_label("☆ " + c[0], Color("#9c8b74"))
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			r.add_child(l)
+			if on:
+				res_timed.append([l, star_at[c[1]], "on", "★ " + c[0]])
+				if d.get("new_bits", 0) & c[1]:
+					var nw := res_label("NEW!", Color("#ff8a2a"))
+					nw.modulate.a = 0.0
+					r.add_child(nw)
+					res_timed.append([nw, star_at[c[1]] + 150.0, "show", ""])
+	if d.has("rows"):
+		var line2 := ColorRect.new()
+		line2.color = Color("#6e4a2c")
+		line2.custom_minimum_size = Vector2(0, 1)
+		v.add_child(line2)
+		for rw in d.rows:
+			var r := HBoxContainer.new()
+			r.modulate.a = 0.0
+			v.add_child(r)
+			var a := res_label(rw[0], INK)
+			a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			r.add_child(a)
+			r.add_child(res_label(rw[1], rw[2] if rw.size() > 2 else Color("#f5c542")))
+			res_timed.append([r, at, "show", ""])
+			at += 250.0
+	if d.has("coin"):
+		var cr := HBoxContainer.new()
+		cr.alignment = BoxContainer.ALIGNMENT_CENTER
+		cr.add_theme_constant_override("separation", 6)
+		v.add_child(cr)
+		var ic := TextureRect.new()
+		ic.texture = icon_big("coin2")
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		cr.add_child(ic)
+		var cl := res_label("0", Color("#fff1a8"), 24)
+		cr.add_child(cl)
+		res_coin = {l = cl, total = int(d.coin), at = at, base = int(d.get("coin_from", 0))}
+		cl.text = str(res_coin.base)
+		at += 700.0
+	if d.get("note", "") != "":
+		var nl := res_label(d.note, Color("#9c8b74"))
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(nl)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(gap)
+	# 버튼: 패널 폭에 꽉 차게. 첫 버튼은 크고 금색, 4개면 마지막 둘은 반반
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 4)
+	bv.modulate.a = 0.0
+	v.add_child(bv)
+	res_timed.append([bv, at, "show", ""])
+	var pair: HBoxContainer = null
 	for i in btns.size():
+		var parent: Node = bv
+		if btns.size() >= 4 and i >= btns.size() - 2:
+			if pair == null:
+				pair = HBoxContainer.new()
+				pair.add_theme_constant_override("separation", 4)
+				bv.add_child(pair)
+			parent = pair
 		var b := mk_btn(btns[i][0], func():
 			res_panel.visible = false
-			btns[i][1].call(), v)
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			btns[i][1].call(), parent)
+		b.custom_minimum_size = Vector2(0, 32 if i == 0 else 26)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if i == 0:
+			b.add_theme_font_size_override("font_size", 24)
 			b.add_theme_stylebox_override("normal", pix_box(GOLD))
 			b.add_theme_stylebox_override("hover", pix_box(GOLD_H))
 			b.add_theme_stylebox_override("pressed", pix_box(GOLD_P))
 			for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 				b.add_theme_color_override(k, Color("#3b2008"))
-	res_panel.size = Vector2.ZERO
 	res_panel.visible = true
+
+# 결과 패널 연출 (매 프레임)
+func update_result() -> void:
+	if not res_panel.visible:
+		return
+	var el := clock - res_t0
+	for it in res_timed:
+		var n: Control = it[0]
+		if not is_instance_valid(n):
+			continue
+		match it[2]:
+			"show":
+				n.modulate.a = 1.0 if el >= it[1] else 0.0
+			"pop":
+				n.visible = el >= it[1]
+				var q := clampf((el - it[1]) / 160.0, 0.0, 1.0)
+				n.scale = Vector2.ONE * lerpf(1.7, 1.0, q)
+			"on":
+				if el >= it[1] and it[3] != "":
+					n.text = it[3]
+					n.add_theme_color_override("font_color", Color("#f5c542"))
+					it[3] = ""
+	if not res_coin.is_empty() and is_instance_valid(res_coin.l):
+		var q2 := clampf((el - res_coin.at) / 600.0, 0.0, 1.0)
+		res_coin.l.text = str(res_coin.base + int(round((res_coin.total - res_coin.base) * q2)))
 
 func say(t: String) -> void:
 	if t == "":   # 빈 글: 안내 띠를 바로 숨김
