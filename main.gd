@@ -719,8 +719,18 @@ func _btn_up(b: Control) -> void:
 	tw.tween_property(b, "scale", Vector2.ONE, 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func build_pause() -> void:
-	pause_btn = mk_btn("Ⅱ", func(): set_paused(true), ui_root)
+	pause_btn = mk_btn("", func(): set_paused(true), ui_root)
 	pause_btn.custom_minimum_size = Vector2(24, 20)
+	# 일시정지 모양: 세로 막대 두 개를 도트로 직접 그림 (글꼴에 기호가 없어서)
+	var ic := Control.new()
+	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.draw.connect(func():
+		var c := (ic.size / 2).floor()
+		for dx in [-5, 1]:
+			ic.draw_rect(Rect2(c + Vector2(dx - 1, -6), Vector2(6, 12)), Color("#2a1a00"))
+			ic.draw_rect(Rect2(c + Vector2(dx, -5), Vector2(4, 10)), Color("#f6f1e7")))
+	pause_btn.add_child(ic)
 	pause_btn.anchor_left = 1.0
 	pause_btn.anchor_right = 1.0
 	pause_btn.offset_left = -28
