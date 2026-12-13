@@ -145,6 +145,7 @@ var _tex := {}
 
 func _ready() -> void:
 	randomize()
+	get_tree().node_added.connect(_on_node_added)
 	# 3D 판은 작은 화면(SubViewport)에 그려서 키워 보여줌 → 도트가 더 커 보임
 	#  글씨·화살표·버튼은 원래 해상도 그대로라 또렷해요
 	view3d = SubViewportContainer.new()
@@ -426,6 +427,7 @@ func click_cell(x: int, y: int, dir) -> void:
 	hand.erase(p)
 	say(Rules.pname(p) + " 세움 · 다시 누르면 회수")
 	sfx.beep(520, 0.05, "square", 0.04)
+	buzz(12, 0.4)
 	board.build_dynamic()
 	ui()
 
@@ -549,6 +551,7 @@ func fire_event(e: Dictionary, now: float) -> void:
 			sfx.beep(260 + mini(e.n, 16) * 35, 0.07, "square", 0.05 + mini(e.n, 12) * 0.004)
 		"hit":
 			sfx.beep(110 if e.h.dmg else 70, 0.25, "triangle", 0.25)
+			buzz(40 if e.kill else 20, 0.8 if e.kill else 0.5)
 			if e.h.dmg:
 				anim.stop = now + (140 if e.kill else 80)   # 히트스톱: 맞는 순간 잠깐 멈춤
 			if e.kill:
@@ -559,6 +562,7 @@ func fire_event(e: Dictionary, now: float) -> void:
 			sfx.beep(523, 0.15, "square", 0.07, 0.1)
 			sfx.beep(659, 0.15, "square", 0.07, 0.22)
 			sfx.beep(784, 0.4, "square", 0.08, 0.34)
+			buzz(160, 1.0)
 			if mode == "challenge":
 				coin_burst(now)
 
@@ -674,6 +678,88 @@ func star(mask: int, bit: int) -> String:
 func star_n(mask: int) -> int:
 	return (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1)
 
+# =====================================================================
+# 손맛: 버튼 눌림, 폰 진동, 음량, 일시정지
+# =====================================================================
+var volume := 0.8      # 전체 음량 0~1
+var vib_on := true     # 진동 켜기
+var paused := false    # 연출 일시정지
+var pause_btn: Button
+var pause_box: Control
+
+# 폰 진동 (안드로이드·안드로이드 웹. 아이폰 웹은 지원 안 함)
+func buzz(ms: int, amp := 0.5) -> void:
+	if vib_on and not sfx.mute:
+		Input.vibrate_handheld(ms, amp)
+
+func apply_volume() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+	AudioServer.set_bus_mute(0, volume <= 0.001)
+
+# 모든 버튼: 누르면 살짝 눌려 작아졌다가, 떼면 통 튀어 돌아옴 + 딸깍 + 짧은 진동
+func _on_node_added(n: Node) -> void:
+	if n is BaseButton and not n.has_meta("pop"):
+		n.set_meta("pop", true)
+		n.button_down.connect(_btn_down.bind(n))
+		n.button_up.connect(_btn_up.bind(n))
+
+func _btn_down(b: Control) -> void:
+	if b is BaseButton and b.disabled:
+		return
+	b.pivot_offset = b.size / 2
+	var tw := b.create_tween()
+	tw.tween_property(b, "scale", Vector2(0.9, 0.9), 0.05)
+	sfx.beep(700, 0.025, "square", 0.025)
+	buzz(8, 0.3)
+
+func _btn_up(b: Control) -> void:
+	b.pivot_offset = b.size / 2
+	var tw := b.create_tween()
+	tw.tween_property(b, "scale", Vector2(1.08, 1.08), 0.06)
+	tw.tween_property(b, "scale", Vector2.ONE, 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func build_pause() -> void:
+	pause_btn = mk_btn("Ⅱ", func(): set_paused(true), ui_root)
+	pause_btn.custom_minimum_size = Vector2(24, 20)
+	pause_btn.anchor_left = 1.0
+	pause_btn.anchor_right = 1.0
+	pause_btn.offset_left = -28
+	pause_btn.offset_right = -4
+	pause_btn.offset_top = 4
+	pause_btn.visible = false
+	pause_box = ColorRect.new()
+	(pause_box as ColorRect).color = Color(0, 0, 0, 0.55)
+	pause_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_box.visible = false
+	ui_root.add_child(pause_box)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_box.add_child(cc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	cc.add_child(v)
+	var t := shadow_label("일시정지", Color("#ffd23f"))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	mk_btn("▶ 계속", func(): set_paused(false), v).custom_minimum_size = Vector2(120, 24)
+	mk_btn("결과로 건너뛰기", skip_anim, v).custom_minimum_size = Vector2(120, 24)
+
+func set_paused(on: bool) -> void:
+	paused = on and anim != null
+	pause_box.visible = paused
+	if anim != null:
+		anim.last = clock
+
+# 연출을 끝까지 건너뜀 (남은 소리·연출은 생략하고 결과로)
+func skip_anim() -> void:
+	set_paused(false)
+	if anim == null:
+		return
+	anim.at = anim.end + 0.01
+	anim.stop = 0.0
+	anim.ei = anim.ev.size()
+
 # ----- 저장 (기기 안에 별 기록을 남김. 웹에서는 브라우저 저장소) -----
 const SAVE_PATH := "user://save.cfg"
 # 별은 판 이름표(예: normal_3)로 저장해서, 판 순서가 바뀌어도 기록이 섞이지 않아요
@@ -685,6 +771,10 @@ func load_save() -> void:
 		stars[i] = int(cf.get_value("stars2", Rules.level_id(i), 0))
 		if cf.get_value("fails", Rules.level_id(i), false):
 			fails[i] = true
+	volume = float(cf.get_value("settings", "volume", 0.8))
+	vib_on = bool(cf.get_value("settings", "vibrate", true))
+	sfx.mute = bool(cf.get_value("settings", "mute", false))
+	apply_volume()
 
 func write_save() -> void:
 	var cf := ConfigFile.new()
@@ -693,6 +783,9 @@ func write_save() -> void:
 			cf.set_value("stars2", Rules.level_id(k), stars[k])
 	for k in fails:
 		cf.set_value("fails", Rules.level_id(k), true)
+	cf.set_value("settings", "volume", volume)
+	cf.set_value("settings", "vibrate", vib_on)
+	cf.set_value("settings", "mute", sfx.mute)
 	cf.save(SAVE_PATH)
 
 func preview_on() -> bool:
@@ -2051,6 +2144,9 @@ func _process(delta: float) -> void:
 	if anim != null:
 		var dt := minf(50.0, now - anim.last)
 		anim.last = now
+		if paused:
+			dt = 0.0
+			anim.stop = maxf(anim.stop, now + 1.0)   # 히트스톱 시계도 멈춘 채로
 		# 연쇄가 이어질수록 빨라지고, 맞을 때 잠깐 멈추고(히트스톱), 마지막 처치 뒤엔 느려짐(슬로모션)
 		if now >= anim.stop:
 			var sp := 1.0 + 0.07 * minf(maxf(anim.at, 0.0), 10.0)
@@ -2080,8 +2176,10 @@ func _process(delta: float) -> void:
 	update_layout(delta, at, animating)
 	board.update_frame(at, animating, now / 1000.0)
 	overlay.queue_redraw()
+	pause_btn.visible = animating and not paused and not title.visible
 	if anim != null and at > anim.end:
 		anim = null
+		set_paused(false)
 		end_stage()
 
 # 지금 연쇄가 일어나는 곳들의 가운데 (카메라가 따라갈 곳)
@@ -2969,6 +3067,7 @@ func build_ui() -> void:
 	mk_btn("닫기", func(): help.visible = false, hv)
 	build_title()
 	build_curtain()
+	build_pause()
 	ui_root.move_child(title, modal.get_index())   # 설명·개발자 창이 처음 화면 위에 뜨도록
 
 # ----- 오른쪽 메뉴 -----
@@ -3136,6 +3235,33 @@ func build_side() -> void:
 		ui())
 	tool_btns.mute = toggle_row(c3, "소리", func():
 		sfx.mute = not sfx.mute
+		write_save()
+		ui())
+	var vr := HBoxContainer.new()
+	c3.add_child(vr)
+	var vl := Label.new()
+	vl.text = "음량"
+	vl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vl.add_theme_color_override("font_color", INK)
+	vr.add_child(vl)
+	var sl := HSlider.new()
+	sl.min_value = 0
+	sl.max_value = 10
+	sl.step = 1
+	sl.value = round(volume * 10)
+	sl.custom_minimum_size = Vector2(80, 16)
+	sl.focus_mode = Control.FOCUS_NONE
+	sl.value_changed.connect(func(v):
+		volume = v / 10.0
+		apply_volume()
+		sfx.beep(520, 0.05, "square", 0.05))
+	sl.drag_ended.connect(func(_c): write_save())
+	vr.add_child(sl)
+	tool_btns.vol = sl
+	tool_btns.vib = toggle_row(c3, "진동", func():
+		vib_on = not vib_on
+		write_save()
+		buzz(30, 0.6)
 		ui())
 	var c4 := card(sv, "이번 판")
 	tool_btns.retry = wide_btn("다시 하기 (체력 -1)", func():
@@ -3727,6 +3853,8 @@ func ui() -> void:
 	set_pill(tool_btns.prev, prev)
 	set_pill(tool_btns.follow, follow)
 	set_pill(tool_btns.mute, not sfx.mute)
+	set_pill(tool_btns.vib, vib_on)
+	tool_btns.vol.set_value_no_signal(round(volume * 10))
 	set_pill(tool_btns.pixel, pixel)
 	tool_btns.sol.text = "정답 숨기기" if show_sol else "정답 보기 (테스트용)"
 	tool_btns.retry.text = "다시 하기" if mode == "stage" else "다시 하기 (체력 -1)"
