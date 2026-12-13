@@ -103,6 +103,11 @@ var chip_grid: GridContainer    # 나머지 칩은 두 칸씩
 var msg: Label
 var dock: PanelContainer
 var hand_box: GridContainer
+const HAND_SLOTS := 6   # 아래 줄 블럭 칸 수 (넘치면 ◀ ▶ 로 넘김). 도전 모드는 체력·코인 칸 때문에 5칸
+var hand_off := 0
+var hand_prev: Button
+var hand_next: Button
+var push_shine: Control
 var dir_btn: Button
 var view_btn: Button
 var push_btn: Button
@@ -2033,6 +2038,10 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	msg.position = Vector2((vp.x - msg.size.x) / 2.0, 3)
 	# 결과 창: 오른쪽에 세로로 (아래 줄 위)
 	push_btn.disabled = phase != "place"
+	var pr := push_ready()
+	push_btn.self_modulate = Color(1, 1, 1) * (1.0 + (0.18 * (0.5 + 0.5 * sin(clock / 260.0)) if pr else 0.0))
+	push_btn.self_modulate.a = 1.0
+	push_shine.queue_redraw()
 	res_panel.size = Vector2(LEFT_W - 8, 0)
 	res_panel.position = Vector2(vp.x - res_panel.size.x - 4, maxf(4.0, vp.y - dh - res_panel.size.y - 4))
 	cam_btn.disabled = cam_man == null   # 카메라를 직접 움직였을 때만 밝아짐
@@ -2549,7 +2558,7 @@ func pix_box(pal: Array, pad := Vector2(5, 2)) -> StyleBoxTexture:
 # 작은 도트 아이콘 (글자 그림 → 그림). 글자마다 색이 정해져 있음
 const ICON_PAL := {o = "#140c08", r = "#e8323c", w = "#ffb3b3", y = "#f5c542", l = "#fff1a8", d = "#c98a1a",
 	b = "#b5702f", h = "#e0a066", g = "#ff8fb1", p = "#ffd0de", k = "#3b1a14", f = "#e8323c", s = "#8a8f9c",
-	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#c9b28f"}
+	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#c9b28f", u = "#8a5a12"}
 const ICONS := {
 	# 부적 아이콘 (9x9)
 	r_recycle = ["....o....", "...ono...", "..onnno..", "oooonoooo", "ommmnmmmo", "ommmmmmmo", "ommmmmmmo", "ooooooooo"],
@@ -2558,6 +2567,8 @@ const ICONS := {
 	r_vital = ["...ooo...", "...owo...", "...oro...", "ooooroooo", "orrrrrrro", "ooooroooo", "...oro...", "...oro...", "...ooo..."],
 	r_shock = ["....ooo..", "...oyyo..", "..oyyo...", ".oyyyoo..", "ooooyyo..", "...oyo...", "..oyo....", ".oyo.....", ".oo......"],
 	r_coin = ["..o.o.o..", "...ooo...", "..obbbo..", ".obhhhbo.", "obhhyhhbo", "obhyyyhbo", "obhhyhhbo", ".obbbbbo.", "..ooooo.."],
+	# 아래 줄용 금화: 앞면(밝은 테두리·가운데 홈) + 아래 두께(어두운 옆면) → 동전으로 보이게
+	coin2 = ["...ooooooo...", "..ollllllyo..", ".ollyyyyyydo.", "olyyyydyyyydo", "olyyyydyyyydo", "olyyyydyyyydo", "olyyyydyyyddo", "oddyyyyyyddud", "ouddddddddduo", ".ouuuuuuuuuo.", "..ooooooooo.."],
 	heart = [".ooo.ooo.", "owwrorrro", "owrrrrrro", "orrrrrrro", ".orrrrro.", "..orrro..", "...oro...", "....o...."],
 	coin = ["..ooooo..", ".oyyyyyo.", "oyllyyydo", "oylyyyydo", "oylyyyydo", "oyyyyyddo", "oydddddo.", ".ooooooo."],
 	chest = [".ooooooooo.", "obhhhhhhhbo", "obbbbbbbbbo", "ooooooooooo", "obbbbybbbbo", "obbbbobbbbo", "obbbbbbbbbo", "ooooooooooo"],
@@ -2686,15 +2697,25 @@ func build_ui() -> void:
 	var col := HBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
 	dock.add_child(col)
-	var sc := ScrollContainer.new()
-	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	col.add_child(sc)
+	# 블럭 칸: 6칸 고정. 종류가 더 많으면 양쪽 ◀ ▶ 로 한 칸씩 넘김
+	var hrow := HBoxContainer.new()
+	hrow.add_theme_constant_override("separation", 2)
+	col.add_child(hrow)
+	hand_prev = mk_btn("◀", func():
+		hand_off -= 1
+		ui(), hrow)
+	hand_prev.custom_minimum_size = Vector2(14, 34)
 	hand_box = GridContainer.new()
-	hand_box.columns = 32   # 한 줄로 옆으로 늘어섬
+	hand_box.columns = HAND_SLOTS
 	hand_box.add_theme_constant_override("h_separation", 2)
-	sc.add_child(hand_box)
+	hrow.add_child(hand_box)
+	hand_next = mk_btn("▶", func():
+		hand_off += 1
+		ui(), hrow)
+	hand_next.custom_minimum_size = Vector2(14, 34)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(gap)
 	chip_grid = GridContainer.new()
 	chip_grid.columns = 4
 	chip_grid.add_theme_constant_override("h_separation", 2)
@@ -2717,6 +2738,19 @@ func build_ui() -> void:
 	cam_btn.tooltip_text = "시점 초기화"
 	push_btn = mk_btn("PUSH", try_push, col)
 	push_btn.custom_minimum_size = Vector2(90, 32)
+	# PUSH 돋보이기: 밀 준비가 되면 숨 쉬듯 밝아지고, 빛줄기가 주기적으로 훑고 지나감
+	push_btn.clip_contents = true
+	push_shine = Control.new()
+	push_shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	push_shine.set_anchors_preset(Control.PRESET_FULL_RECT)
+	push_shine.draw.connect(func():
+		var q := fmod(clock / 1600.0, 1.0)
+		if push_btn.disabled or not push_ready() or q > 0.45:
+			return
+		var x := lerpf(-30.0, push_btn.size.x + 10.0, q / 0.45)
+		var hgt := push_btn.size.y
+		push_shine.draw_colored_polygon(PackedVector2Array([Vector2(x + 8, 2), Vector2(x + 18, 2), Vector2(x + 10, hgt - 2), Vector2(x, hgt - 2)]), Color(1, 1, 0.9, 0.55)))
+	push_btn.add_child(push_shine)
 	push_btn.add_theme_font_override("font", font_bold)
 	push_btn.add_theme_font_size_override("font_size", 24)
 	push_btn.add_theme_stylebox_override("normal", pix_box(GOLD))
@@ -3237,6 +3271,15 @@ func capsule_tex(c: Color, n := 28) -> ImageTexture:
 	_tex[k] = t
 	return t
 
+# 밀기 칸에 도미노가 하나라도 서 있으면 밀 준비 완료 (PUSH 빛나기)
+func push_ready() -> bool:
+	if map.is_empty() or phase != "place":
+		return false
+	for d in map.doms:
+		if not d.get("fell", false) and map.cells[d.y * map.W + d.x].push:
+			return true
+	return false
+
 func groups() -> Array:
 	var g := []
 	for p in hand:
@@ -3263,7 +3306,7 @@ func ui() -> void:
 		chips[0].tooltip_text = "별 3개 목표: 이 개수 이하로 전멸"
 		coin_chip = side_btn
 	else:
-		chips = [chip_big("heart", hp_bar(true)), chip_big("coin", null, str(coins))]
+		chips = [chip_big("heart", hp_bar(true)), chip_big("coin2", null, str(coins))]
 		chips[0].tooltip_text = "체력"
 		chips[1].tooltip_text = "코인"
 		coin_chip = chips[1]
@@ -3274,14 +3317,25 @@ func ui() -> void:
 		sel_key = g[0].k if g.size() > 0 else ""
 	for c in hand_box.get_children():
 		c.queue_free()
-	if g.is_empty():
-		var l := Label.new()
-		l.text = "가방 비어 있음"
-		l.custom_minimum_size = Vector2(0, 34)
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.add_theme_color_override("font_color", Color("#9c8b74"))
-		hand_box.add_child(l)
-	for x in g:
+	# 6칸 고정: 넘치면 ◀ ▶ (고른 블럭이 칸 밖이면 그쪽으로 맞춤), 모자라면 빈 칸
+	var slots := HAND_SLOTS if mode == "stage" else HAND_SLOTS - 1
+	hand_box.columns = slots
+	var many := g.size() > slots
+	hand_off = clampi(hand_off, 0, maxi(0, g.size() - slots))
+	hand_prev.visible = many
+	hand_next.visible = many
+	hand_prev.disabled = hand_off == 0
+	hand_next.disabled = hand_off >= g.size() - slots
+	for i in slots:
+		var j := i + hand_off
+		if j >= g.size():
+			var e := Panel.new()
+			e.custom_minimum_size = Vector2(30, 34)
+			e.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			e.add_theme_stylebox_override("panel", pix_box(WSLAB_D, Vector2.ZERO))
+			hand_box.add_child(e)
+			continue
+		var x = g[j]
 		var b := piece_tile(x.p, x.n, x.k == sel_key)
 		var key: String = x.k
 		b.pressed.connect(func():
