@@ -1408,6 +1408,22 @@ func refresh_themes() -> void:
 		v.add_theme_constant_override("separation", 6)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pc.add_child(v)
+		# 테마 그림 (도트 10x12를 3배): 열린 테마는 밝게, 잠긴 테마는 어둡게 + 자물쇠
+		var art := Control.new()
+		art.custom_minimum_size = Vector2(40, 48)
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := TextureRect.new()
+		ic.texture = icon_x("th_" + th, 4)
+		ic.modulate = Color.WHITE if open else Color(0.45, 0.43, 0.48)
+		art.add_child(ic)
+		if not open:
+			var lk := TextureRect.new()
+			lk.texture = icon_x("lock", 2)
+			lk.position = Vector2(24, 30)   # 오른쪽 아래 구석에 작게
+			art.add_child(lk)
+		var ac := CenterContainer.new()
+		ac.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ac.add_child(art)
 		var lines := [["연습" if th == "tutorial" else "테마 %d" % k, Color("#9c8b74")], [Rules.TNAME[th], col], [TDESC[th], Color("#e4cfa3") if open else Color("#6e6874")]]
 		if open:
 			lines.append(["★ %d/%d" % [got, ls.size() * 3], Color("#ffd23f")])
@@ -1423,6 +1439,8 @@ func refresh_themes() -> void:
 				l.add_theme_font_override("font", font_big)
 				l.add_theme_font_size_override("font_size", 22 if l.text.length() <= 2 else 15)
 			v.add_child(l)
+			if j == 0:
+				v.add_child(ac)
 	themes_hint.text = ""
 
 # =====================================================================
@@ -3451,8 +3469,16 @@ func pix_box(pal: Array, pad := Vector2(5, 2)) -> StyleBoxTexture:
 # 작은 도트 아이콘 (글자 그림 → 그림). 글자마다 색이 정해져 있음
 const ICON_PAL := {o = "#140c08", r = "#e8323c", w = "#ffb3b3", y = "#f5c542", l = "#fff1a8", d = "#c98a1a",
 	b = "#b5702f", h = "#e0a066", g = "#ff8fb1", p = "#ffd0de", k = "#3b1a14", f = "#e8323c", s = "#8a8f9c",
-	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#c9b28f", u = "#8a5a12", v = "#3e3644"}
+	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#c9b28f", u = "#8a5a12", v = "#3e3644",
+	c = "#3aa0ff", a = "#9fe0ff", z = "#efe6d2"}
 const ICONS := {
+	th_tutorial = ["..oooooo..", "..ozzzzo..", "..ozszzo..", "..ozzzzo..", "..ozzszo..", "..oooooo..", "..ozzzzo..", "..ozszzo..", "..ozzzzo..", "..ozzszo..", "..ozzzzo..", "..oooooo.."],
+	th_normal = ["..oooooo..", ".obbbbbbo.", ".obhhhhbo.", ".obhbbhbo.", ".obhbbhbo.", ".obhhhhbo.", ".obbbbyyo.", ".obhhhhbo.", ".obhbbhbo.", ".obhhhhbo.", ".obbbbbbo.", "oooooooooo"],
+	th_pond = ["....oo....", "...oaao...", "...oaco...", "..oaccco..", "..occcco..", ".oaccccco.", ".occcccco.", ".oaccccco.", ".occcccco.", "..occcco..", "...oooo...", ".........."],
+	th_elec = ["....ooooo.", "...olllo..", "..olllo...", ".olllooooo", ".oyyyyyyo.", "..oooyyo..", "....oyo...", "...oyo....", "..oyo.....", "..oo......", "..........", ".........."],
+	th_lava = ["....o.....", "...oeo....", "..oeeo....", "..oeeeo.o.", ".oeeyeeoeo", ".oeyyyeeeo", ".oeyllyeeo", ".oeylllyeo", ".oeyllyeo.", "..oeyyeo..", "...oooo...", ".........."],
+	th_mix = ["...oooo...", "..oeeeeo..", "..oeyyeo..", "..oeeeeo..", "...oooo...", "..........", "oooo..oooo", "occo..oyyo", "oaco..olyo", "occo..oyyo", "oooo..oooo", ".........."],
+	lock = ["...oooo...", "..os..so..", "..os..so..", "..os..so..", ".oooooooo.", ".oyyyyyyo.", ".oyyooyyo.", ".oyyooyyo.", ".oyyyyyyo.", ".oooooooo."],
 	play = ["kk.....", "kkkk...", "kkkkkk.", "kkkkkkk", "kkkkkk.", "kkkk...", "kk....."],
 	book = ["ooooooooo", "okeeeeeeo", "okeyyyyeo", "okeeeeeeo", "okeyyyyeo", "okeeeeeeo", "okeeeeeeo", "ooooooooo", ".olllllll", ".oooooooo"],
 	gear = ["...ll...", ".l.ll.l.", "..llll..", "llloolll", "llloolll", "..llll..", ".l.ll.l.", "...ll..."],
@@ -3511,6 +3537,16 @@ func menu_btn(t: String, wood: bool, cb: Callable, parent: Node) -> Button:
 		b.add_theme_constant_override("shadow_offset_x", 1)
 		b.add_theme_constant_override("shadow_offset_y", 1)
 	return b
+
+func icon_x(name: String, k: int) -> ImageTexture:
+	var key := "iconx%d%s" % [k, name]
+	if _tex.has(key):
+		return _tex[key]
+	var img := icon_tex(name).get_image()
+	img.resize(img.get_width() * k, img.get_height() * k, Image.INTERPOLATE_NEAREST)
+	var t := ImageTexture.create_from_image(img)
+	_tex[key] = t
+	return t
 
 func icon_big(name: String) -> ImageTexture:
 	var key := "icon2" + name
