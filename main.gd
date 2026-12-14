@@ -1900,6 +1900,7 @@ func build_settings() -> void:
 	icon_btn("close", func(): settings.visible = false, head)
 	# 언어: 두 칸 중 고른 쪽이 금색
 	var lr := set_row(v, "언어 / Language")
+	lr.visible = false   # 번역표 만들기 전까지 숨김 (사용자 결정)
 	for k in [["ko", "한국어"], ["en", "English"]]:
 		var b := mk_btn(k[1], func():
 			lang = k[0]
