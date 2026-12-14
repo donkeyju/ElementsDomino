@@ -1775,7 +1775,7 @@ var guide: Control
 var guide_pages := []
 var guide_tabs := []
 
-# ----- 시작 화면 움직임 (시안 1·3·4) -----
+# ----- 시작 화면 움직임: 원소 입자 + 제목 빛줄기·글자 툭 -----
 var title_fx: Control
 var title_letters := []      # 줄마다 글자 Label 목록
 var title_tip_t := 4000.0    # 다음 글자 넘어지기 시각 (clock 기준)
@@ -1814,39 +1814,9 @@ func update_title_fx() -> void:
 		tw.tween_interval(0.35)
 		tw.tween_property(l, "rotation", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-# 1) 바닥의 작은 도미노 줄 + 3) 떠오르는 불씨·물방울·전기 불꽃
-const TFX_DOM_X := 384.0     # 첫 도미노 바닥 왼쪽 (480x270 좌표, 그림 속 오른쪽 아래 빈 바닥)
-const TFX_DOM_Y := 258.0
-const TFX_N := 6
-const TFX_GAP := 14.0
-const TFX_CYCLE := 7.0       # 한 번 쓰러지고 다시 서는 데 걸리는 초
-
+# 떠오르는 불씨·물방울·전기 불꽃 (도미노 줄 시안은 사용자 요청으로 뺌)
 func draw_title_fx() -> void:
 	var t := clock / 1000.0
-	# --- 1) 도미노 줄 ---
-	var ct := fmod(t, TFX_CYCLE)
-	for i in TFX_N:
-		var start := 1.0 + i * 0.14
-		var a := 0.0
-		var lim := 1.15 if i == TFX_N - 1 else 0.95   # 앞 도미노에 기대는 각도 (마지막은 바닥까지)
-		if ct > start:
-			a = minf((ct - start) / 0.22, 1.0)
-			a = a * a * lim
-		var back := 5.2 + (TFX_N - 1 - i) * 0.06      # 다시 서기: 뒤쪽부터 차례로 통
-		if ct > back:
-			a *= maxf(0.0, 1.0 - (ct - back) / 0.18)
-		var base := Vector2(TFX_DOM_X + i * TFX_GAP + 10, TFX_DOM_Y)
-		# 바닥 그림자
-		title_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		title_fx.draw_rect(Rect2(base.x - 10, base.y - 1, 12 + a * 12, 3), Color(0, 0, 0, 0.35))
-		title_fx.draw_set_transform(base, a, Vector2.ONE)
-		title_fx.draw_rect(Rect2(-10, -22, 10, 22), Color("#1c1414"))      # 테두리
-		title_fx.draw_rect(Rect2(-9, -21, 8, 20), Color("#a8988c"))        # 앞면
-		title_fx.draw_rect(Rect2(-9, -21, 8, 3), Color("#c9bbae"))         # 윗면 밝게
-		title_fx.draw_rect(Rect2(-3, -18, 2, 17), Color("#857669"))        # 오른쪽 그늘
-		title_fx.draw_rect(Rect2(-9, -2, 8, 1), Color("#6e6158"))          # 아래 그늘
-		title_fx.draw_rect(Rect2(-6, -12, 2, 2), Color("#4f4540"))         # 가운데 점
-	title_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# --- 3) 떠오르는 입자: 그림 속 모닥불·용암 / 전기 기둥 / 연못에서 [x범위, 시작 y, 오를 높이, 색들] ---
 	var src := [
 		[Vector2(350, 400), 140.0, 80.0, [Color("#ff7a2f"), Color("#ffb347"), Color("#ffe07a")]],   # 모닥불
@@ -2197,7 +2167,7 @@ func build_title() -> void:
 	bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_box.add_child(bg)
-	# 시작 화면 움직임 (시안): 바닥의 작은 도미노 줄 + 떠오르는 속성 입자. 그림은 그대로 두고 위에 얹음
+	# 시작 화면 움직임: 떠오르는 속성 입자. 그림은 그대로 두고 위에 얹음
 	title_fx = Control.new()
 	title_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
 	title_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
