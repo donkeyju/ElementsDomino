@@ -4365,7 +4365,7 @@ func result_card(d: Dictionary, btns: Array) -> void:
 		var b := menu_btn(btns[i][0], i > 0, func():
 			res_panel.visible = false
 			btns[i][1].call(), parent)
-		b.custom_minimum_size = Vector2(0, 30 if i == 0 else 26)   # 글씨 크기는 모든 버튼 같게 (사용자 요청), 첫 버튼만 금판
+		b.custom_minimum_size = Vector2(0, 28)   # 글씨 크기·칸 크기 모든 버튼 같게 (사용자 요청), 첫 버튼만 금판
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	res_panel.visible = true
 
