@@ -1775,6 +1775,104 @@ var guide: Control
 var guide_pages := []
 var guide_tabs := []
 
+# ----- 시작 화면 움직임 (시안 1·3·4) -----
+var title_fx: Control
+var title_letters := []      # 줄마다 글자 Label 목록
+var title_tip_t := 4000.0    # 다음 글자 넘어지기 시각 (clock 기준)
+
+# 4) 제목 빛줄기: 5초마다 비스듬한 빛 두 줄이 왼쪽에서 오른쪽으로 지나감 (그림자는 그대로)
+const TITLE_SHINE := """
+shader_type canvas_item;
+varying vec2 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy; }
+void fragment() {
+	vec4 c = texture(TEXTURE, UV) * COLOR;
+	float x = floor(wp.x + wp.y * 0.7);
+	float p = mod(TIME, 5.0) * 160.0 - 40.0;
+	float d = x - p;
+	bool band = (d > 0.0 && d < 6.0) || (d > 9.0 && d < 11.0);
+	if (band && c.a > 0.5 && c.r > 0.6) {
+		c.rgb = mix(c.rgb, vec3(1.0, 0.98, 0.86), 0.8);
+	}
+	COLOR = c;
+}
+"""
+
+func update_title_fx() -> void:
+	if title_fx == null or not menu_box.visible:
+		return
+	title_fx.queue_redraw()
+	# 가끔 제목 글자 하나가 오른쪽 글자 쪽으로 툭 기울었다가 통 돌아옴 (도미노처럼)
+	if clock > title_tip_t and title_letters.size() > 0:
+		title_tip_t = clock + randf_range(4500.0, 7500.0)
+		var line: Array = title_letters[randi() % title_letters.size()]
+		var l: Label = line[randi() % (line.size() - 1)]
+		l.pivot_offset = Vector2(l.size.x - 2, l.size.y - 8)
+		var tw := l.create_tween()
+		tw.tween_property(l, "rotation", 0.32, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func(): sfx.play("domino", -16.0, 1.4))
+		tw.tween_interval(0.35)
+		tw.tween_property(l, "rotation", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+# 1) 바닥의 작은 도미노 줄 + 3) 떠오르는 불씨·물방울·전기 불꽃
+const TFX_DOM_X := 384.0     # 첫 도미노 바닥 왼쪽 (480x270 좌표, 그림 속 오른쪽 아래 빈 바닥)
+const TFX_DOM_Y := 258.0
+const TFX_N := 6
+const TFX_GAP := 14.0
+const TFX_CYCLE := 7.0       # 한 번 쓰러지고 다시 서는 데 걸리는 초
+
+func draw_title_fx() -> void:
+	var t := clock / 1000.0
+	# --- 1) 도미노 줄 ---
+	var ct := fmod(t, TFX_CYCLE)
+	for i in TFX_N:
+		var start := 1.0 + i * 0.14
+		var a := 0.0
+		var lim := 1.15 if i == TFX_N - 1 else 0.95   # 앞 도미노에 기대는 각도 (마지막은 바닥까지)
+		if ct > start:
+			a = minf((ct - start) / 0.22, 1.0)
+			a = a * a * lim
+		var back := 5.2 + (TFX_N - 1 - i) * 0.06      # 다시 서기: 뒤쪽부터 차례로 통
+		if ct > back:
+			a *= maxf(0.0, 1.0 - (ct - back) / 0.18)
+		var base := Vector2(TFX_DOM_X + i * TFX_GAP + 10, TFX_DOM_Y)
+		# 바닥 그림자
+		title_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		title_fx.draw_rect(Rect2(base.x - 10, base.y - 1, 12 + a * 12, 3), Color(0, 0, 0, 0.35))
+		title_fx.draw_set_transform(base, a, Vector2.ONE)
+		title_fx.draw_rect(Rect2(-10, -22, 10, 22), Color("#1c1414"))      # 테두리
+		title_fx.draw_rect(Rect2(-9, -21, 8, 20), Color("#a8988c"))        # 앞면
+		title_fx.draw_rect(Rect2(-9, -21, 8, 3), Color("#c9bbae"))         # 윗면 밝게
+		title_fx.draw_rect(Rect2(-3, -18, 2, 17), Color("#857669"))        # 오른쪽 그늘
+		title_fx.draw_rect(Rect2(-9, -2, 8, 1), Color("#6e6158"))          # 아래 그늘
+		title_fx.draw_rect(Rect2(-6, -12, 2, 2), Color("#4f4540"))         # 가운데 점
+	title_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# --- 3) 떠오르는 입자: 그림 속 모닥불·용암 / 전기 기둥 / 연못에서 [x범위, 시작 y, 오를 높이, 색들] ---
+	var src := [
+		[Vector2(350, 400), 140.0, 80.0, [Color("#ff7a2f"), Color("#ffb347"), Color("#ffe07a")]],   # 모닥불
+		[Vector2(400, 470), 175.0, 70.0, [Color("#ff5a1f"), Color("#ff9a3c"), Color("#ffd06a")]],   # 용암
+		[Vector2(165, 315), 115.0, 45.0, [Color("#ffe14d"), Color("#fff6a8"), Color("#9fe0ff")]],   # 전기 기둥 사이
+		[Vector2(8, 75), 185.0, 60.0, [Color("#7fd0f5"), Color("#bfeaff"), Color("#4fb6ff")]],      # 연못
+	]
+	for si in src.size():
+		var sx: Vector2 = src[si][0]
+		var sy: float = src[si][1]
+		var rise: float = src[si][2]
+		var cols: Array = src[si][3]
+		for k in 10:
+			var sd := si * 31 + k * 7
+			var life := 2.8 + fmod(sd * 0.37, 1.8)
+			var ph := fmod(t + sd * 0.61, life) / life        # 0 → 1
+			var x := sx.x + fmod(sd * 53.7, sx.y - sx.x) + sin((t + sd) * 1.7) * 3.0
+			var y := sy - ph * rise
+			var al := minf(1.0, sin(ph * PI) * 1.6)
+			if si == 2 and fmod(t * 9.0 + sd, 3.0) < 1.2:
+				al *= 0.15                                         # 전기는 깜빡깜빡
+			var c: Color = cols[sd % cols.size()]
+			c.a = al
+			var sz := 2.0 if (sd % 4) != 0 else 3.0
+			title_fx.draw_rect(Rect2(roundf(x), roundf(y), sz, sz), c)
+
 func open_guide() -> void:
 	if guide == null:
 		build_guide()
@@ -2099,6 +2197,12 @@ func build_title() -> void:
 	bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_box.add_child(bg)
+	# 시작 화면 움직임 (시안): 바닥의 작은 도미노 줄 + 떠오르는 속성 입자. 그림은 그대로 두고 위에 얹음
+	title_fx = Control.new()
+	title_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_fx.draw.connect(draw_title_fx)
+	menu_box.add_child(title_fx)
 	# 왼쪽 반투명 띠: 왼쪽 끝은 어둡고 오른쪽으로 갈수록 투명해져서 배경 그림이 그대로 보임
 	var grad := Gradient.new()
 	grad.set_color(0, Color(0.05, 0.03, 0.07, 0.88))
@@ -2124,21 +2228,33 @@ func build_title() -> void:
 	mv.alignment = BoxContainer.ALIGNMENT_CENTER
 	mv.add_theme_constant_override("separation", 6)
 	menu_box.add_child(mv)
+	var shine := ShaderMaterial.new()
+	shine.shader = Shader.new()
+	shine.shader.code = TITLE_SHINE
 	for line in ["Elements", "Domino"]:
-		var t := yellow(line)
-		t.add_theme_font_override("font", font_bold)   # 제목도 갈무리11 굵게 (글꼴 통일, 12px 배수)
-		t.add_theme_font_size_override("font_size", 36)
-		t.add_theme_color_override("font_shadow_color", Color("#1c1009"))
-		t.add_theme_constant_override("shadow_offset_x", 2)
-		t.add_theme_constant_override("shadow_offset_y", 2)
-		t.add_theme_constant_override("line_spacing", -6)
-		t.mouse_filter = Control.MOUSE_FILTER_STOP   # 제목을 10번 누르면 개발자 버튼이 나타남 (숨은 기능)
-		t.gui_input.connect(func(ev):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 0)
+		row.mouse_filter = Control.MOUSE_FILTER_STOP   # 제목을 10번 누르면 개발자 버튼이 나타남 (숨은 기능)
+		row.gui_input.connect(func(ev):
 			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
 				dev_taps += 1
 				if dev_taps >= 10:
 					unlock_dev())
-		mv.add_child(t)
+		mv.add_child(row)
+		var letters := []
+		for ch in line:
+			var t := yellow(ch)
+			t.add_theme_font_override("font", font_bold)   # 제목도 갈무리11 굵게 (글꼴 통일, 12px 배수)
+			t.add_theme_font_size_override("font_size", 36)
+			t.add_theme_color_override("font_shadow_color", Color("#1c1009"))
+			t.add_theme_constant_override("shadow_offset_x", 2)
+			t.add_theme_constant_override("shadow_offset_y", 2)
+			t.add_theme_constant_override("line_spacing", -6)
+			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			t.material = shine
+			row.add_child(t)
+			letters.append(t)
+		title_letters.append(letters)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 6)
 	mv.add_child(gap)
@@ -2461,6 +2577,7 @@ func _process(delta: float) -> void:
 	update_curtain()
 	update_logo()
 	update_guide_clips()
+	update_title_fx()
 	# 배경음악: 로고 화면엔 없음, 메뉴 화면은 메뉴 곡, 판 위에선 게임 곡
 	sfx.music("" if (logo_layer != null and not logo_left) else ("menu" if title.visible else "game"))
 	if map.is_empty():
