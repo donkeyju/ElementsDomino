@@ -2353,15 +2353,15 @@ func build_title() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 6)
 	mv.add_child(gap)
-	# 메인 버튼: PUSH 버튼처럼 두께 있는 판 + 모서리 징 + 왼쪽 도트 아이콘. Game Start는 금판에 빛이 지나감
-	var gs := menu_btn("Game Start", "play", false, func(): go(func(): show_screen("intro"), "box"), mv)
+	# 메인 버튼: PUSH 버튼처럼 두께 있는 판 + 모서리 징. Game Start는 금판에 빛이 지나감
+	var gs := menu_btn("Game Start", false, func(): go(func(): show_screen("intro"), "box"), mv)
 	gs.custom_minimum_size = Vector2(0, 38)
 	var gshine := ShaderMaterial.new()
 	gshine.shader = Shader.new()
 	gshine.shader.code = TITLE_SHINE
 	gs.material = gshine
-	menu_btn("게임 가이드", "book", true, open_guide, mv)
-	menu_btn("설정", "gear", true, open_settings, mv)
+	menu_btn("게임 가이드", true, open_guide, mv)
+	menu_btn("설정", true, open_settings, mv)
 	dev_btn = mk_btn("개발자", open_dev, mv)
 	dev_btn.custom_minimum_size = Vector2(0, 28)
 	dev_btn.visible = false
@@ -3493,8 +3493,8 @@ func icon_tex(name: String) -> ImageTexture:
 	return t
 
 # 아이콘 2배 크기 (버튼용)
-# 시작 화면 큰 버튼: 금판(gold) 또는 나무판(wood) + 왼쪽 아이콘
-func menu_btn(t: String, icon: String, wood: bool, cb: Callable, parent: Node) -> Button:
+# 시작 화면 큰 버튼: 금판(gold) 또는 나무판(wood) (아이콘은 사용자 요청으로 뺌)
+func menu_btn(t: String, wood: bool, cb: Callable, parent: Node) -> Button:
 	var b := mk_btn(t, cb, parent)
 	b.custom_minimum_size = Vector2(0, 34)
 	b.add_theme_stylebox_override("normal", push_box(4, false, wood))
@@ -3507,11 +3507,6 @@ func menu_btn(t: String, icon: String, wood: bool, cb: Callable, parent: Node) -
 		b.add_theme_color_override("font_shadow_color", Color("#3b1a0a"))
 		b.add_theme_constant_override("shadow_offset_x", 1)
 		b.add_theme_constant_override("shadow_offset_y", 1)
-	b.icon = icon_big(icon)
-	b.add_theme_constant_override("icon_max_width", 0)
-	b.expand_icon = false
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.add_theme_constant_override("h_separation", -18)   # 아이콘은 왼쪽 끝, 글씨는 가운데
 	return b
 
 func icon_big(name: String) -> ImageTexture:
