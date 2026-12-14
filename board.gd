@@ -657,7 +657,7 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 			var q := 0.09 if not fixed else 0.08
 			box(tilt, Vector3(0.01, q, q), Vector3(-T / 2 + side * (T / 2 + 0.003), h * dpt.y, dpt.x * Wd / 0.6), dc)
 	if p.get("skin", 0) > 0 and ghost_alpha >= 1.0:
-		add_skin4(tilt, int(p.skin), p.el, T, h, Wd)
+		add_skin3(tilt, int(p.skin), p.el, T, h, Wd)
 	parent.add_child(pivot)
 	return pivot
 
@@ -675,7 +675,7 @@ func skin_mat(key: String) -> StandardMaterial3D:
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	sm.alpha_scissor_threshold = 0.5
-	sm.albedo_color = Color(0.95, 0.95, 0.95)
+	sm.albedo_color = Color.WHITE
 	_skin_mats[key] = sm
 	return sm
 
@@ -694,9 +694,29 @@ func add_skin3(tilt: Node3D, tier: int, el: String, T: float, h: float, Wd: floa
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		tilt.add_child(q)
 		qs.append(q)
+	# 옆면 두 개(두께 쪽)와 윗면에도 같은 단계 그림 → 어느 쪽에서 봐도 꾸밈이 보임
+	var t := 2 if final else 1
+	for sd in [1, -1]:
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(T, h)
+		q.mesh = qm
+		q.material_override = skin_mat("%s_%d_side" % [e, t])
+		q.rotation.y = 0.0 if sd > 0 else PI
+		q.position = Vector3(-T / 2, h / 2, sd * (Wd / 2 + 0.006))
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tilt.add_child(q)
+	var tq := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(Wd, T)
+	tq.mesh = pm
+	tq.material_override = skin_mat("%s_%d_top" % [e, t])
+	tq.rotation.y = PI / 2
+	tq.position = Vector3(-T / 2, h + 0.006, 0)
+	tq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tilt.add_child(tq)
 	if final:
-		# 윗면 금 띠 + 속성 기운 그림 3장을 번갈아 (초당 8장)
-		sbox(tilt, Vector3(T + 0.02, 0.03, Wd + 0.02), Vector3(-T / 2, h + 0.01, 0), Color("#c9963a"))
+		# 속성 기운 그림 3장을 번갈아 (초당 8장)
 		var ph := randi() % 3
 		var tw := create_tween().bind_node(tilt).set_loops()
 		tw.tween_method(func(u: float):
