@@ -832,6 +832,9 @@ func back_pressed() -> void:
 	if guide and guide.visible:
 		guide.visible = false
 		return
+	if settings and settings.visible:
+		settings.visible = false
+		return
 	if final_box and final_box.visible:
 		return
 	if title.visible:
@@ -1867,6 +1870,104 @@ func draw_title_fx() -> void:
 			var sz := 2.0 if (sd % 4) != 0 else 3.0
 			title_fx.draw_rect(Rect2(roundf(x), roundf(y), sz, sz), c)
 
+# ----- 설정 창 (시작 화면에서 엶): 언어 · 음량 · 배경음악 · 효과음 · 진동 -----
+# 언어는 시안: 처음 켤 땐 폰 언어(한국어면 한국어, 아니면 English)로 자동, 여기서 바꿈. 번역은 아직 없음
+var settings: Control
+var lang := "ko"
+
+func open_settings() -> void:
+	if settings == null:
+		build_settings()
+	refresh_settings()
+	settings.visible = true
+
+var set_btns := {}
+
+func build_settings() -> void:
+	settings = dim_layer()
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(12, 8)))
+	pc.custom_minimum_size = Vector2(250, 0)
+	settings.get_child(1).add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 7)
+	pc.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var t := shadow_label("설정", Color("#ffd23f"))
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	icon_btn("close", func(): settings.visible = false, head)
+	# 언어: 두 칸 중 고른 쪽이 금색
+	var lr := set_row(v, "언어 / Language")
+	for k in [["ko", "한국어"], ["en", "English"]]:
+		var b := mk_btn(k[1], func():
+			lang = k[0]
+			refresh_settings(), lr)
+		b.custom_minimum_size = Vector2(64, 22)
+		set_btns["lang_" + k[0]] = b
+	# 음량
+	var vr := set_row(v, "음량")
+	var sl := HSlider.new()
+	sl.min_value = 0
+	sl.max_value = 10
+	sl.step = 1
+	sl.value = round(volume * 10)
+	sl.custom_minimum_size = Vector2(131, 22)
+	sl.focus_mode = Control.FOCUS_NONE
+	sl.value_changed.connect(func(x):
+		volume = x / 10.0
+		apply_volume()
+		sfx.play("domino", -4.0, 1.2))
+	sl.drag_ended.connect(func(_c): write_save())
+	vr.add_child(sl)
+	set_btns.music = set_toggle(v, "배경음악", func():
+		sfx.music_on = not sfx.music_on
+		write_save())
+	set_btns.sound = set_toggle(v, "효과음", func():
+		sfx.mute = not sfx.mute
+		write_save())
+	set_btns.vib = set_toggle(v, "진동", func():
+		vib_on = not vib_on
+		write_save()
+		buzz(30, 0.6))
+
+func set_row(parent: Node, label: String) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 3)
+	parent.add_child(r)
+	var l := Label.new()
+	l.text = label
+	l.custom_minimum_size = Vector2(100, 0)
+	l.add_theme_color_override("font_color", Color("#e4cfa3"))
+	r.add_child(l)
+	return r
+
+func set_toggle(parent: Node, label: String, cb: Callable) -> Button:
+	var r := set_row(parent, label)
+	var b := mk_btn("", func():
+		cb.call()
+		refresh_settings(), r)
+	b.custom_minimum_size = Vector2(64, 22)
+	return b
+
+func refresh_settings() -> void:
+	for k in ["ko", "en"]:
+		var b: Button = set_btns["lang_" + k]
+		var on: bool = lang == k
+		for st in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(st, pix_box(GOLD if on else WOOD))
+		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
+			b.add_theme_color_override(fc, Color("#2a1a00") if on else Color("#f6f1e7"))
+	for k in [["music", sfx.music_on], ["sound", not sfx.mute], ["vib", vib_on]]:
+		var b: Button = set_btns[k[0]]
+		var on: bool = k[1]
+		b.text = "켜짐" if on else "꺼짐"
+		for st in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(st, pix_box(GOLD if on else WOOD))
+		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
+			b.add_theme_color_override(fc, Color("#2a1a00") if on else Color("#9c8b74"))
+
 func open_guide() -> void:
 	if guide == null:
 		build_guide()
@@ -2260,6 +2361,7 @@ func build_title() -> void:
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		gs.add_theme_color_override(k, Color("#2a1a00"))
 	mk_btn("게임 가이드", open_guide, mv).custom_minimum_size = Vector2(0, 28)
+	mk_btn("설정", open_settings, mv).custom_minimum_size = Vector2(0, 28)   # 사용자 선택: 버튼 줄에 '설정' (A안)
 	dev_btn = mk_btn("개발자", open_dev, mv)
 	dev_btn.custom_minimum_size = Vector2(0, 28)
 	dev_btn.visible = false
@@ -3869,6 +3971,15 @@ func icon_btn(kind: String, cb: Callable, parent: Node) -> Button:
 			for p in [[x0, y0, 0, 0], [x1 - 4, y0, 2, 0], [x0, y1 - 4, 0, 2], [x1 - 4, y1 - 4, 2, 2]]:
 				rects.append(Rect2(p[0], p[1] + p[3], 4, 2))      # 가로 획
 				rects.append(Rect2(p[0] + p[2], p[1], 2, 4))      # 세로 획
+		elif kind == "gear":
+			# 톱니바퀴: 가운데 구멍 난 둥근 몸통 + 톱니 8개 (2점 단위 도트)
+			for y in range(-6, 7, 2):
+				for x in range(-6, 7, 2):
+					var d := Vector2(x + 1, y + 1).length()
+					if d <= 5.5 and d > 2.5:
+						rects.append(Rect2(c.x + x, c.y + y, 2, 2))
+			for t in [Vector2(0, -8), Vector2(0, 6), Vector2(-8, 0), Vector2(6, 0), Vector2(-6, -6), Vector2(4, -6), Vector2(-6, 4), Vector2(4, 4)]:
+				rects.append(Rect2(c.x + t.x, c.y + t.y, 2, 2))
 		else:
 			for i in 8:
 				rects.append(Rect2(c.x - 4 + i, c.y - 4 + i, 2, 2))
