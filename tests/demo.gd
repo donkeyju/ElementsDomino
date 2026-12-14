@@ -17,6 +17,27 @@ func _ready() -> void:
 		if a.begins_with("--coins="):   # 코인 칸 폭 확인용
 			main.coins = int(a.split("=")[1])
 			main.ui()
+		if a.begins_with("--showcase="):   # 디자인 시안: 구조물 모아 보기 / 도미노 꾸밈 모아 보기
+			if "--v2" in OS.get_cmdline_user_args():
+				main.board.deco_v2 = true
+			var L := {th = "lava", map = [
+				"#.s...,,",
+				"##.#D#.,",
+				"........",
+				"==.^^^.%",
+				".=.^^.o.",
+				"P......."]}
+			if a.ends_with("skin"):
+				L = {th = "normal", map = [".....", ".....", ".....", ".....", "....."]}
+			main.map = Rules.parse_level(L, [])
+			main.map.sol = []
+			if a.ends_with("skin"):
+				var els := ["fire", "water", "elec"]
+				for tier in 5:
+					for j in 3:
+						main.map.doms.append({x = tier, y = j * 2, dir = 2, p = {k = "n", el = els[j], id = 900 + tier * 4 + j, skin = tier}})
+			main.title.visible = false
+			main.begin_map("")
 		if a == "--title":
 			main.show_title(true)
 
@@ -79,6 +100,11 @@ func _process(_d: float) -> void:
 			print("다음 판: ", main.stage, " 바퀴 ", main.lap(), " 체력 ", main.hp)
 			get_tree().quit()
 		return
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--showcase=") and t == 20:
+			main.get_viewport().get_texture().get_image().save_png("/tmp/shot_showcase.png")
+			get_tree().quit()
+			return
 	if t == 20:
 		main.get_viewport().get_texture().get_image().save_png("/tmp/shot_empty.png")
 	if t == 21:
