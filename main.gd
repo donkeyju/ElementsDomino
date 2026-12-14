@@ -4310,7 +4310,7 @@ func result_card(d: Dictionary, btns: Array) -> void:
 		rp.add_theme_stylebox_override("panel", pix_box(PAPER2, Vector2(6, 4)))
 		v.add_child(rp)
 		var rv := VBoxContainer.new()
-		rv.add_theme_constant_override("separation", 2)
+		rv.add_theme_constant_override("separation", 4)
 		rp.add_child(rv)
 		for rw in d.rows:
 			var r := HBoxContainer.new()
@@ -4320,7 +4320,7 @@ func result_card(d: Dictionary, btns: Array) -> void:
 			a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			r.add_child(a)
-			r.add_child(res_label(rw[1], rw[2] if rw.size() > 2 else Color("#f5c542"), 24))
+			r.add_child(res_label(rw[1], rw[2] if rw.size() > 2 else Color("#f5c542")))
 			res_timed.append([r, at, "show", ""])
 			at += 250.0
 	if d.has("coin"):
@@ -4332,10 +4332,10 @@ func result_card(d: Dictionary, btns: Array) -> void:
 		cr.add_theme_constant_override("separation", 6)
 		cp.add_child(cr)
 		var ic := TextureRect.new()
-		ic.texture = icon_big("coin2")
+		ic.texture = icon_tex("coin2")
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		cr.add_child(ic)
-		var cl := res_label("0", Color("#fff1a8"), 24)
+		var cl := res_label("0", Color("#fff1a8"))
 		cr.add_child(cl)
 		res_coin = {l = cl, total = int(d.coin), at = at, base = int(d.get("coin_from", 0))}
 		cl.text = str(res_coin.base)
