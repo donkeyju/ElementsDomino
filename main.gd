@@ -139,6 +139,7 @@ var res_timed := []   # [노드, 나타날 시각(ms), 종류 show/pop/on, 켜�
 var res_coin := {}
 var res_tab: Button
 var modal: Control
+var modal_panel: PanelContainer
 var modal_box: VBoxContainer
 var help: Control
 var font: FontFile
@@ -3589,8 +3590,8 @@ func build_ui() -> void:
 	overlay.draw.connect(_draw_overlay)
 	ui_root.add_child(overlay)
 	msg = Label.new()
-	msg.add_theme_stylebox_override("normal", pix_box(PAPER, Vector2(6, 2)))
-	msg.add_theme_color_override("font_color", INK)
+	msg.add_theme_stylebox_override("normal", pix_box(WSLAB, Vector2(8, 3)))
+	msg.add_theme_color_override("font_color", Color("#f6f1e7"))
 	msg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(msg)
 	# 위 왼쪽: 메뉴 버튼 하나만 (설명·전체 화면은 메뉴 안)
@@ -3690,6 +3691,7 @@ func build_ui() -> void:
 	pc.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(10, 8)))
 	pc.custom_minimum_size = Vector2(420, 0)
 	modal.get_child(1).add_child(pc)
+	modal_panel = pc
 	modal_box = VBoxContainer.new()
 	modal_box.add_theme_constant_override("separation", 6)
 	pc.add_child(modal_box)
@@ -4131,6 +4133,7 @@ func chip(t: String, icon := "", extra: Control = null) -> PanelContainer:
 	return p
 
 func clear_modal(title: String) -> void:
+	modal_panel.custom_minimum_size = Vector2(420, 0)
 	for c in modal_box.get_children():
 		c.queue_free()
 	var l := Label.new()
@@ -4149,12 +4152,26 @@ func add_text(t: String, dim := false) -> void:
 	modal_box.add_child(l)
 
 func show_modal(title: String, body: String, btns: Array) -> void:
-	clear_modal(title)
-	add_text(body)
+	for c in modal_box.get_children():
+		c.queue_free()
+	var t := shadow_label(title, Color("#ffd23f"))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	modal_box.add_child(t)
+	var l := Label.new()
+	l.text = body
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(240, 0)
+	l.add_theme_color_override("font_color", Color("#e4cfa3"))
+	modal_box.add_child(l)
 	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
 	modal_box.add_child(row)
-	for b in btns:
-		mk_btn(b[0], b[1], row)
+	for i in btns.size():
+		var b := menu_btn(btns[i][0], i > 0, btns[i][1], row)
+		b.custom_minimum_size = Vector2(88, 30)
+	modal_panel.custom_minimum_size = Vector2(280, 0)
 	modal.visible = true
 
 func close_modal() -> void:
@@ -4340,7 +4357,7 @@ func say(t: String) -> void:
 	msg.text = t
 	msg_t = clock
 	var maxw := get_viewport().get_visible_rect().size.x - 2 * 72   # 위 왼쪽 메뉴 버튼과 겹치지 않게
-	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16
+	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 20
 	msg.autowrap_mode = TextServer.AUTOWRAP_OFF          # 절대 두 줄로 꺾지 않음
 	msg.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	msg.clip_text = true
@@ -4558,6 +4575,11 @@ func ui() -> void:
 	tool_btns.vol.set_value_no_signal(round(volume * 10))
 	set_pill(tool_btns.pixel, pixel)
 	tool_btns.sol.text = "정답 숨기기" if show_sol else "정답 보기 (테스트용)"
+	# 시험용 항목은 개발자 모드(제목 10번 누르기)에서만 보임
+	tool_btns.sol.visible = dev_on
+	tool_btns.follow.get_parent().visible = dev_on
+	tool_btns.pixel.get_parent().visible = dev_on
+	tool_btns.prev.get_parent().visible = dev_on
 	tool_btns.retry.text = "다시 하기" if mode == "stage" else "다시 하기 (코인 %d)" % RETRY_COST
 	tool_btns.shop_card.get_parent().visible = mode == "challenge"
 	tool_btns.relic_card.get_parent().visible = mode == "challenge"
