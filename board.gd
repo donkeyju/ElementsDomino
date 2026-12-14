@@ -656,10 +656,88 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 		for dpt in dots:
 			var q := 0.09 if not fixed else 0.08
 			box(tilt, Vector3(0.01, q, q), Vector3(-T / 2 + side * (T / 2 + 0.003), h * dpt.y, dpt.x * Wd / 0.6), dc)
-	if p.get("skin", 0) > 0 and ghost_alpha >= 1.0 and p.el != "":
-		add_skin2(tilt, int(p.skin), p.el, T, h, Wd)
+	if p.get("skin", 0) > 0 and ghost_alpha >= 1.0:
+		add_skin3(tilt, int(p.skin), p.el, T, h, Wd)
 	parent.add_child(pivot)
 	return pivot
+
+# ----- 시안 3: 도트 금속 장식 도미노 (사용자 참고 그림 방향) -----
+#  1 강화 = 금 모서리 + 가운데 금 띠·작은 보석 + 모서리 속성 무늬            (art/skins/<속성>_1.png, 면 크기)
+#  2 최종 = 금 테두리 + 왕관 + 큰 보석 + 면 바깥으로 뻗는 속성 기운 3장 반복 (art/skins/<속성>_2_<0~2>.png, 여백 포함)
+#  그림은 tools/skins/make_skins.py 로 만듦
+var _skin_mats := {}
+func skin_mat(key: String) -> StandardMaterial3D:
+	if _skin_mats.has(key):
+		return _skin_mats[key]
+	var sm := StandardMaterial3D.new()
+	sm.albedo_texture = load("res://art/skins/%s.png" % key)
+	sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	sm.alpha_scissor_threshold = 0.5
+	sm.albedo_color = Color(0.95, 0.95, 0.95)
+	_skin_mats[key] = sm
+	return sm
+
+func add_skin3(tilt: Node3D, tier: int, el: String, T: float, h: float, Wd: float) -> void:
+	var e := el if el != "" else "none"
+	var final := tier >= 2
+	var qs := []
+	for side in [1, -1]:
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(Wd * 40.0 / 24.0, h * 44.0 / 30.0) if final else Vector2(Wd, h)
+		q.mesh = qm
+		q.material_override = skin_mat("%s_2_0" % e if final else "%s_1" % e)
+		q.rotation.y = PI / 2 * side
+		q.position = Vector3(0.007 if side > 0 else -T - 0.007, h / 2, 0)
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tilt.add_child(q)
+		qs.append(q)
+	if final:
+		# 윗면 금 띠 + 속성 기운 그림 3장을 번갈아 (초당 8장)
+		sbox(tilt, Vector3(T + 0.02, 0.03, Wd + 0.02), Vector3(-T / 2, h + 0.01, 0), Color("#c9963a"))
+		var ph := randi() % 3
+		var tw := create_tween().bind_node(tilt).set_loops()
+		tw.tween_method(func(u: float):
+			var fr := (int(u * 3.0) + ph) % 3
+			for q in qs:
+				q.material_override = skin_mat("%s_2_%d" % [e, fr]), 0.0, 0.999, 0.375)
+
+# ----- 부딪힐 때 파편: 꾸밈 단계가 높을수록 더 많고 화려하게 -----
+#  0 = 돌 부스러기 몇 개 / 1 = + 금 불티 / 2 = + 속성 터짐(불꽃 튐·물보라·번개 불꽃·금빛 별) + 번쩍 고리
+func debris(pos: Vector3, body: Color, el: String, tier: int) -> void:
+	var parts := []   # [색, 크기, 개수, 속도, 위로, 빛남]
+	parts.append([body, 0.07, 3 + tier * 2, 1.2, 1.4, false])
+	if tier >= 1:
+		parts.append([Color("#f2d27a"), 0.045, 4 + tier * 2, 1.8, 1.8, true])
+	if tier >= 2:
+		var ec: Array = {fire = [Color("#ff9a2a"), Color("#fff0a0")], water = [Color("#6cc8ff"), Color("#e8f8ff")], elec = [Color("#a8c8ff"), Color("#ffffff")]}.get(el, [Color("#fff0a0"), Color("#ffffff")])
+		parts.append([ec[0], 0.06, 10, 2.4, 2.2, true])
+		parts.append([ec[1], 0.04, 6, 3.0, 2.6, true])
+		# 번쩍 고리: 납작한 빛 판이 커지며 사라짐
+		var ring := glow_box(fxn, Vector3(0.3, 0.01, 0.3), pos, Color(ec[0], 0.8))
+		var rt := create_tween()
+		rt.tween_property(ring, "scale", Vector3(5, 1, 5), 0.25)
+		rt.parallel().tween_method(func(a: float): (ring.material_override as StandardMaterial3D).albedo_color.a = a, 0.8, 0.0, 0.25)
+		rt.tween_callback(ring.queue_free)
+	for pt in parts:
+		for i in int(pt[2]):
+			var b: MeshInstance3D
+			if pt[5]:
+				b = glow_box(fxn, Vector3.ONE * pt[1], pos, pt[0])
+			else:
+				b = sbox(fxn, Vector3.ONE * pt[1], pos, pt[0])
+			var ang := randf() * TAU
+			var v: Vector3 = Vector3(cos(ang), 0, sin(ang)) * randf_range(0.3, 1.0) * pt[3] + Vector3(0, randf_range(0.5, 1.0) * pt[4], 0)
+			var life := randf_range(0.35, 0.6)
+			var tw := create_tween()
+			tw.tween_method(func(t: float):
+				b.position = pos + v * t + Vector3(0, -4.9 * t * t, 0)
+				b.position.y = maxf(b.position.y, 0.03)
+				b.rotation = Vector3(t * 9.0, t * 7.0, 0)
+				b.scale = Vector3.ONE * (1.0 - t / life * 0.7), 0.0, life, life)
+			tw.tween_callback(b.queue_free)
 
 # ----- 시안 2: 속성 장식 꾸밈. 단계 1 = 머리 장식, 2 = 양옆 날개, 3 = 둘레에 움직이는 효과 -----
 #  불 = 불꽃 볏·불꽃 날개·피어오르는 불똥 / 물 = 물방울 볏·물결 지느러미·감도는 물방울 / 전기 = 번개 볏·번개 가지·튀는 불꽃

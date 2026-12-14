@@ -612,6 +612,10 @@ func fire_event(e: Dictionary, now: float) -> void:
 			buzz(12, 0.25)   # 도미노가 넘어져 닿을 때마다 약하게
 			# 연쇄가 길어질수록 조금씩 높아지고(신나게), 매번 살짝 다르게(기계음 같지 않게)
 			sfx.play("domino", -4.0, 0.95 + mini(e.n, 16) * 0.015 + randf_range(-0.06, 0.06))
+			# 부딪힌 자리에 파편 (꾸밈 단계가 높을수록 화려하게)
+			var ld: Dictionary = map.doms[e.f.d]
+			var fv2: Vector2i = Rules.D8[ld.dir]
+			board.debris(Vector3(ld.x + 0.5 + fv2.x * 0.55, 0.55, ld.y + 0.5 + fv2.y * 0.55), Board.FIXED_COL if ld.get("fixed", false) else Rules.EL[ld.p.el].c, ld.p.el, int(ld.p.get("skin", 0)))
 		"hit":
 			if e.h.dmg and not e.kill:
 				sfx.play("enemy_crack", -2.0, randf_range(0.95, 1.05))   # 체력이 남은 말: 금 가는 소리

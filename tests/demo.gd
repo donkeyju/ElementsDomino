@@ -12,6 +12,12 @@ func _ready() -> void:
 			main.stage = int(a.split("=")[1])
 			main.dev_fill()
 			main.start_stage()
+		if a.begins_with("--skin="):   # 시안: 가방 도미노 모두 꾸밈 단계 N
+			for p in main.hand:
+				p.skin = int(a.split("=")[1])
+			for tl in main.map.get("sol", []):
+				for x in tl:
+					x.p.skin = int(a.split("=")[1])
 		if a.begins_with("--level="):
 			main.start_level(int(a.split("=")[1]) - 1)
 		if a.begins_with("--coins="):   # 코인 칸 폭 확인용
@@ -32,13 +38,14 @@ func _ready() -> void:
 			main.map = Rules.parse_level(L, [])
 			main.map.sol = []
 			if a.ends_with("skin"):
-				var els := ["fire"]
+				# 한 줄 = 한 단계(--skintier=), 칸마다 무속성·불·물·전기
+				var tier := 0
 				for a2 in OS.get_cmdline_user_args():
-					if a2.begins_with("--skinel="):
-						els = [a2.split("=")[1]]
-				for tier in 4:
-					for j in 1:
-						main.map.doms.append({x = tier * 2, y = 2, dir = 2, p = {k = "n", el = els[j], id = 900 + tier * 4 + j, skin = tier}})
+					if a2.begins_with("--skintier="):
+						tier = int(a2.split("=")[1])
+				var els := ["", "fire", "water", "elec"]
+				for j in 4:
+					main.map.doms.append({x = j * 2, y = 2, dir = 2, p = {k = "n", el = els[j], id = 900 + j, skin = tier}})
 			main.title.visible = false
 			main.begin_map("")
 		if a == "--title":
@@ -104,8 +111,9 @@ func _process(_d: float) -> void:
 			get_tree().quit()
 		return
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--zoom=") and t == 3:   # 시안 찍기: 가까이 보기
-			main.board.size = float(a.split("=")[1])
+		if a.begins_with("--cam=") and t == 3:   # 시안 찍기: 가까이 보기 (크기,x,z,내려다보는 각도)
+			var c: PackedStringArray = a.split("=")[1].split(",")
+			main.cam_man = {size = float(c[0]), focus = Vector3(float(c[1]), 0.55, float(c[2])), pitch = float(c[3]), yaw = 0.0}
 		if a.begins_with("--showcase=") and "--frames" in OS.get_cmdline_user_args():
 			if t >= 20 and t < 80 and t % 2 == 0:
 				main.get_viewport().get_texture().get_image().save_png("/tmp/sc_%03d.png" % t)
