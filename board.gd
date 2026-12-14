@@ -656,10 +656,97 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 		for dpt in dots:
 			var q := 0.09 if not fixed else 0.08
 			box(tilt, Vector3(0.01, q, q), Vector3(-T / 2 + side * (T / 2 + 0.003), h * dpt.y, dpt.x * Wd / 0.6), dc)
-	if p.get("skin", 0) > 0 and ghost_alpha >= 1.0:
-		add_skin(tilt, int(p.skin), T, h, Wd, col)
+	if p.get("skin", 0) > 0 and ghost_alpha >= 1.0 and p.el != "":
+		add_skin2(tilt, int(p.skin), p.el, T, h, Wd)
 	parent.add_child(pivot)
 	return pivot
+
+# ----- 시안 2: 속성 장식 꾸밈. 단계 1 = 머리 장식, 2 = 양옆 날개, 3 = 둘레에 움직이는 효과 -----
+#  불 = 불꽃 볏·불꽃 날개·피어오르는 불똥 / 물 = 물방울 볏·물결 지느러미·감도는 물방울 / 전기 = 번개 볏·번개 가지·튀는 불꽃
+const SK_FIRE := [Color("#d8381c"), Color("#ff7a1f"), Color("#ffc23d"), Color("#fff3a8")]
+const SK_WATER := [Color("#1f5fa8"), Color("#3a8fe0"), Color("#7cc8ff"), Color("#e0f6ff")]
+const SK_ELEC := [Color("#c99a12"), Color("#ffd23f"), Color("#fff08a"), Color("#ffffff")]
+
+# 도트 그림(글자 줄)을 y-z 판에 작은 빛 상자로 세움. 글자 0~3 = 색 단계, . = 빈칸. 맨 아래 줄이 at 높이
+func pix_art(parent: Node3D, rows: Array, cols: Array, at: Vector3, px: float, flip := false) -> Node3D:
+	var g := Node3D.new()
+	g.position = at
+	parent.add_child(g)
+	var n: int = rows.size()
+	var L: int = String(rows[0]).length()
+	var filled := {}
+	for r in n:
+		for i in String(rows[r]).length():
+			if rows[r][i] != ".":
+				filled[Vector2i(i, r)] = int(rows[r][i])
+	# 칠한 칸 둘레에 어두운 테두리 한 줄 (몸 색과 겹쳐도 모양이 또렷하게)
+	var edge := {}
+	for k in filled:
+		for dy in [-1, 0, 1]:
+			for dx in [-1, 0, 1]:
+				var q: Vector2i = k + Vector2i(dx, dy)
+				if not filled.has(q):
+					edge[q] = true
+	var oc: Color = cols[0].darkened(0.75)
+	for k in filled.keys() + edge.keys():
+		var z := (float(k.x) - (L - 1) / 2.0) * px
+		if flip:
+			z = -z
+		var py := px * 1.4   # 위에서 내려다보면 세로가 눌려 보여서 세로로 조금 길게
+		var pos := Vector3(0, float(n - 1 - k.y) * py + py / 2, z)
+		if filled.has(k):
+			glow_box(g, Vector3(0.06, py, px), pos, cols[filled[k]])
+		else:
+			glow_box(g, Vector3(0.04, py, px), pos + Vector3(-0.012, 0, 0), oc)
+	return g
+
+func add_skin2(tilt: Node3D, tier: int, el: String, T: float, h: float, Wd: float) -> void:
+	var cols: Array = {fire = SK_FIRE, water = SK_WATER, elec = SK_ELEC}[el]
+	var px := 0.1
+	var top := Vector3(-T / 2, h + 0.1, 0)
+	var crest: Array = {
+		fire = ["...3...", "...3...", "..323..", ".22322.", ".12221.", "1112111", "0011100"],
+		water = ["...3...", "..323..", "..222..", ".22321.", ".12221.", ".11111.", "..000.."],
+		elec = ["....33.", "...32..", "..32...", ".33332.", "...23..", "..23...", ".23...."],
+	}[el]
+	pix_art(tilt, crest, cols, top, px)
+	if tier >= 2:
+		var wing: Array = {
+			fire = ["3....", "23...", "122..", ".1223", "..112", "...01"],
+			water = ["..33.", ".3..2", "2...1", "1..1.", ".11..", "00..."],
+			elec = ["...3.", "..32.", ".22..", "3332.", "..2..", ".2..."],
+		}[el]
+		for sg in [-1, 1]:
+			var wg := pix_art(tilt, wing, cols, Vector3(-T / 2, h * 0.42, sg * (Wd / 2 + 0.2)), px, sg < 0)
+			wg.scale = Vector3.ONE
+	if tier >= 3:
+		# 발밑 빛판: 속성 색으로 숨쉬듯 밝아졌다 어두워짐
+		var fl := glow_box(tilt, Vector3(T + 0.5, 0.01, Wd + 0.5), Vector3(-T / 2, 0.01, 0), Color(cols[1], 0.35))
+		var ftw := create_tween().bind_node(fl).set_loops()
+		ftw.tween_method(func(u: float): (fl.material_override as StandardMaterial3D).albedo_color.a = 0.15 + 0.25 * (0.5 + 0.5 * sin(u * TAU)), 0.0, 1.0, 1.6)
+		# 둘레 효과: 작은 빛 조각이 계속 움직임
+		for k in 8:
+			var b := glow_box(tilt, Vector3(0.11, 0.11, 0.11), Vector3.ZERO, cols[2 + k % 2])
+			var ph := float(k) / 8.0
+			var tw := create_tween().bind_node(b).set_loops()
+			match el:
+				"fire":   # 피어오르는 불똥: 아래에서 위로, 흔들리며 사라짐
+					var z0 := (ph - 0.5) * (Wd + 0.3)
+					tw.tween_method(func(u: float):
+						var v := fposmod(u + ph, 1.0)
+						b.position = Vector3(-T / 2, v * (h + 0.5), z0 + sin(v * 9.0 + k) * 0.06)
+						b.scale = Vector3.ONE * (1.0 - v * 0.8), 0.0, 1.0, 1.4)
+				"water":  # 감도는 물방울: 도미노 둘레를 천천히 돎
+					tw.tween_method(func(u: float):
+						var a := (u + ph) * TAU
+						b.position = Vector3(-T / 2 + cos(a) * 0.35, h * 0.5 + sin(a * 2.0) * h * 0.35, sin(a) * (Wd / 2 + 0.18)), 0.0, 1.0, 2.4)
+				"elec":   # 튀는 불꽃: 가장자리 여기저기서 깜빡
+					var spots := [Vector3(-T / 2, h * 0.2, Wd / 2 + 0.1), Vector3(-T / 2, h * 0.7, -Wd / 2 - 0.1), Vector3(-T / 2, h + 0.1, 0.25), Vector3(-T / 2, h * 0.5, Wd / 2 + 0.16), Vector3(-T / 2, h * 0.35, -Wd / 2 - 0.14), Vector3(-T / 2, h + 0.05, -0.3), Vector3(-T / 2, h * 0.9, Wd / 2 + 0.12), Vector3(-T / 2, h * 0.1, -Wd / 2 - 0.12)]
+					var sp: Vector3 = spots[k]
+					tw.tween_method(func(u: float):
+						var v := fposmod(u + ph, 1.0)
+						b.visible = v < 0.25
+						b.position = sp + Vector3(0, randf_range(-0.04, 0.04), randf_range(-0.04, 0.04)), 0.0, 1.0, 0.7)
 
 # ----- 시안: 도미노 꾸밈(스킨). 몸 색(속성)은 그대로, 단계가 오를수록 테두리·무늬·빛이 더해짐 -----
 #  1 청동 테두리  2 은 테두리 + 모서리 징  3 금 테두리 + 안쪽 속성 빛줄  4 전설: 금 + 빛줄 + 위 보석 + 둘레 빛

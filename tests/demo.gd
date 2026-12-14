@@ -28,14 +28,17 @@ func _ready() -> void:
 				".=.^^.o.",
 				"P......."]}
 			if a.ends_with("skin"):
-				L = {th = "normal", map = [".....", ".....", ".....", ".....", "....."]}
+				L = {th = "normal", map = [".......", ".......", ".......", "......."]}
 			main.map = Rules.parse_level(L, [])
 			main.map.sol = []
 			if a.ends_with("skin"):
-				var els := ["fire", "water", "elec"]
-				for tier in 5:
-					for j in 3:
-						main.map.doms.append({x = tier, y = j * 2, dir = 2, p = {k = "n", el = els[j], id = 900 + tier * 4 + j, skin = tier}})
+				var els := ["fire"]
+				for a2 in OS.get_cmdline_user_args():
+					if a2.begins_with("--skinel="):
+						els = [a2.split("=")[1]]
+				for tier in 4:
+					for j in 1:
+						main.map.doms.append({x = tier * 2, y = 2, dir = 2, p = {k = "n", el = els[j], id = 900 + tier * 4 + j, skin = tier}})
 			main.title.visible = false
 			main.begin_map("")
 		if a == "--title":
@@ -101,6 +104,14 @@ func _process(_d: float) -> void:
 			get_tree().quit()
 		return
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--zoom=") and t == 3:   # 시안 찍기: 가까이 보기
+			main.board.size = float(a.split("=")[1])
+		if a.begins_with("--showcase=") and "--frames" in OS.get_cmdline_user_args():
+			if t >= 20 and t < 80 and t % 2 == 0:
+				main.get_viewport().get_texture().get_image().save_png("/tmp/sc_%03d.png" % t)
+			if t == 80:
+				get_tree().quit()
+			return
 		if a.begins_with("--showcase=") and t == 20:
 			main.get_viewport().get_texture().get_image().save_png("/tmp/shot_showcase.png")
 			get_tree().quit()
