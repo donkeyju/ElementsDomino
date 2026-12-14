@@ -1603,8 +1603,20 @@ static func gen_level(i: int) -> Dictionary:
 	randomize()
 	return r
 
-static func gen(st: int, hand: Array, relics: Dictionary) -> Dictionary:
+# lap = 도전 모드 몇째 바퀴인지 (0부터). 바퀴가 돌수록 판이 넓어지고, 바위·구멍이 늘고,
+#  센 적이 일찍 나오고, 보스 체력 최소값이 올라감
+static func gen(st: int, hand: Array, relics: Dictionary, lap: int = 0) -> Dictionary:
 	var cfg: Dictionary = STAGES[st - 1].duplicate(true)
+	if lap > 0:
+		cfg.W = mini(13, cfg.W + lap)
+		cfg.H = mini(9, cfg.H + lap)
+		cfg.rocks += lap
+		cfg.holes += mini(lap, 2)
+		var up := mini(lap, 2)
+		cfg.len = [cfg.len[0] + up, cfg.len[1] + up]
+		cfg.lv = st + 1 + lap * 4
+		if cfg.get("boss", false):
+			cfg.bhp_min = 3 + lap
 	cfg.ch = maxi(1, mini(cfg.ch, hand.size()))
 	for a in 8000:
 		var r = try_gen(st, cfg, hand, a < 6000, relics)

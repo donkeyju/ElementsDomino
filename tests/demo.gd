@@ -47,6 +47,38 @@ func _process(_d: float) -> void:
 		if t == 200:
 			get_tree().quit()
 		return
+	if "--over" in OS.get_cmdline_user_args():
+		# 도전 모드 최종 결과 화면 찍기 (끝없는 도전: --stage=N 에서 끝난 것처럼)
+		if t == 5:
+			main.run = {kills = 41, coins = 37, chain = 12, retries = 2, bosses = (main.stage - 1) / 9}
+			main.run_over(false)
+		if t == 150:
+			main.get_viewport().get_texture().get_image().save_png("/tmp/shot_over.png")
+			get_tree().quit()
+		return
+	if "--settle" in OS.get_cmdline_user_args():
+		# 판을 깬 것처럼 적을 모두 쓰러뜨리고 결과 받기 → 보스 처치 창(보스판) / 캡슐 창
+		if t == 10:
+			for e in main.map.enemies:
+				e.dead = true
+			main.settle(0, 3)
+		if t == 40:
+			main.get_viewport().get_texture().get_image().save_png("/tmp/shot_settle.png")
+		if t == 41 and main.modal_box.get_child_count() > 0:
+			var bs: Array = main.modal_box.find_children("*", "Button", true, false)
+			if bs.size() > 0:
+				bs[0].pressed.emit()   # "캡슐 받고 계속"
+		if t == 70:
+			main.get_viewport().get_texture().get_image().save_png("/tmp/shot_settle2.png")
+		if t == 71:
+			var bs: Array = main.modal_box.find_children("*", "Button", true, false)
+			if bs.size() > 0:
+				bs[0].pressed.emit()   # 캡슐 하나 고르기 → 다음 판
+		if t == 160:
+			main.get_viewport().get_texture().get_image().save_png("/tmp/shot_settle3.png")
+			print("다음 판: ", main.stage, " 바퀴 ", main.lap(), " 체력 ", main.hp)
+			get_tree().quit()
+		return
 	if t == 20:
 		main.get_viewport().get_texture().get_image().save_png("/tmp/shot_empty.png")
 	if t == 21:

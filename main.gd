@@ -232,7 +232,7 @@ func sort_hand() -> void:
 
 func new_run() -> void:
 	mode = "challenge"
-	run = {kills = 0, coins = 0, chain = 0, retries = 0}
+	run = {kills = 0, coins = 0, chain = 0, retries = 0, bosses = 0}
 	title.visible = false
 	screen = ""
 	hp = 5
@@ -246,6 +246,23 @@ func new_run() -> void:
 		add_piece(p[0], p[1])
 	start_stage()
 
+# ----- 도전 모드는 끝없이: 9판(8판 + 보스)이 한 바퀴, 보스를 잡으면 다음 바퀴로 -----
+#  stage 는 계속 올라가는 판 번호(1, 2, ... 10, 11 ...). 바퀴가 돌수록 판이 넓어지고 적이 세짐
+func slot() -> int:   # 바퀴 안에서 몇째 판인지 (1~9, 9 = 보스)
+	return (stage - 1) % 9 + 1
+
+@warning_ignore("integer_division")
+func lap() -> int:    # 몇째 바퀴인지 (0부터)
+	return (stage - 1) / 9
+
+func is_boss() -> bool:
+	return slot() == 9
+
+func stage_name(st: int = stage) -> String:
+	if st == 9:
+		return "BOSS"
+	return "STAGE %d" % st + (" · BOSS" if (st - 1) % 9 == 8 else "")
+
 func sel_p():
 	for p in hand:
 		if pk(p) == sel_key:
@@ -258,12 +275,12 @@ func start_stage() -> void:
 		add_piece("n", "")
 		add_piece("n", "")
 		note = " 도미노 부족: 기본 도미노 2개 지원"
-	if stage == 9 and hand.size() < 8:
+	if is_boss() and hand.size() < 8:
 		while hand.size() < 8:
 			add_piece("n", "")
 		note += " 보스전: 기본 도미노 8개까지 채움"
 	# 테마 판에는 테마 속성 도미노를 최소 1개 보장
-	var th: String = Rules.STAGES[stage - 1].th
+	var th: String = Rules.STAGES[slot() - 1].th
 	# 노말 테마는 기본 블럭만 쓰니까, 기본 블럭이 4개보다 적으면 채워 줌
 	if th == "normal":
 		var nb := hand.filter(func(p): return p.k == "n" and p.el == "").size()
@@ -276,7 +293,7 @@ func start_stage() -> void:
 		add_piece("n", te)
 		note += " %s 테마: %s 도미노 1개 받음" % [Rules.TNAME[th], Rules.EL[te].n]
 	sort_hand()
-	map = Rules.gen(stage, hand, relics)
+	map = Rules.gen(slot(), hand, relics, lap())
 	var bs = null
 	for e in map.enemies:
 		if e.type == "boss":
@@ -285,9 +302,9 @@ func start_stage() -> void:
 		var names := []
 		for x in bs.cyc:
 			names.append(Rules.EL[x].n)
-		begin_map("보스 등장! 체력 %d · 약점이 %s 순서로 바뀜%s" % [bs.hp, "→".join(names), note])
+		begin_map(("%d바퀴 " % (lap() + 1) if lap() > 0 else "") + "보스 등장! 체력 %d · 약점이 %s 순서로 바뀜%s" % [bs.hp, "→".join(names), note])
 	else:
-		begin_map(("STAGE %d " % stage + note).strip_edges())   # 판 번호만 잠깐 (테마 설명 글은 뺌)
+		begin_map((stage_name() + " " + note).strip_edges())   # 판 번호만 잠깐 (테마 설명 글은 뺌)
 
 # 스테이지 모드: 정해진 맵과 정해진 가방으로 시작
 func start_level(i: int) -> void:
@@ -648,7 +665,7 @@ func end_stage() -> void:
 		if can_retry():
 			btns.append(["다시 하기 (코인 %d)" % RETRY_COST, retry])
 		btns.append(["다시보기", replay])
-		result_card({title = "적 %d 남음" % alive.size(), sub = "BOSS" if stage == 9 else "STAGE %d" % stage, progress = stage,
+		result_card({title = "적 %d 남음" % alive.size(), sub = stage_name(), progress = slot(),
 			rows = [["처치 %d" % kills, "+%d" % kills], ["남은 적", "체력 -%d" % left, Color("#e8323c")]],
 			coin = coins + gain, coin_from = coins, note = "다시 하기: 코인 -%d" % RETRY_COST if can_retry() else "코인 부족"}, btns)
 		return
@@ -656,8 +673,8 @@ func end_stage() -> void:
 	var rws := [["처치 %d" % kills, "+%d" % kills], ["전멸 보너스", "+2"]]
 	if relics.has("coin"):
 		rws.append([Rules.RELICS.coin.n, "+1"])
-	result_card({title = "클리어!", sub = "BOSS" if stage == 9 else "STAGE %d" % stage, progress = stage, rows = rws, coin = coins + gain, coin_from = coins},
-		[["결과 보기" if stage == 9 else "캡슐 받고 다음", func(): settle(0, gain)], ["다시보기", replay]])
+	result_card({title = "클리어!", sub = stage_name(), progress = slot(), rows = rws, coin = coins + gain, coin_from = coins},
+		[["캡슐 받고 다음", func(): settle(0, gain)], ["다시보기", replay]])
 
 func settle(left: int, gain: int) -> void:
 	var fell = map.doms.filter(func(d): return d.get("fell", false))
@@ -678,9 +695,16 @@ func settle(left: int, gain: int) -> void:
 	var boss_alive = map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))
 	if hp <= 0:
 		return run_over(false)
-	if stage == 9 and not boss_alive:
-		return run_over(true)
-	if stage == 9:
+	if is_boss() and not boss_alive:
+		# 끝없이 이어짐: 보스를 잡으면 체력 2 회복하고 다음 바퀴로 (판이 넓어지고 적이 세짐)
+		best.clears += 1
+		run.bosses += 1
+		write_save()
+		var heal := mini(2, max_hp - hp)
+		hp += heal
+		ui()
+		return show_modal("보스 처치!", "%d바퀴 돌파%s\n다음 바퀴: 판 넓어짐 · 적 강해짐" % [lap() + 1, " · 체력 +%d" % heal if heal > 0 else ""], [["캡슐 받고 계속", func(): gacha("free")]])
+	if is_boss():
 		return show_modal("보스 생존", "체력 -%d · 남은 체력 %d\n캡슐 하나 받고 보스판 재도전" % [left, hp], [["계속", func(): gacha("free")]])
 	gacha("free")
 
@@ -879,13 +903,13 @@ func skip_anim() -> void:
 # 도전 모드 최종 결과: 화면 가운데 큰 판에 이번 도전 기록을 한 줄씩 보여 줌
 #  숫자는 0부터 올라가고, 최고 기록을 넘으면 "최고 기록!" 딱지. 끝나면 버튼 두 개
 # =====================================================================
-var run := {kills = 0, coins = 0, chain = 0, retries = 0}
+var run := {kills = 0, coins = 0, chain = 0, retries = 0, bosses = 0}
 var best := {stage = 0, kills = 0, chain = 0, clears = 0}
 var final_box: Control
 
 func run_over(won: bool) -> void:
 	res_panel.visible = false
-	var reach := stage   # 끝난 판 (보스판은 9)
+	var reach := stage   # 끝난 판 = 이번 도전의 기록 (끝없이 이어지므로 체력이 0이 된 판)
 	var news := {}
 	if reach > best.stage:
 		news.stage = true
@@ -896,8 +920,6 @@ func run_over(won: bool) -> void:
 	if run.chain > best.chain:
 		news.chain = true
 		best.chain = run.chain
-	if won:
-		best.clears += 1
 	write_save()
 	if final_box != null:
 		final_box.queue_free()
@@ -913,14 +935,27 @@ func run_over(won: bool) -> void:
 	v.add_theme_constant_override("separation", 3)
 	pc.add_child(v)
 	# 제목: 크게 쿵 박힘
-	var tl := shadow_label("보스 처치!" if won else "게임 오버", Color("#ffd23f") if won else Color("#e8323c"))
+	var tl := shadow_label("도전 끝", Color("#e8323c"))
 	tl.add_theme_font_size_override("font_size", 36)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(tl)
-	var sub := res_label("도전 모드 · %s 도달" % ("BOSS" if reach == 9 else "STAGE %d" % reach), Color("#9c8b74"))
+	# 핵심 기록: 몇 스테이지까지 갔나 (가장 크게, 최고 기록이면 딱지)
+	var rec := HBoxContainer.new()
+	rec.alignment = BoxContainer.ALIGNMENT_CENTER
+	rec.add_theme_constant_override("separation", 6)
+	v.add_child(rec)
+	var rl := shadow_label("STAGE %d" % reach, Color("#ffd23f"))
+	rl.add_theme_font_size_override("font_size", 24)
+	rec.add_child(rl)
+	if news.has("stage"):
+		var nb := res_label("최고 기록!", Color("#ff8a2a"))
+		rec.add_child(nb)
+	var lp := floori((reach - 1) / 9.0)
+	var sl := (reach - 1) % 9 + 1
+	var sub := res_label("%d바퀴 · 보스 %d번 처치" % [lp + 1, run.bosses], Color("#9c8b74"))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(sub)
-	# 진행 막대: 1~8판 + 보스, 도달한 곳까지 채움
+	# 진행 막대: 이번 바퀴의 1~8판 + 보스, 지난 판 금색, 멈춘 판 빨강
 	var bar := Control.new()
 	bar.custom_minimum_size = Vector2(0, 12)
 	bar.draw.connect(func():
@@ -928,8 +963,8 @@ func run_over(won: bool) -> void:
 		var w := 24.0
 		var x0 := roundf((bar.size.x - n * (w + 2)) / 2)
 		for i in n:
-			var on := i + 1 < reach or (i + 1 == reach and won)
-			var cur := i + 1 == reach and not won
+			var on := i + 1 < sl
+			var cur := i + 1 == sl
 			var col := Color("#ffd23f") if on else (Color("#e8323c") if cur else Color("#3a3640"))
 			var r := Rect2(x0 + i * (w + 2), 2, w if i < 8 else w + 6, 8)
 			bar.draw_rect(r.grow(1), Color("#17131a"))
@@ -945,8 +980,6 @@ func run_over(won: bool) -> void:
 		["최고 연쇄", run.chain, "", news.has("chain")],
 		["다시 하기", run.retries, "번", false],
 	]
-	if won:
-		rows.append(["남은 체력", hp, "/%d" % max_hp, false])
 	var t := 0.45
 	for rw in rows:
 		var r := HBoxContainer.new()
@@ -990,7 +1023,7 @@ func run_over(won: bool) -> void:
 	bag.create_tween().tween_interval(t).finished.connect(func(): bag.modulate.a = 1.0)
 	t += 0.3
 	# 최고 기록 한 줄
-	var bst := res_label("최고: %s · 연쇄 %d · 클리어 %d번" % ["BOSS" if best.stage >= 9 else "STAGE %d" % best.stage, best.chain, best.clears], Color("#9c8b74"))
+	var bst := res_label("최고: STAGE %d · 연쇄 %d · 보스 %d번" % [best.stage, best.chain, best.clears], Color("#9c8b74"))
 	bst.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bst.modulate.a = 0.0
 	v.add_child(bst)
@@ -1196,8 +1229,8 @@ func open_dev() -> void:
 	var row := HBoxContainer.new()
 	modal_box.add_child(row)
 	var opt := OptionButton.new()
-	for i in range(1, 10):
-		opt.add_item("도전 · 보스" if i == 9 else "도전 · %d스테이지" % i, i)
+	for i in range(1, 28):
+		opt.add_item("도전 · " + stage_name(i), i)
 	row.add_child(opt)
 	mk_btn("이동", func():
 		close_modal()
@@ -2608,7 +2641,9 @@ func gacha(mode: String) -> void:
 			return
 		coins -= COST
 		ui()
-	var idx := mini(8, stage if (mode == "free" and stage < 9) else stage - 1)
+	# 다음에 할 판의 테마 (보스가 살아 있으면 같은 판 다시)
+	var nxt := stage + 1 if mode == "free" and not (is_boss() and map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))) else stage
+	var idx := (nxt - 1) % 9
 	cap_th = Rules.STAGES[idx].th
 	var opts := []
 	for i in (4 if relics.has("lucky") else 3):
@@ -2663,7 +2698,7 @@ func gacha(mode: String) -> void:
 			sort_hand()
 			close_modal()
 			if mode == "free":
-				var boss_alive: bool = stage == 9 and map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))
+				var boss_alive: bool = is_boss() and map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))
 				if not boss_alive:
 					stage += 1
 				start_stage()
@@ -3974,8 +4009,8 @@ func build_side() -> void:
 	var dv := HBoxContainer.new()
 	dev.add_child(dv)
 	var opt := OptionButton.new()
-	for i in range(1, 10):
-		opt.add_item("보스" if i == 9 else "%d스테이지" % i, i)
+	for i in range(1, 28):
+		opt.add_item(stage_name(i), i)
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dv.add_child(opt)
 	mk_btn("이동", func():
@@ -3986,7 +4021,7 @@ func build_side() -> void:
 		if hand.size() < 12:
 			dev_fill()
 		start_stage()
-		say("개발자 모드: %s로 이동" % ("보스" if stage == 9 else "%d스테이지" % stage)), dv)
+		say("개발자 모드: %s로 이동" % stage_name()), dv)
 	wide_btn("도미노 +10, 코인 +20", func():
 		dev_fill()
 		coins += 20
