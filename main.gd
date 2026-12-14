@@ -648,7 +648,7 @@ func end_stage() -> void:
 		if can_retry():
 			btns.append(["다시 하기 (코인 %d)" % RETRY_COST, retry])
 		btns.append(["다시보기", replay])
-		result_card({title = "적 %d 남음" % alive.size(), sub = "BOSS" if stage == 9 else "STAGE %d" % stage,
+		result_card({title = "적 %d 남음" % alive.size(), sub = "BOSS" if stage == 9 else "STAGE %d" % stage, progress = stage,
 			rows = [["처치 %d" % kills, "+%d" % kills], ["남은 적", "체력 -%d" % left, Color("#e8323c")]],
 			coin = coins + gain, coin_from = coins, note = "다시 하기: 코인 -%d" % RETRY_COST if can_retry() else "코인 부족"}, btns)
 		return
@@ -656,7 +656,7 @@ func end_stage() -> void:
 	var rws := [["처치 %d" % kills, "+%d" % kills], ["전멸 보너스", "+2"]]
 	if relics.has("coin"):
 		rws.append([Rules.RELICS.coin.n, "+1"])
-	result_card({title = "클리어!", sub = "BOSS" if stage == 9 else "STAGE %d" % stage, rows = rws, coin = coins + gain, coin_from = coins},
+	result_card({title = "클리어!", sub = "BOSS" if stage == 9 else "STAGE %d" % stage, progress = stage, rows = rws, coin = coins + gain, coin_from = coins},
 		[["결과 보기" if stage == 9 else "캡슐 받고 다음", func(): settle(0, gain)], ["다시보기", replay]])
 
 func settle(left: int, gain: int) -> void:
@@ -698,7 +698,8 @@ func end_level() -> void:
 		if not cleared(level):   # 처음 깨기 전 실패 기록 → 이 판의 "한 번에" 별은 더 못 얻음
 			fails[level] = true
 			write_save()
-		result_card({title = "적 %d 남음" % alive.size(), sub = "%d. %s" % [level + 1, Rules.LEVELS[level].n], note = "다시 하기 무료"},
+		result_card({title = "적 %d 남음" % alive.size(), sub = "%d. %s" % [level + 1, Rules.LEVELS[level].n], note = "다시 하기 무료",
+			stars = 0, conds = [["전멸", 1], ["%d개 이하로" % pr, 4], ["처음 도전에 바로", 2]]},
 			[["다시 하기", retry], ["다시보기", replay], ["스테이지 목록", func(): show_title(true)]])
 		return
 	var got := 1
@@ -4199,22 +4200,50 @@ func result_card(d: Dictionary, btns: Array) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	res_panel.add_child(v)
-	var head := HBoxContainer.new()
-	v.add_child(head)
-	var tl := res_label(d.title, Color("#ffd23f"), 24)
-	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(tl)
+	var fail := str(d.title).begins_with("적 ")
 	# 숨기기: 내가 어떻게 뒀는지 판을 다시 보기 (오른쪽 끝 탭으로 다시 펼침)
-	var hb := mk_btn("숨기기 ▶", func(): res_hidden = true, head)
+	var top := HBoxContainer.new()
+	v.add_child(top)
+	var sub_l := res_label(d.get("sub", ""), Color("#9c8b74"))
+	sub_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sub_l.clip_text = true
+	top.add_child(sub_l)
+	var hb := mk_btn("숨기기 ▶", func(): res_hidden = true, top)
 	hb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if d.has("sub"):
-		v.add_child(res_label(d.sub, Color("#9c8b74")))
+	# 제목 판: 성공은 금빛 글씨, 실패는 붉은 글씨. 판 가운데 크게
+	var tp := PanelContainer.new()
+	tp.add_theme_stylebox_override("panel", pix_box(TRAY, Vector2(6, 1)))
+	v.add_child(tp)
+	var tl := res_label(d.title, Color("#ff6b5a") if fail else Color("#ffd23f"), 24)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tl.add_theme_color_override("font_shadow_color", Color("#1c1009"))
+	tl.add_theme_constant_override("shadow_offset_x", 2)
+	tl.add_theme_constant_override("shadow_offset_y", 2)
+	tp.add_child(tl)
+	# 도전 모드: 9칸 진행 막대 (지난 판 금색, 이번 판 밝게)
+	if d.has("progress"):
+		var pb := HBoxContainer.new()
+		pb.alignment = BoxContainer.ALIGNMENT_CENTER
+		pb.add_theme_constant_override("separation", 2)
+		v.add_child(pb)
+		for k in range(1, 10):
+			var cell := ColorRect.new()
+			cell.custom_minimum_size = Vector2(18 if k < 9 else 24, 6)
+			var cur: int = d.progress
+			cell.color = Color("#c9921f") if k < cur else (Color("#ff6b5a") if fail and k == cur else (Color("#ffd23f") if k == cur else Color("#3a3640")))
+			pb.add_child(cell)
 	var at := 350.0
 	if d.has("stars"):
+		var sp := PanelContainer.new()
+		sp.add_theme_stylebox_override("panel", pix_box(PAPER2, Vector2(6, 2)))
+		v.add_child(sp)
+		var sv := VBoxContainer.new()
+		sv.add_theme_constant_override("separation", 1)
+		sp.add_child(sv)
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 30)
-		v.add_child(row)
+		sv.add_child(row)
 		var star_at := {}
 		for bit in [1, 4, 2]:   # 보이는 순서: 전멸 → 개수 → 처음 도전에 바로 (저장 비트는 그대로)
 			var holder := Control.new()
@@ -4237,10 +4266,10 @@ func result_card(d: Dictionary, btns: Array) -> void:
 		var line := ColorRect.new()
 		line.color = Color("#6e4a2c")
 		line.custom_minimum_size = Vector2(0, 1)
-		v.add_child(line)
+		sv.add_child(line)
 		for c in d.conds:
 			var r := HBoxContainer.new()
-			v.add_child(r)
+			sv.add_child(r)
 			var on: bool = d.stars & c[1] != 0
 			var l := res_label("☆ " + c[0], Color("#9c8b74"))
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4253,25 +4282,31 @@ func result_card(d: Dictionary, btns: Array) -> void:
 					r.add_child(nw)
 					res_timed.append([nw, star_at[c[1]] + 150.0, "show", ""])
 	if d.has("rows"):
-		var line2 := ColorRect.new()
-		line2.color = Color("#6e4a2c")
-		line2.custom_minimum_size = Vector2(0, 1)
-		v.add_child(line2)
+		var rp := PanelContainer.new()
+		rp.add_theme_stylebox_override("panel", pix_box(PAPER2, Vector2(6, 4)))
+		v.add_child(rp)
+		var rv := VBoxContainer.new()
+		rv.add_theme_constant_override("separation", 2)
+		rp.add_child(rv)
 		for rw in d.rows:
 			var r := HBoxContainer.new()
 			r.modulate.a = 0.0
-			v.add_child(r)
-			var a := res_label(rw[0], INK)
+			rv.add_child(r)
+			var a := res_label(rw[0], Color("#e4cfa3"))
 			a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			r.add_child(a)
-			r.add_child(res_label(rw[1], rw[2] if rw.size() > 2 else Color("#f5c542")))
+			r.add_child(res_label(rw[1], rw[2] if rw.size() > 2 else Color("#f5c542"), 24))
 			res_timed.append([r, at, "show", ""])
 			at += 250.0
 	if d.has("coin"):
+		var cp := PanelContainer.new()
+		cp.add_theme_stylebox_override("panel", pix_box(TRAY, Vector2(6, 2)))
+		v.add_child(cp)
 		var cr := HBoxContainer.new()
 		cr.alignment = BoxContainer.ALIGNMENT_CENTER
 		cr.add_theme_constant_override("separation", 6)
-		v.add_child(cr)
+		cp.add_child(cr)
 		var ic := TextureRect.new()
 		ic.texture = icon_big("coin2")
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
@@ -4303,18 +4338,13 @@ func result_card(d: Dictionary, btns: Array) -> void:
 				pair.add_theme_constant_override("separation", 4)
 				bv.add_child(pair)
 			parent = pair
-		var b := mk_btn(btns[i][0], func():
+		var b := menu_btn(btns[i][0], i > 0, func():
 			res_panel.visible = false
 			btns[i][1].call(), parent)
 		b.custom_minimum_size = Vector2(0, 32 if i == 0 else 26)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if i == 0:
 			b.add_theme_font_size_override("font_size", 24)
-			b.add_theme_stylebox_override("normal", pix_box(GOLD))
-			b.add_theme_stylebox_override("hover", pix_box(GOLD_H))
-			b.add_theme_stylebox_override("pressed", pix_box(GOLD_P))
-			for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-				b.add_theme_color_override(k, Color("#3b2008"))
 	res_panel.visible = true
 
 # 결과 패널 연출 (매 프레임)
