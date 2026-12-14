@@ -1257,8 +1257,9 @@ func refresh_levels() -> void:
 			ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ic.size = Vector2(sz - 14, sz - 14)
-			ic.position = Vector2(7, 7)
+			# 9x9 그림을 정수배(4배)로 키워 칸 정가운데에 (배율이 소수면 점 크기가 들쭉날쭉해 보임)
+			ic.size = Vector2(36, 36)
+			ic.position = ((Vector2(sz, sz) - ic.size) / 2.0).floor()
 			ic.modulate = Color.WHITE if ok else Color(0.4, 0.38, 0.42)
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(ic)
@@ -3237,7 +3238,7 @@ const ICONS := {
 	slime = ["...ooo...", "..oqqqo..", ".oqyqyqo.", ".oqqqqqo.", "..oqqqo..", "..ooooo..", "...oqo...", "..oqqqo..", ".oqqqqqo.", "ooooooooo"],   # 남은 적: 저주받은 폰
 	token = ["...ooo...", "..olyyo..", "..oyyyo..", "...ooo...", "..oyyyo..", "...oyo...", "..oyyyo..", ".oyyyyyo.", "ooooooooo"],   # 내 말 (금색 폰)
 	king = ["....o....", "...ooo...", "....o....", "..ooooo..", "..oqqqo..", "...oqo...", "..oqqqo..", ".oqqqqqo.", "ooooooooo"],
-	rook = ["o.o.o.o..", "ooooooo..", ".oqqqo...", ".oqqqo...", ".oqqqo...", "oqqqqqo..", "ooooooo.."],
+	rook = [".........", ".........", ".o.o.o.o.", ".ooooooo.", "..oqqqo..", "..oqqqo..", "..oqqqo..", ".oqqqqqo.", ".ooooooo."],   # 9x9 가운데 맞춤 (킹과 바닥 줄 같게)
 	v_top = ["ooooooooooo", "osososososo", "ooooooooooo", "osososososo", "ooooooooooo", "osososososo", "ooooooooooo"],   # 위에서 보기
 	v_tilt = ["...oooooooo", "..osososos.", ".oooooooo..", "osososos...", "oooooooo...", "...........", "..........."],   # 비스듬히 보기
 	reset = ["..ooooo..", ".o.....o.", "o.......o", "o...o...o", "o.......o", "oo.....o.", "ooo.ooo..", "ooo......"],   # 시점 초기화 (돌아가는 화살표)
