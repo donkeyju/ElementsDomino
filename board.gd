@@ -657,7 +657,7 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 			var q := 0.09 if not fixed else 0.08
 			box(tilt, Vector3(0.01, q, q), Vector3(-T / 2 + side * (T / 2 + 0.003), h * dpt.y, dpt.x * Wd / 0.6), dc)
 	if p.get("skin", 0) > 0 and ghost_alpha >= 1.0:
-		add_skin3(tilt, int(p.skin), p.el, T, h, Wd)
+		add_skin4(tilt, int(p.skin), p.el, T, h, Wd)
 	parent.add_child(pivot)
 	return pivot
 
@@ -703,6 +703,110 @@ func add_skin3(tilt: Node3D, tier: int, el: String, T: float, h: float, Wd: floa
 			var fr := (int(u * 3.0) + ph) % 3
 			for q in qs:
 				q.material_override = skin_mat("%s_2_%d" % [e, fr]), 0.0, 0.999, 0.375)
+
+# ----- 시안 4: 사용자 참고 그림을 잘라 쓴 도미노 (tools/skins/cut_ref.py → art/skins/ref_<속성>_<단계>.png) -----
+#  앞뒤 면 = 그림 전체, 옆면·윗면 = 같은 그림의 가장자리 띠를 잘라 붙임 → 어느 쪽에서 봐도 꾸밈이 보임
+#  REF_BODY = 그림 안에서 도미노 몸의 가운데(u, v)와 그림 크기 / 몸 크기 배율(가로, 세로). 최종은 바깥 기운 때문에 그림이 몸보다 큼
+const REF_BODY := {
+	none_1 = [0.5, 0.5, 1.0, 1.0], none_2 = [0.481, 0.505, 1.586, 1.191],
+	fire_1 = [0.5, 0.5, 1.0, 1.0], fire_2 = [0.504, 0.492, 1.589, 1.209],
+	water_1 = [0.5, 0.5, 1.0, 1.0], water_2 = [0.496, 0.498, 1.331, 1.199],
+	elec_1 = [0.5, 0.5, 1.0, 1.0], elec_2 = [0.514, 0.495, 1.424, 1.219],
+}
+var _ref_tex := {}
+func ref_part(key: String, part: String) -> StandardMaterial3D:
+	var k := key + ":" + part
+	if _skin_mats.has(k):
+		return _skin_mats[k]
+	var tex: Texture2D = load("res://art/skins/ref_%s.png" % key)
+	var t2: Texture2D = tex
+	if part != "face":
+		var img := tex.get_image()
+		img.decompress()
+		var b: Array = REF_BODY[key]
+		var W := img.get_width()
+		var H := img.get_height()
+		var bw := int(W / b[2])
+		var bh := int(H / b[3])
+		var bx := int(b[0] * W - bw / 2.0)
+		var by := int(b[1] * H - bh / 2.0)
+		var reg := Rect2i(bx, by, maxi(2, int(bw * 0.16)), bh) if part == "side" else Rect2i(bx, by, bw, maxi(2, int(bh * 0.14)))
+		var sub := img.get_region(reg.intersection(Rect2i(0, 0, W, H)))
+		if part == "top":
+			sub.rotate_90(CLOCKWISE)
+		t2 = ImageTexture.create_from_image(sub)
+	var sm := StandardMaterial3D.new()
+	sm.albedo_texture = t2
+	sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	sm.alpha_scissor_threshold = 0.5
+	sm.albedo_color = Color(0.82, 0.82, 0.82) if part == "side" else Color.WHITE
+	_skin_mats[k] = sm
+	return sm
+
+func add_skin4(tilt: Node3D, tier: int, el: String, T: float, h: float, Wd: float) -> void:
+	var key := "%s_%d" % [el if el != "" else "none", mini(tier, 2)]
+	var b: Array = REF_BODY[key]
+	var qw: float = Wd * b[2]
+	var qh: float = h * b[3]
+	var cy: float = h / 2 - (0.5 - b[1]) * qh
+	# 앞뒤 면
+	for side in [1, -1]:
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(qw, qh)
+		q.mesh = qm
+		q.material_override = ref_part(key, "face")
+		q.rotation.y = PI / 2 * side
+		q.position = Vector3(0.008 if side > 0 else -T - 0.008, cy, 0)
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tilt.add_child(q)
+	# 옆면 두 개 (두께 쪽)
+	for side in [1, -1]:
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(T, h)
+		q.mesh = qm
+		q.material_override = ref_part(key, "side")
+		q.rotation.y = 0.0 if side > 0 else PI
+		q.position = Vector3(-T / 2, h / 2, side * (Wd / 2 + 0.006))
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tilt.add_child(q)
+	# 윗면
+	var tq := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(T, Wd)
+	tq.mesh = pm
+	tq.material_override = ref_part(key, "top")
+	tq.position = Vector3(-T / 2, h + 0.006, 0)
+	tq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tilt.add_child(tq)
+	if tier < 2:
+		return
+	# 최종: 둘레에 움직이는 속성 조각 (불똥이 피어오름 / 물방울이 감돎 / 번개 불꽃이 튐 / 금빛 반짝임)
+	var cols: Array = {fire = SK_FIRE, water = SK_WATER, elec = [Color("#2a2a9a"), Color("#5a6aff"), Color("#a8c8ff"), Color("#ffffff")]}.get(el, [Color("#8a6a2a"), Color("#c9963a"), Color("#f2d27a"), Color("#fff4c4")])
+	for k in 8:
+		var pb := glow_box(tilt, Vector3(0.06, 0.06, 0.06), Vector3.ZERO, cols[2 + k % 2])
+		var ph := float(k) / 8.0
+		var tw := create_tween().bind_node(pb).set_loops()
+		match el:
+			"fire":
+				var z0 := (ph - 0.5) * (qw + 0.1)
+				tw.tween_method(func(u: float):
+					var v := fposmod(u + ph, 1.0)
+					pb.position = Vector3(-T / 2, h * 0.2 + v * (h + 0.4), z0 + sin(v * 9.0 + k) * 0.06)
+					pb.scale = Vector3.ONE * (1.0 - v * 0.8), 0.0, 1.0, 1.4)
+			"water":
+				tw.tween_method(func(u: float):
+					var a := (u + ph) * TAU
+					pb.position = Vector3(-T / 2 + cos(a) * 0.3, h * 0.5 + sin(a * 2.0) * h * 0.4, sin(a) * (qw / 2 + 0.05)), 0.0, 1.0, 2.4)
+			_:
+				var sp := Vector3(-T / 2, h * (0.1 + 0.11 * k), (1 if k % 2 == 0 else -1) * (qw / 2 + 0.02))
+				tw.tween_method(func(u: float):
+					var v := fposmod(u + ph, 1.0)
+					pb.visible = v < 0.3
+					pb.position = sp + Vector3(0, randf_range(-0.05, 0.05), randf_range(-0.05, 0.05)), 0.0, 1.0, 0.8)
 
 # ----- 부딪힐 때 파편: 꾸밈 단계가 높을수록 더 많고 화려하게 -----
 #  0 = 돌 부스러기 몇 개 / 1 = + 금 불티 / 2 = + 속성 터짐(불꽃 튐·물보라·번개 불꽃·금빛 별) + 번쩍 고리
