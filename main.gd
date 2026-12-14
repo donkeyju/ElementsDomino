@@ -1278,13 +1278,14 @@ func refresh_levels() -> void:
 			num.size = b.size
 			num.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(num)
-		if ok and m != 0:   # 칸 아래 별
-			var st := shadow_label(star(m, 1) + star(m, 4) + star(m, 2), Color("#ffd23f"))
-			st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			st.size = Vector2(sz + 20, 14)
-			st.position = lv_pos[k] + Vector2(-(sz + 20) / 2.0, sz / 2.0 + 1)
-			st.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			lv_board.add_child(st)
+		if ok:   # 칸 아래 별 세 개: 얻은 별은 금색, 아직 못 얻은 별은 빈 별
+			var bits := [1, 4, 2]
+			for j in 3:
+				var st := TextureRect.new()
+				st.texture = icon_tex("star" if m & bits[j] else "star_e")
+				st.position = lv_pos[k] + Vector2(-21 + j * 14, sz / 2.0 + 2)
+				st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				lv_board.add_child(st)
 		var idx := i
 		var kk := k
 		b.pressed.connect(func():
@@ -1326,9 +1327,11 @@ func lv_place_token() -> void:
 func lv_draw() -> void:
 	var c := 22.0
 	var sz := lv_board.size
+	var tc: Color = THEME_COL.get(cur_theme, Color("#efe6d2"))
 	for y in ceili(sz.y / c):
 		for x in ceili(sz.x / c):
 			var col := Color("#2e2934") if (x + y) % 2 == 0 else Color("#26222b")
+			col = col.lerp(tc, 0.16 if (x + y) % 2 == 0 else 0.10)
 			lv_board.draw_rect(Rect2(Vector2(x, y) * c, Vector2(c, c)).intersection(Rect2(Vector2.ZERO, sz)), col)
 	for k in range(1, lv_pos.size()):
 		var a: Vector2 = lv_pos[k - 1]
@@ -1339,8 +1342,14 @@ func lv_draw() -> void:
 			var p := a.lerp(b, j / float(steps))
 			if p.distance_to(a) < LV_T / 2.0 + 3 or p.distance_to(b) < LV_T / 2.0 + 3:
 				continue
-			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color("#8a6f4a"))
-			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 1)), Color("#c4a676"))
+			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color("#8a6f4a").lerp(tc, 0.35))
+			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 1)), Color("#c4a676").lerp(tc, 0.35))
+	# 다음에 할 판: 칸 둘레에 금빛 테두리가 천천히 깜빡 (예전 내 말 표시 대신)
+	if lv_cur >= 0 and lv_cur < lv_pos.size():
+		var a2 := 0.35 + 0.35 * sin(clock / 300.0)
+		var half := LV_T / 2.0 + 3
+		var r := Rect2(lv_pos[lv_cur] - Vector2(half, half), Vector2(half, half) * 2)
+		lv_board.draw_rect(r, Color(1.0, 0.82, 0.25, a2), false, 2.0)
 
 # 스테이지 칸 줄 넘기기
 func lv_pages() -> int:
@@ -1381,10 +1390,12 @@ func lv_input(ev: InputEvent) -> void:
 		lv_drag.moved = true
 
 # 테마 고르기: 테마마다 카드 한 장 (모은 별, 잠김 표시)
+const THEME_COL := {tutorial = Color("#9fe0a0"), normal = Color("#efe6d2"), pond = Color("#3aa0ff"), elec = Color("#ffd23f"), lava = Color("#ff6b3d"), mix = Color("#c86bff")}
+
 func refresh_themes() -> void:
 	for c in themes_row.get_children():
 		c.queue_free()
-	const TCOL := {tutorial = Color("#9fe0a0"), normal = Color("#efe6d2"), pond = Color("#3aa0ff"), elec = Color("#ffd23f"), lava = Color("#ff6b3d"), mix = Color("#c86bff")}
+	const TCOL := THEME_COL
 	const TDESC := {tutorial = "기초", normal = "장치", pond = "물", elec = "전기", lava = "불", mix = "전부"}   # 테마 컨셉 한 단어
 	for k in Rules.THEME_ORDER.size():
 		var th: String = Rules.THEME_ORDER[k]
@@ -2695,6 +2706,8 @@ func _process(delta: float) -> void:
 	update_logo()
 	update_guide_clips()
 	update_title_fx()
+	if lv_board and title_sel.visible:
+		lv_board.queue_redraw()
 	# 배경음악: 로고 화면엔 없음, 메뉴 화면은 메뉴 곡, 판 위에선 게임 곡
 	sfx.music("" if (logo_layer != null and not logo_left) else ("menu" if title.visible else "game"))
 	if map.is_empty():
