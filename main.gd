@@ -2353,15 +2353,15 @@ func build_title() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 6)
 	mv.add_child(gap)
-	var gs := mk_btn("Game Start", func(): go(func(): show_screen("intro"), "box"), mv)
-	gs.custom_minimum_size = Vector2(0, 32)
-	gs.add_theme_stylebox_override("normal", pix_box(GOLD))
-	gs.add_theme_stylebox_override("hover", pix_box(GOLD_H))
-	gs.add_theme_stylebox_override("pressed", pix_box(GOLD_P))
-	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-		gs.add_theme_color_override(k, Color("#2a1a00"))
-	mk_btn("게임 가이드", open_guide, mv).custom_minimum_size = Vector2(0, 28)
-	mk_btn("설정", open_settings, mv).custom_minimum_size = Vector2(0, 28)   # 사용자 선택: 버튼 줄에 '설정' (A안)
+	# 메인 버튼: PUSH 버튼처럼 두께 있는 판 + 모서리 징 + 왼쪽 도트 아이콘. Game Start는 금판에 빛이 지나감
+	var gs := menu_btn("Game Start", "play", false, func(): go(func(): show_screen("intro"), "box"), mv)
+	gs.custom_minimum_size = Vector2(0, 38)
+	var gshine := ShaderMaterial.new()
+	gshine.shader = Shader.new()
+	gshine.shader.code = TITLE_SHINE
+	gs.material = gshine
+	menu_btn("게임 가이드", "book", true, open_guide, mv)
+	menu_btn("설정", "gear", true, open_settings, mv)
 	dev_btn = mk_btn("개발자", open_dev, mv)
 	dev_btn.custom_minimum_size = Vector2(0, 28)
 	dev_btn.visible = false
@@ -3347,8 +3347,8 @@ const GOLD_H := [Color("#ffd75e"), Color("#5a3a08"), Color("#fff6c0"), Color("#d
 const GOLD_P := [Color("#d9a22f"), Color("#5a3a08"), Color("#b58318"), Color("#f5c542")]
 # PUSH 전용 두꺼운 금판 버튼: 위 밝은 줄, 금색 면, 아래 어두운 옆면(두께), 네 모서리 징.
 # lip = 옆면 두께 (평소 4, 누르면 1 → 면이 아래로 쑥 들어감)
-func push_box(lip: int, hot := false) -> StyleBoxTexture:
-	var key := "pushbox%d%s" % [lip, hot]
+func push_box(lip: int, hot := false, wood := false) -> StyleBoxTexture:
+	var key := "pushbox%d%s%s" % [lip, hot, wood]
 	var tex: ImageTexture = _tex.get(key)
 	var n := 24
 	if tex == null:
@@ -3359,6 +3359,22 @@ func push_box(lip: int, hot := false) -> StyleBoxTexture:
 		var face_hi := Color("#fff6c0") if hot else Color("#fff0a0")
 		var face := Color("#ffd75e") if hot else Color("#f5c542")
 		var face_lo := Color("#ecb535") if hot else Color("#e2a92a")
+		var side_hi := Color("#b5781c")
+		var side := Color("#7a4a0e")
+		var rim_lo := Color("#c08a1c")
+		var rim_r := Color("#d39a22")
+		var stud := Color("#8a5a12")
+		var stud_hi := Color("#fff6c0")
+		if wood:   # 나무판: 금판과 같은 모양, 색만 나무
+			face_hi = Color("#e8b07a") if hot else Color("#d9a066")
+			face = Color("#c4824a") if hot else Color("#b5702f")
+			face_lo = Color("#a8652a") if hot else Color("#9c5d26")
+			side_hi = Color("#7a4318")
+			side = Color("#4a2810")
+			rim_lo = Color("#874c1c")
+			rim_r = Color("#8f5221")
+			stud = Color("#3b1a0a")
+			stud_hi = Color("#f0c890")
 		for y in n:
 			for x in n:
 				var edge := x == 0 or x == n - 1 or y == top or y == n - 1
@@ -3369,22 +3385,22 @@ func push_box(lip: int, hot := false) -> StyleBoxTexture:
 				if edge:
 					c = O
 				elif y >= n - 1 - lip:   # 아래 옆면(두께)
-					c = Color("#b5781c") if y == n - 1 - lip else Color("#7a4a0e")
+					c = side_hi if y == n - 1 - lip else side
 				elif y == n - 2 - lip:
-					c = Color("#c08a1c")   # 면 아래 테두리
+					c = rim_lo   # 면 아래 테두리
 				elif y == top + 1:
 					c = face_hi
 				elif x == 1 and y < n - 2 - lip:
 					c = face_hi
 				elif x == n - 2:
-					c = Color("#d39a22")
+					c = rim_r
 				elif y >= top + (n - top - lip) / 2 + 1:
 					c = face_lo
 				img.set_pixel(x, y, c)
 		# 모서리 징 4개 (어두운 점 + 밝은 반짝)
 		for pt in [Vector2i(3, top + 3), Vector2i(n - 4, top + 3), Vector2i(3, n - 4 - lip), Vector2i(n - 4, n - 4 - lip)]:
-			img.set_pixel(pt.x, pt.y, Color("#8a5a12"))
-			img.set_pixel(pt.x - 1, pt.y - 1, Color("#fff6c0"))
+			img.set_pixel(pt.x, pt.y, stud)
+			img.set_pixel(pt.x - 1, pt.y - 1, stud_hi)
 		tex = ImageTexture.create_from_image(img)
 		_tex[key] = tex
 	var st := StyleBoxTexture.new()
@@ -3434,6 +3450,9 @@ const ICON_PAL := {o = "#140c08", r = "#e8323c", w = "#ffb3b3", y = "#f5c542", l
 	b = "#b5702f", h = "#e0a066", g = "#ff8fb1", p = "#ffd0de", k = "#3b1a14", f = "#e8323c", s = "#8a8f9c",
 	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#c9b28f", u = "#8a5a12", v = "#3e3644"}
 const ICONS := {
+	play = ["kk.....", "kkkk...", "kkkkkk.", "kkkkkkk", "kkkkkk.", "kkkk...", "kk....."],
+	book = ["ooooooooo", "okeeeeeeo", "okeyyyyeo", "okeeeeeeo", "okeyyyyeo", "okeeeeeeo", "okeeeeeeo", "ooooooooo", ".olllllll", ".oooooooo"],
+	gear = ["...ll...", ".l.ll.l.", "..llll..", "llloolll", "llloolll", "..llll..", ".l.ll.l.", "...ll..."],
 	# 부적 아이콘 (9x9)
 	r_recycle = ["....o....", "...ono...", "..onnno..", "oooonoooo", "ommmnmmmo", "ommmmmmmo", "ommmmmmmo", "ooooooooo"],
 	r_fire = ["....o....", "...oeo...", "...oeeo..", "..oeyeo..", ".oeyyyeo.", ".oeylyeo.", "oeyllyyeo", "oeyyyyyeo", ".ooooooo."],
@@ -3474,6 +3493,27 @@ func icon_tex(name: String) -> ImageTexture:
 	return t
 
 # 아이콘 2배 크기 (버튼용)
+# 시작 화면 큰 버튼: 금판(gold) 또는 나무판(wood) + 왼쪽 아이콘
+func menu_btn(t: String, icon: String, wood: bool, cb: Callable, parent: Node) -> Button:
+	var b := mk_btn(t, cb, parent)
+	b.custom_minimum_size = Vector2(0, 34)
+	b.add_theme_stylebox_override("normal", push_box(4, false, wood))
+	b.add_theme_stylebox_override("hover", push_box(4, true, wood))
+	b.add_theme_stylebox_override("pressed", push_box(1, true, wood))
+	var fc := Color("#fff3dc") if wood else Color("#2a1a00")
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(k, fc)
+	if wood:
+		b.add_theme_color_override("font_shadow_color", Color("#3b1a0a"))
+		b.add_theme_constant_override("shadow_offset_x", 1)
+		b.add_theme_constant_override("shadow_offset_y", 1)
+	b.icon = icon_big(icon)
+	b.add_theme_constant_override("icon_max_width", 0)
+	b.expand_icon = false
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_constant_override("h_separation", -18)   # 아이콘은 왼쪽 끝, 글씨는 가운데
+	return b
+
 func icon_big(name: String) -> ImageTexture:
 	var key := "icon2" + name
 	if _tex.has(key):
