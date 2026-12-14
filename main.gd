@@ -1798,15 +1798,39 @@ void fragment() {
 }
 """
 
+var title_roll_t := 2500.0   # 다음 o 굴러가기 시각
+
 func update_title_fx() -> void:
 	if title_fx == null or not menu_box.visible:
 		return
 	title_fx.queue_redraw()
+	# Domino의 마지막 o: 구슬처럼 오른쪽으로 데굴 굴러갔다가 (잠깐 멈춤) 다시 굴러 돌아옴
+	if clock > title_roll_t and title_letters.size() > 1:
+		title_roll_t = clock + randf_range(6000.0, 8000.0)
+		var o: Label = title_letters[1][title_letters[1].size() - 1]
+		var p0 := o.position
+		o.pivot_offset = Vector2(o.size.x / 2.0, o.size.y / 2.0 + 1.0)
+		var side := o.size.x * 0.9
+		# 네모난 도트 o가 모서리로 한 바퀴(90도) 데굴: 가운데가 옆으로 한 칸, 도는 동안 살짝 들림
+		var roll := func(k: float, dir: float):
+			o.rotation = dir * k * PI / 2.0
+			o.position = p0 + Vector2((k if dir > 0 else 1.0 - k) * side, -sin(k * PI) * side * 0.2)
+		var tw := o.create_tween()
+		tw.tween_method(func(k): roll.call(k, 1.0), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func():
+			o.rotation = 0.0
+			sfx.play("domino", -16.0, 1.6))
+		tw.tween_interval(0.8)
+		tw.tween_method(func(k): roll.call(k, -1.0), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func():
+			o.rotation = 0.0
+			o.position = p0
+			sfx.play("domino", -16.0, 1.6))
 	# 가끔 제목 글자 하나가 오른쪽 글자 쪽으로 툭 기울었다가 통 돌아옴 (도미노처럼)
 	if clock > title_tip_t and title_letters.size() > 0:
 		title_tip_t = clock + randf_range(4500.0, 7500.0)
 		var line: Array = title_letters[randi() % title_letters.size()]
-		var l: Label = line[randi() % (line.size() - 1)]
+		var l: Label = line[randi() % (line.size() - 1)]   # 마지막 글자(Domino의 o)는 굴러가기 전용이라 제외
 		l.pivot_offset = Vector2(l.size.x - 2, l.size.y - 8)
 		var tw := l.create_tween()
 		tw.tween_property(l, "rotation", 0.32, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
