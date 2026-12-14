@@ -698,7 +698,7 @@ func end_level() -> void:
 		if not cleared(level):   # 처음 깨기 전 실패 기록 → 이 판의 "한 번에" 별은 더 못 얻음
 			fails[level] = true
 			write_save()
-		result_card({title = "적 %d 남음" % alive.size(), sub = "%d. %s" % [level + 1, Rules.LEVELS[level].n], note = "다시 하기 무료",
+		result_card({title = "적 %d 남음" % alive.size(), sub = "%d. %s" % [level + 1, Rules.LEVELS[level].n],
 			stars = 0, conds = [["전멸", 1], ["%d개 이하로" % pr, 4], ["처음 도전에 바로", 2]]},
 			[["다시 하기", retry], ["다시보기", replay], ["스테이지 목록", func(): show_title(true)]])
 		return
@@ -1419,22 +1419,6 @@ func refresh_themes() -> void:
 		v.add_theme_constant_override("separation", 6)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pc.add_child(v)
-		# 테마 그림 (도트 10x12를 3배): 열린 테마는 밝게, 잠긴 테마는 어둡게 + 자물쇠
-		var art := Control.new()
-		art.custom_minimum_size = Vector2(40, 48)
-		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var ic := TextureRect.new()
-		ic.texture = icon_x("th_" + th, 4)
-		ic.modulate = Color.WHITE if open else Color(0.45, 0.43, 0.48)
-		art.add_child(ic)
-		if not open:
-			var lk := TextureRect.new()
-			lk.texture = icon_x("lock", 2)
-			lk.position = Vector2(24, 30)   # 오른쪽 아래 구석에 작게
-			art.add_child(lk)
-		var ac := CenterContainer.new()
-		ac.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ac.add_child(art)
 		var lines := [["연습" if th == "tutorial" else "테마 %d" % k, Color("#9c8b74")], [Rules.TNAME[th], col], [TDESC[th], Color("#e4cfa3") if open else Color("#6e6874")]]
 		if open:
 			lines.append(["★ %d/%d" % [got, ls.size() * 3], Color("#ffd23f")])
@@ -1450,8 +1434,6 @@ func refresh_themes() -> void:
 				l.add_theme_font_override("font", font_big)
 				l.add_theme_font_size_override("font_size", 22 if l.text.length() <= 2 else 15)
 			v.add_child(l)
-			if j == 0:
-				v.add_child(ac)
 	themes_hint.text = ""
 
 # =====================================================================
@@ -3485,13 +3467,6 @@ const ICON_PAL := {o = "#140c08", r = "#e8323c", w = "#ffb3b3", y = "#f5c542", l
 	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#c9b28f", u = "#8a5a12", v = "#3e3644",
 	c = "#3aa0ff", a = "#9fe0ff", z = "#efe6d2"}
 const ICONS := {
-	th_tutorial = ["..oooooo..", "..ozzzzo..", "..ozszzo..", "..ozzzzo..", "..ozzszo..", "..oooooo..", "..ozzzzo..", "..ozszzo..", "..ozzzzo..", "..ozzszo..", "..ozzzzo..", "..oooooo.."],
-	th_normal = ["..oooooo..", ".obbbbbbo.", ".obhhhhbo.", ".obhbbhbo.", ".obhbbhbo.", ".obhhhhbo.", ".obbbbyyo.", ".obhhhhbo.", ".obhbbhbo.", ".obhhhhbo.", ".obbbbbbo.", "oooooooooo"],
-	th_pond = ["....oo....", "...oaao...", "...oaco...", "..oaccco..", "..occcco..", ".oaccccco.", ".occcccco.", ".oaccccco.", ".occcccco.", "..occcco..", "...oooo...", ".........."],
-	th_elec = ["....ooooo.", "...olllo..", "..olllo...", ".olllooooo", ".oyyyyyyo.", "..oooyyo..", "....oyo...", "...oyo....", "..oyo.....", "..oo......", "..........", ".........."],
-	th_lava = ["....o.....", "...oeo....", "..oeeo....", "..oeeeo.o.", ".oeeyeeoeo", ".oeyyyeeeo", ".oeyllyeeo", ".oeylllyeo", ".oeyllyeo.", "..oeyyeo..", "...oooo...", ".........."],
-	th_mix = ["...oooo...", "..oeeeeo..", "..oeyyeo..", "..oeeeeo..", "...oooo...", "..........", "oooo..oooo", "occo..oyyo", "oaco..olyo", "occo..oyyo", "oooo..oooo", ".........."],
-	lock = ["...oooo...", "..os..so..", "..os..so..", "..os..so..", ".oooooooo.", ".oyyyyyyo.", ".oyyooyyo.", ".oyyooyyo.", ".oyyyyyyo.", ".oooooooo."],
 	play = ["kk.....", "kkkk...", "kkkkkk.", "kkkkkkk", "kkkkkk.", "kkkk...", "kk....."],
 	book = ["ooooooooo", "okeeeeeeo", "okeyyyyeo", "okeeeeeeo", "okeyyyyeo", "okeeeeeeo", "okeeeeeeo", "ooooooooo", ".olllllll", ".oooooooo"],
 	gear = ["...ll...", ".l.ll.l.", "..llll..", "llloolll", "llloolll", "..llll..", ".l.ll.l.", "...ll..."],
@@ -4284,10 +4259,10 @@ func result_card(d: Dictionary, btns: Array) -> void:
 	var at := 350.0
 	if d.has("stars"):
 		var sp := PanelContainer.new()
-		sp.add_theme_stylebox_override("panel", pix_box(PAPER2, Vector2(6, 2)))
+		sp.add_theme_stylebox_override("panel", pix_box(PAPER2, Vector2(6, 5)))
 		v.add_child(sp)
 		var sv := VBoxContainer.new()
-		sv.add_theme_constant_override("separation", 1)
+		sv.add_theme_constant_override("separation", 5)
 		sp.add_child(sv)
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
