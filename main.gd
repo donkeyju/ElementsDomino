@@ -2250,18 +2250,7 @@ func build_title() -> void:
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		gs.add_theme_color_override(k, Color("#2a1a00"))
 	mk_btn("게임 가이드", open_guide, mv).custom_minimum_size = Vector2(0, 28)
-	# 설정 (시안): A = 버튼 줄에 "설정" 추가, B = 오른쪽 위 톱니 버튼
-	if "--gearcorner" in OS.get_cmdline_user_args():
-		var gb := icon_btn("gear", open_settings, menu_box)
-		gb.custom_minimum_size = Vector2(28, 28)
-		gb.anchor_left = 1.0
-		gb.anchor_right = 1.0
-		gb.offset_left = -36
-		gb.offset_right = -8
-		gb.offset_top = 8
-		gb.offset_bottom = 36
-	else:
-		mk_btn("설정", open_settings, mv).custom_minimum_size = Vector2(0, 28)
+	mk_btn("설정", open_settings, mv).custom_minimum_size = Vector2(0, 28)   # 사용자 선택: 버튼 줄에 '설정' (A안)
 	dev_btn = mk_btn("개발자", open_dev, mv)
 	dev_btn.custom_minimum_size = Vector2(0, 28)
 	dev_btn.visible = false
