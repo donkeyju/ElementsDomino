@@ -417,8 +417,7 @@ func build_terrain(map: Dictionary) -> void:
 			elif t == "sw":
 				make_switch(p)
 			elif t == "rock":
-				box(terrain, Vector3(0.7, 0.4, 0.74), p + Vector3(0, 0.2, 0), Color("#8d8f99"))
-				box(terrain, Vector3(0.32, 0.62, 0.36), p + Vector3(-0.08, 0.31, -0.1), Color("#a2a4ad"))
+				make_rock(p, x, y)
 			elif t == "wood":
 				make_woodpile(terrain, p, Vector2i(x, y))
 	# 바닥 위로 솟은 것(바위, 나무, 벽, 문)에 외곽선
@@ -652,6 +651,35 @@ func make_door(p: Vector3, _x: int, _y: int) -> void:
 		rune_nodes.append(kd)
 		rune_nodes.append(box(dn, Vector3(0.03, 0.07, 0.02), Vector3(0, 0.43, sd * 0.468), RUNE_OFF, true))
 	door_nodes.append(dn)
+
+# 바위 (12-15 다시): 각진 바윗덩이 2~3개를 비뚤게 포갠 돌무더기. 칸마다 돌림·크기를 조금씩 다르게,
+# 면 방향 3단계 명암(block_mat) + 금 간 줄 + 아래쪽 이끼
+func make_rock(p: Vector3, x: int, y: int) -> void:
+	var h := absi(x * 92821 ^ y * 68917)
+	var rk := Node3D.new()
+	rk.position = p
+	rk.rotation.y = float(h % 7 - 3) * 0.12
+	terrain.add_child(rk)
+	var c1 := Color("#6b6873")
+	var c2 := Color("#7d7985")
+	var c3 := Color("#5a5761")
+	var f := 1.0 if h % 2 == 0 else -1.0
+	var parts := [
+		[Vector3(0.78, 0.34, 0.7), Vector3(0, 0.17, 0.02), c1, 0.0],
+		[Vector3(0.5, 0.3, 0.46), Vector3(-0.08 * f, 0.47, -0.04), c2, 0.35 * f],
+		[Vector3(0.24, 0.16, 0.24), Vector3(0.24 * f, 0.42, 0.18), c3, -0.4 * f],
+	]
+	for pr in parts:
+		var b := box(rk, pr[0], pr[1], pr[2])
+		b.rotation.y = pr[3]
+		b.material_override = block_mat(pr[2])
+	# 금 간 줄 (앞면)
+	var crack := Color("#2e2c33")
+	box(rk, Vector3(0.025, 0.2, 0.01), Vector3(0.12 * f, 0.18, 0.375), crack)
+	box(rk, Vector3(0.1, 0.025, 0.01), Vector3(0.07 * f, 0.1, 0.375), crack)
+	# 아래쪽 이끼
+	box(rk, Vector3(0.3, 0.06, 0.02), Vector3(-0.18 * f, 0.03, 0.38), Color("#4d5a34"))
+	box(rk, Vector3(0.02, 0.06, 0.24), Vector3(0.4 * f, 0.03, 0.12), Color("#4d5a34"))
 
 # 전선 (12-15 다시): 바닥에 판 홈 + 검은 피복 굵은 줄 + 위에 구리 심, 칸 경계엔 쇠 고정쇠,
 # 칸 가운데엔 낮은 놋쇠 이음판(번개 무늬). 말·도미노가 올라서도 되게 낮게(0.06 이하)
