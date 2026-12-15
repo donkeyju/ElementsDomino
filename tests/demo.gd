@@ -57,6 +57,11 @@ func _ready() -> void:
 
 func _process(_d: float) -> void:
 	t += 1
+	if t == 8 and "--gacha" in OS.get_cmdline_user_args():   # 캡슐 뽑기 화면 확인용
+		main.gacha("free")
+		return
+	if "--gacha" in OS.get_cmdline_user_args():
+		return
 	if t == 5 and "--side" in OS.get_cmdline_user_args():
 		main.toggle_side()
 	if "--themes" in OS.get_cmdline_user_args():

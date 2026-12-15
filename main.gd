@@ -2845,6 +2845,7 @@ func gacha(mode: String) -> void:
 	var nxt := stage + 1 if mode == "free" and not (is_boss() and map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))) else stage
 	var idx := (nxt - 1) % 9
 	cap_th = Rules.STAGES[idx].th
+	gacha_tws.clear()
 	var opts := []
 	for i in (4 if relics.has("lucky") else 3):
 		opts.append(roll_cap())
@@ -2854,18 +2855,23 @@ func gacha(mode: String) -> void:
 	row.add_theme_constant_override("separation", 6)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	modal_box.add_child(row)
-	for o in opts:
+	gacha_lock = true
+	var n_opt := opts.size()
+	for i in n_opt:
+		var o: Dictionary = opts[i]
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(118 if opts.size() < 4 else 92, 96)
-		b.icon = capsule_tex(o.cc)
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		# 카드: 나무 테두리 돌판, 첫 줄 금색 이름, 아래는 같은 도미노끼리 묶어 "1칸 ×3" 처럼 짧게
-		var t: String = o.rar + "\n"
+		b.custom_minimum_size = Vector2(118 if n_opt < 4 else 92, 124)
+		b.focus_mode = Control.FOCUS_NONE
+		b.clip_contents = true   # 캡슐은 카드 위 가장자리에서 떨어져 들어옴
+		b.add_theme_stylebox_override("normal", pix_box(WSLAB, Vector2(4, 6)))
+		b.add_theme_stylebox_override("hover", pix_box(WSLAB_H, Vector2(4, 6)))
+		b.add_theme_stylebox_override("pressed", pix_box(WSLAB_D, Vector2(4, 6)))
+		# 카드 글: 첫 줄 이름(캡슐 색), 아래는 같은 도미노끼리 묶어 "1칸 ×3" 처럼 짧게
+		var t := ""
 		if o.has("relic"):
-			t += Rules.RELICS[o.relic].n
+			t = Rules.RELICS[o.relic].n
 		elif o.has("heal"):
-			t += "체력 +3"
+			t = "체력 +3"
 		else:
 			var cnt := {}
 			var order := []
@@ -2877,42 +2883,257 @@ func gacha(mode: String) -> void:
 			var names := []
 			for nm in order:
 				names.append(nm if cnt[nm] == 1 else "%s ×%d" % [nm, cnt[nm]])
-			t += "\n".join(names)
-		b.text = t
-		b.add_theme_stylebox_override("normal", pix_box(WSLAB, Vector2(4, 6)))
-		b.add_theme_stylebox_override("hover", pix_box(WSLAB_H, Vector2(4, 6)))
-		b.add_theme_stylebox_override("pressed", pix_box(WSLAB_D, Vector2(4, 6)))
-		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
-			b.add_theme_color_override(fc, INK)
+			t = "\n".join(names)
+		build_capsule_card(b, o, t, i)
 		b.pressed.connect(func():
-			if o.has("relic"):
-				relics[o.relic] = 1
-				if o.relic == "vital":
-					max_hp += 3
-					hp += 3
-			elif o.has("heal"):
-				hp = mini(max_hp, hp + 3)
-			else:
-				for it in o.items:
-					add_piece(it[0], it[1])
-			sort_hand()
-			close_modal()
-			if mode == "free":
-				var boss_alive: bool = is_boss() and map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))
-				if not boss_alive:
-					stage += 1
-				start_stage()
-			else:
-				say("캡슐 획득: %s" % o.rar)
-				ui())
+			if gacha_lock:
+				gacha_skip()
+				return
+			gacha_lock = true
+			sfx.play("get_item", -3.0)
+			# 고른 카드: 금빛으로 번쩍 커짐, 나머지는 흐려짐 → 잠깐 뒤 받기
+			for c in row.get_children():
+				var tw0 := c.create_tween()
+				tw0.tween_property(c, "modulate", Color(1.6, 1.4, 0.8) if c == b else Color(0.35, 0.35, 0.4), 0.18)
+			b.pivot_offset = b.size / 2.0
+			var tw1 := b.create_tween()
+			tw1.tween_property(b, "scale", Vector2(1.08, 1.08), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw1.tween_interval(0.25)
+			tw1.tween_callback(func():
+				gacha_lock = false
+				if o.has("relic"):
+					relics[o.relic] = 1
+					if o.relic == "vital":
+						max_hp += 3
+						hp += 3
+				elif o.has("heal"):
+					hp = mini(max_hp, hp + 3)
+				else:
+					for it in o.items:
+						add_piece(it[0], it[1])
+				sort_hand()
+				close_modal()
+				if mode == "free":
+					var boss_alive: bool = is_boss() and map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))
+					if not boss_alive:
+						stage += 1
+					start_stage()
+				else:
+					say("캡슐 획득: %s" % o.rar)
+					ui()))
 		row.add_child(b)
+	# 다 열리면 고를 수 있음 (누르면 바로 다 열림)
+	get_tree().create_timer(0.35 + 0.22 * n_opt + 0.75).timeout.connect(func(): gacha_lock = false)
 	if Rules.THE.has(cap_th):
 		add_text("%s 테마 캡슐: %s 도미노 확률 높음" % [Rules.TNAME[cap_th], Rules.EL[Rules.THE[cap_th]].n], true)
 	elif cap_th == "normal":
 		add_text("노말 테마 캡슐: 무속성 도미노만", true)
 	add_text("가방 %d개 · 체력 %d/%d · 코인 %d" % [hand.size(), hp, max_hp, coins], true)
 	modal.visible = true
-	sfx.play("get_item", -3.0)
+	sfx.play("click", -4.0)
+
+# ----- 캡슐 연출 -----
+# 카드마다: 캡슐이 위에서 떨어져 통통 튐 → 덜덜 떨림 → 뚜껑이 튀어 열리며 캡슐 색 빛줄기 → 내용물 아이콘이 솟고 글이 나타남
+var gacha_lock := false
+var gacha_tws := []
+
+func build_capsule_card(b: Button, o: Dictionary, t: String, i: int) -> void:
+	var W: float = b.custom_minimum_size.x
+	var cc: Color = o.cc
+	var stg := Control.new()
+	stg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(stg)
+	var cx := W / 2.0
+	# 빛줄기 (열릴 때)
+	var rays := TextureRect.new()
+	rays.texture = rays_tex(cc)
+	rays.size = Vector2(64, 64)
+	rays.position = Vector2(cx - 32, -4)
+	rays.pivot_offset = Vector2(32, 32)
+	rays.modulate.a = 0.0
+	var addm := CanvasItemMaterial.new()
+	addm.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD   # 빛이 더해져 환하게
+	rays.material = addm
+	rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stg.add_child(rays)
+	# 내용물 아이콘
+	var item := TextureRect.new()
+	item.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	item.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	if o.has("relic"):
+		item.texture = icon_x("r_" + o.relic, 3)
+	elif o.has("heal"):
+		item.texture = icon_x("heart", 3)
+	else:
+		item.texture = piece_x({k = o.items[0][0], el = o.items[0][1]}, 2)
+	item.size = Vector2(44, 46)
+	item.position = Vector2(cx - 22, 20)
+	item.modulate.a = 0.0
+	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stg.add_child(item)
+	# 캡슐 (아래 쇠 반쪽 + 위 유리 뚜껑)
+	var cap := Control.new()
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.size = Vector2(40, 48)
+	cap.pivot_offset = Vector2(20, 44)
+	cap.position = Vector2(cx - 20, -52)
+	stg.add_child(cap)
+	var bot := TextureRect.new()
+	bot.texture = cap_half(cc, false)
+	bot.position = Vector2(0, 24)
+	bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.add_child(bot)
+	var top := TextureRect.new()
+	top.texture = cap_half(cc, true)
+	top.position = Vector2(0, 0)
+	top.pivot_offset = Vector2(4, 24)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.add_child(top)
+	# 이름 + 내용 글
+	var nm := res_label(o.rar, cc.lightened(0.25))
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.position = Vector2(0, 52)
+	nm.size = Vector2(W, 14)
+	nm.modulate.a = 0.0
+	stg.add_child(nm)
+	var body := res_label(t, INK)
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.position = Vector2(0, 66)
+	body.size = Vector2(W, 54)
+	body.modulate.a = 0.0
+	stg.add_child(body)
+	var d := 0.05 + 0.22 * i
+	var tw := stg.create_tween()
+	gacha_tws.append([tw, cap, top, rays, item, nm, body, cx])
+	tw.tween_interval(d)
+	tw.tween_callback(func(): sfx.play("click", -10.0, 0.7 + 0.1 * i))
+	tw.tween_property(cap, "position:y", 4.0, 0.42).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	for k in 3:
+		tw.tween_property(cap, "rotation", 0.14 if k % 2 == 0 else -0.14, 0.06)
+	tw.tween_property(cap, "rotation", 0.0, 0.05)
+	tw.tween_callback(func():
+		sfx.play("get_item", -12.0, 1.2)
+		buzz(15, 0.3))
+	tw.set_parallel(true)
+	tw.tween_property(top, "position", Vector2(-10, -14), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(top, "rotation", -0.7, 0.22)
+	tw.tween_property(top, "modulate:a", 0.0, 0.3).set_delay(0.12)
+	tw.tween_property(rays, "modulate:a", 1.0, 0.12)
+	tw.tween_property(rays, "scale", Vector2(1.0, 1.0), 0.3).from(Vector2(0.4, 0.4)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(item, "modulate:a", 1.0, 0.15)
+	tw.tween_property(item, "position:y", 5.0, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(cap, "modulate:a", 0.0, 0.25).set_delay(0.1)
+	tw.tween_property(nm, "modulate:a", 1.0, 0.2).set_delay(0.15)
+	tw.tween_property(body, "modulate:a", 1.0, 0.2).set_delay(0.25)
+	tw.chain().tween_property(rays, "modulate:a", 0.7, 0.4)
+	# 빛줄기는 돌리지 않고(도트가 뭉개짐) 천천히 밝아졌다 어두워짐
+	var pulse := rays.create_tween().set_loops()
+	pulse.tween_interval(d + 1.2)
+	pulse.tween_property(rays, "modulate:a", 1.0, 0.7).set_trans(Tween.TRANS_SINE)
+	pulse.tween_property(rays, "modulate:a", 0.6, 0.7).set_trans(Tween.TRANS_SINE)
+
+# 누르면 모든 캡슐을 바로 열린 모습으로
+func gacha_skip() -> void:
+	for g in gacha_tws:
+		if not is_instance_valid(g[1]):
+			continue
+		g[0].kill()
+		g[1].modulate.a = 0.0
+		g[2].modulate.a = 0.0
+		g[3].modulate.a = 0.7
+		g[3].scale = Vector2(1.0, 1.0)
+		g[4].modulate.a = 1.0
+		g[4].position.y = 5.0
+		g[5].modulate.a = 1.0
+		g[6].modulate.a = 1.0
+	gacha_tws.clear()
+	gacha_lock = false
+
+# 캡슐 반쪽 그림 (20x12 도트를 2배): 위 = 캡슐 색 유리 뚜껑(빛 반사), 아래 = 어두운 쇠 그릇 + 금띠 + 징
+func cap_half(c: Color, top: bool) -> ImageTexture:
+	var key := "cap%s%s" % [c.to_html(), top]
+	if _tex.has(key):
+		return _tex[key]
+	var w := 20
+	var h := 12
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var ol := Color("#140c08")
+	for y in h:
+		for x in w:
+			var fx := (x + 0.5 - w / 2.0) / (w / 2.0)
+			var fy := (y + 0.5) / float(h) if not top else (h - y - 0.5) / float(h)
+			var r := fx * fx + fy * fy * 0.92
+			if r > 1.0:
+				continue
+			var edge := r > 0.72 or (top and y == h - 1) or (not top and y == 0)
+			var col: Color
+			if top:
+				col = c.darkened(0.25) if fx > 0.35 else c
+				if fx < -0.2 and fy > 0.35 and fy < 0.75 and fx > -0.65:
+					col = c.lightened(0.45)   # 빛 반사
+				if fx < -0.45 and fy > 0.45 and fy < 0.6:
+					col = Color("#ffffff")
+				if y >= h - 2:
+					col = Color("#f5c542") if y == h - 2 else Color("#c9921f")   # 금띠 윗쪽
+			else:
+				col = Color("#4a4452") if fx < 0.2 else Color("#34303b")
+				if fx < -0.4 and fy > 0.25 and fy < 0.6:
+					col = Color("#5e5868")
+				if y <= 1:
+					col = Color("#c9921f") if y == 0 else Color("#8a6214")   # 금띠 아래쪽
+			img.set_pixel(x, y, ol if edge and r > 0.8 else col)
+	if not top:
+		img.set_pixel(w / 2, 0, Color("#fff0a0"))   # 가운데 징
+	img.resize(w * 2, h * 2, Image.INTERPOLATE_NEAREST)
+	var tx := ImageTexture.create_from_image(img)
+	_tex[key] = tx
+	return tx
+
+# 빛줄기 (32x32 도트를 2배): 가운데 둥근 빛 + 위아래좌우 긴 빛줄기 + 대각선 짧은 빛줄기 (계단 3단 밝기)
+func rays_tex(c: Color) -> ImageTexture:
+	var key := "rays" + c.to_html()
+	if _tex.has(key):
+		return _tex[key]
+	var n := 32
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var hi := c.lightened(0.55)
+	var mid := c.lightened(0.15)
+	var lo := c.darkened(0.25)
+	var put := func(x: int, y: int, col: Color) -> void:
+		if x >= 0 and y >= 0 and x < n and y < n and img.get_pixel(x, y).a < col.a + 0.01:
+			img.set_pixel(x, y, col)
+	var cx := 16
+	for y in n:
+		for x in n:
+			var d := Vector2(x + 0.5 - cx, y + 0.5 - cx).length()
+			if d < 4.0:
+				put.call(x, y, Color(hi, 0.9))
+			elif d < 6.5:
+				put.call(x, y, Color(mid, 0.55))
+			elif d < 8.5:
+				put.call(x, y, Color(lo, 0.3))
+	# 곧은 빛줄기 4개 (폭 2, 끝으로 갈수록 어둡게)
+	for k in range(6, 16):
+		var col := Color(hi, 0.85) if k < 10 else (Color(mid, 0.6) if k < 13 else Color(lo, 0.35))
+		for w in [-1, 0]:
+			put.call(cx + w, cx - k, col)
+			put.call(cx + w, cx + k - 1, col)
+			put.call(cx - k, cx + w, col)
+			put.call(cx + k - 1, cx + w, col)
+	# 대각선 짧은 빛줄기 4개
+	for k in range(5, 11):
+		var col2 := Color(mid, 0.6) if k < 8 else Color(lo, 0.35)
+		put.call(cx + k - 1, cx + k - 1, col2)
+		put.call(cx - k, cx - k, col2)
+		put.call(cx + k - 1, cx - k, col2)
+		put.call(cx - k, cx + k - 1, col2)
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	var tx := ImageTexture.create_from_image(img)
+	_tex[key] = tx
+	return tx
 
 # =====================================================================
 # 매 프레임: 연출 시계, 카메라, 그림
@@ -4701,17 +4922,28 @@ func piece_tex(p: Dictionary) -> ImageTexture:
 	_tex[k] = t
 	return t
 
+func piece_x(p: Dictionary, k: int) -> ImageTexture:
+	var key := "px%d%s" % [k, pk(p)]
+	if _tex.has(key):
+		return _tex[key]
+	var img := piece_tex(p).get_image()
+	img.resize(img.get_width() * k, img.get_height() * k, Image.INTERPOLATE_NEAREST)
+	var t := ImageTexture.create_from_image(img)
+	_tex[key] = t
+	return t
+
 func capsule_tex(c: Color, n := 28) -> ImageTexture:
+	# 뽑기 화면 캡슐과 같은 모양(위 유리 뚜껑 + 아래 쇠 그릇)을 작게
 	var k := "c%s%d" % [c.to_html(), n]
 	if _tex.has(k):
 		return _tex[k]
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var img := Image.create(40, 48, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	for y in n:
-		for x in n:
-			var d := Vector2(x - n / 2.0 + 0.5, y - n / 2.0 + 0.5).length()
-			if d < n / 2.0:
-				img.set_pixel(x, y, Color("#14161f") if d > n / 2.0 - 2 else (c if y < n / 2 else Color("#f2f2f2")))
+	img.blit_rect(cap_half(c, true).get_image(), Rect2i(0, 0, 40, 24), Vector2i(0, 0))
+	img.blit_rect(cap_half(c, false).get_image(), Rect2i(0, 0, 40, 24), Vector2i(0, 24))
+	img.resize(20, 24, Image.INTERPOLATE_NEAREST)
+	if n < 24:
+		img.resize(int(20.0 * n / 24.0), n, Image.INTERPOLATE_NEAREST)
 	var t := ImageTexture.create_from_image(img)
 	_tex[k] = t
 	return t
