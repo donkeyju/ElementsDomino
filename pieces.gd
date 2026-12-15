@@ -182,7 +182,7 @@ static func build(type: String) -> Node3D:
 			_part(root, lathe(BASE + BISHOP), c)
 			_part(root, lathe([[0.0, 1.0], [0.05, 1.01], [0.055, 1.05], [0.0, 1.09]]), Color("#e8f6ff"))
 			# 모자의 비스듬한 홈 (비숍의 상징)
-			_box(root, Vector3(0.40, 0.035, 0.40), DARK, Vector3(0.03, 0.84, 0), Vector3(0, 0, 0.6))
+			_box(root, Vector3(0.05, 0.035, 0.33), DARK, Vector3(0.03, 0.84, 0), Vector3(0.6, 0, 0))
 			# 속에 비친 물
 			_part(root, lathe([[0.0, 0.16], [0.12, 0.2], [0.09, 0.4], [0.0, 0.42]]), Color("#2a7ad8"))
 		"ice":
