@@ -209,6 +209,8 @@ func _ready() -> void:
 		for a in OS.get_cmdline_user_args():   # 시험용: -- --screen=modes 로 그 화면부터
 			if a.begins_with("--screen="):
 				show_screen(a.substr(9))
+			if a == "--skins":   # 시험용: 도미노 꾸미기 화면 열기
+				open_skins()
 			if a.begins_with("--guide="):   # 시험용: 가이드 N번 탭 열기
 				open_guide()
 				guide_tab(int(a.substr(8)))
@@ -2154,7 +2156,8 @@ func refresh_skins() -> void:
 		cv.add_theme_constant_override("separation", 0)
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(cv)
-		var nm := res_label(SKIN_NAMES[k][tier], Color("#ffd23f"))
+		# 잠긴 단계는 이름도 가림 (신비감)
+		var nm := res_label(SKIN_NAMES[k][tier] if open else "? ? ?", Color("#ffd23f") if open else Color("#7d808c"))
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cv.add_child(nm)
 		# 미리보기: 게임 속 도미노를 그대로 만들어 작은 3D 화면에서 천천히 돌려 보여 줌 (점 크기도 게임과 같음)
@@ -2182,9 +2185,22 @@ func refresh_skins() -> void:
 		tw.tween_property(turn, "rotation:y", 0.55, 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		tw.tween_property(turn, "rotation:y", -0.55, 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		if not open:
-			svc.modulate = Color(0.2, 0.2, 0.24)
-			turn.rotation.y = 0.3
-			tw.kill()
+			# 잠긴 단계: 새까만 그림자만 천천히 돌고, 가운데 큰 물음표
+			svc.self_modulate = Color(0.0, 0.0, 0.0, 0.92)   # 자식(물음표)은 그대로 보이게 self_modulate
+			var q := Label.new()
+			q.text = "?"
+			q.add_theme_font_size_override("font_size", 36)
+			q.add_theme_color_override("font_color", Color("#ffd23f"))
+			q.add_theme_color_override("font_outline_color", Color("#1a1410"))
+			q.add_theme_constant_override("outline_size", 6)
+			q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			q.set_anchors_preset(Control.PRESET_FULL_RECT)
+			q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			svc.add_child(q)
+			var qt := q.create_tween().set_loops()
+			qt.tween_property(q, "modulate:a", 0.55, 1.1).set_trans(Tween.TRANS_SINE)
+			qt.tween_property(q, "modulate:a", 1.0, 1.1).set_trans(Tween.TRANS_SINE)
 		var st := res_label("장착 중" if eq else ("잠김" if not open else "누르면 장착"), Color("#ffd23f") if eq else (Color("#ff6b5a") if not open else INK))
 		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cv.add_child(st)
