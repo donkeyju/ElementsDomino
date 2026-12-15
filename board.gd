@@ -401,11 +401,7 @@ func build_terrain(map: Dictionary) -> void:
 			elif t == "puddle":
 				overlay(p + Vector3(0, 0.003, 0), puddle_tex(absi(x * 31 + y * 17)), false)
 			elif t == "wire":
-				var isw := func(i, j): return i >= 0 and j >= 0 and i < W and j < H and m.cells[j * W + i].t == "wire"
-				for dv in Rules.DIRS:
-					if isw.call(x + dv.x, y + dv.y):
-						box(terrain, Vector3(0.5 if dv.x != 0 else 0.1, 0.04, 0.5 if dv.y != 0 else 0.1), p + Vector3(dv.x * 0.25, 0.02, dv.y * 0.25), Color("#d9b23a"))
-				box(terrain, Vector3(0.2, 0.08, 0.2), p + Vector3(0, 0.04, 0), Color("#8a6f20"))
+				make_wire(p, x, y)
 			elif t == "mir":
 				# 반사벽: 대각선으로 놓인 은빛 벽 (m=0 "/", m=1 "\")
 				var mt: int = c.get("m", 0)
@@ -656,6 +652,34 @@ func make_door(p: Vector3, _x: int, _y: int) -> void:
 		rune_nodes.append(kd)
 		rune_nodes.append(box(dn, Vector3(0.03, 0.07, 0.02), Vector3(0, 0.43, sd * 0.468), RUNE_OFF, true))
 	door_nodes.append(dn)
+
+# 전선 (12-15 다시): 바닥에 판 홈 + 검은 피복 굵은 줄 + 위에 구리 심, 칸 경계엔 쇠 고정쇠,
+# 칸 가운데엔 낮은 놋쇠 이음판(번개 무늬). 말·도미노가 올라서도 되게 낮게(0.06 이하)
+func make_wire(p: Vector3, x: int, y: int) -> void:
+	var isw := func(i: int, j: int) -> bool:
+		return i >= 0 and j >= 0 and i < m.W and j < m.H and m.cells[j * m.W + i].t == "wire"
+	var n := 0
+	for dv in Rules.DIRS:
+		if absi(dv.x) + absi(dv.y) != 1 or not isw.call(x + dv.x, y + dv.y):
+			continue
+		n += 1
+		var hz: bool = dv.x != 0
+		var a := Vector3(0.5 if hz else 0.2, 0.004, 0.5 if not hz else 0.2)
+		box(terrain, a, p + Vector3(dv.x * 0.25, 0.002, dv.y * 0.25), Color("#1b1a20"))   # 바닥 홈
+		var cb := box(terrain, Vector3(0.5 if hz else 0.12, 0.04, 0.5 if not hz else 0.12), p + Vector3(dv.x * 0.25, 0.02, dv.y * 0.25), Color("#2b2a31"))
+		cb.material_override = block_mat(Color("#2b2a31"))
+		box(terrain, Vector3(0.5 if hz else 0.04, 0.008, 0.5 if not hz else 0.04), p + Vector3(dv.x * 0.25, 0.044, dv.y * 0.25), Color("#d08a3a"))
+		var cl := box(terrain, Vector3(0.05 if hz else 0.18, 0.055, 0.18 if hz else 0.05), p + Vector3(dv.x * 0.42, 0.027, dv.y * 0.42), Color("#5b5f6c"))
+		cl.material_override = block_mat(Color("#5b5f6c"))
+	# 이음판: 이어진 줄이 없거나 꺾이는 곳·끝에도 늘 있음
+	var pl := box(terrain, Vector3(0.3, 0.05, 0.3), p + Vector3(0, 0.025, 0), Color("#7a6228"))
+	pl.material_override = block_mat(Color("#7a6228"))
+	box(terrain, Vector3(0.22, 0.008, 0.22), p + Vector3(0, 0.053, 0), Color("#2a2418"))
+	# 번개 무늬 (위에서 보는 ㄱ자 두 개)
+	var bolt := Color("#ffd23f")
+	box(terrain, Vector3(0.05, 0.006, 0.09), p + Vector3(0.03, 0.06, -0.045), bolt, true)
+	box(terrain, Vector3(0.1, 0.006, 0.04), p + Vector3(0.0, 0.06, 0.0), bolt, true)
+	box(terrain, Vector3(0.05, 0.006, 0.09), p + Vector3(-0.03, 0.06, 0.045), bolt, true)
 
 # 열쇠 구멍 무늬 (위에서 보는 바닥 무늬): 둥근 머리 + 아래로 벌어진 꼬리. 버튼·문 짝 표시
 func keyhole(parent: Node3D, at: Vector3, sc: float) -> void:
