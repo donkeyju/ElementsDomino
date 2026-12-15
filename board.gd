@@ -45,6 +45,8 @@ var _mats := {}
 var _outl := {}
 var pixel := true        # 도트 느낌: 계단 명암(툰) + 어두운 외곽선
 var outline_pp: MeshInstance3D = null
+var post_pp: MeshInstance3D = null
+var look2 := false       # 시안: 3D를 손그림 도트에 가깝게 (색 단계·외곽선 색·칸 크기 맞춤)
 var shrink := 1          # 3D를 몇 배 작게 그려서 키우는지 (화면 좌표 바꿀 때 씀)
 
 # 카메라 상태 (지금 값과 목표 값 사이를 부드럽게 따라감)
@@ -74,6 +76,18 @@ func _ready() -> void:
 	outline_pp.extra_cull_margin = 16384
 	outline_pp.position = Vector3(0, 0, -1)
 	cam.add_child(outline_pp)
+	# 시안(look2): 색 단계 나누기 판 (외곽선보다 먼저 그림)
+	post_pp = MeshInstance3D.new()
+	post_pp.mesh = QuadMesh.new()
+	var pm := ShaderMaterial.new()
+	pm.shader = load("res://posterize.gdshader")
+	pm.render_priority = 90
+	post_pp.material_override = pm
+	post_pp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	post_pp.extra_cull_margin = 16384
+	post_pp.position = Vector3(0, 0, -1.01)
+	post_pp.visible = false
+	cam.add_child(post_pp)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -35, 0)
 	sun.light_energy = 0.75
@@ -285,6 +299,13 @@ func disc(parent: Node3D, r: float, h: float, p: Vector3, c: Color) -> MeshInsta
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
+
+func set_look2(on: bool) -> void:
+	look2 = on
+	post_pp.visible = false   # 색 단계 나누기는 반투명 효과(속성 고리·열쇠 구멍 빛)를 지워 버려서 뺌
+	var om: ShaderMaterial = outline_pp.material_override
+	om.set_shader_parameter("line_color", Color("#1c1009") if on else Color(0.05, 0.055, 0.08, 1.0))   # UI 테두리와 같은 짙은 갈색
+	om.set_shader_parameter("gap", 0.15 if on else 0.3)
 
 func set_style(on: bool, sh: int) -> void:
 	pixel = on

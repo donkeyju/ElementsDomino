@@ -217,6 +217,8 @@ func _ready() -> void:
 			if a.begins_with("--guide="):   # 시험용: 가이드 N번 탭 열기
 				open_guide()
 				guide_tab(int(a.substr(8)))
+	if "--look2" in OS.get_cmdline_user_args():
+		board.set_look2(true)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--snap="):
 			add_child(load("res://tests/snap.gd").new())
@@ -3356,6 +3358,13 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 		tgt = {size = cam_man.size, focus = cam_man.focus, off = Vector2.ZERO}
 		pit = cam_man.pitch
 		yaw = cam_man.yaw
+	if board.look2 and cam_man == null:
+		# 시안: 한 칸 = 화면 24점(그림 1점 = 화면 1점) 또는 그 정수배로만. 연쇄 확대는 딱 2배(48점)
+		var px: float = vp.y / tgt.size
+		var snapped_px := maxf(24.0, floorf(px / 24.0) * 24.0)   # 판 전체: 24점, 연쇄 확대: 48점
+		if px < 24.0:
+			snapped_px = px   # 판이 커서 24점에 안 들어가면 그대로
+		tgt.size = vp.y / snapped_px
 	var kk := k if cam_man == null else 1.0 - exp(-delta * 18.0)
 	board.size = lerpf(board.size, tgt.size, kk)
 	board.focus = board.focus.lerp(tgt.focus, kk)
