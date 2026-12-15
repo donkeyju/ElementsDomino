@@ -1088,7 +1088,7 @@ func _update_el_fx(at: float, animating: bool, now: float) -> void:
 		c2.a = 1.0 - ph
 		(mi2.material_override as StandardMaterial3D).albedo_color = c2
 
-# 장작더미 (12-15 다시): 굵은 통나무를 3-2-1로 가지런히 쌓음 (자른 면이 화면 쪽).
+# 장작더미 (12-15 다시): 굵은 통나무를 아래 3개·위 2개로 가지런히 쌓음 (자른 면이 화면 쪽).
 # 마구리(자른 면)는 밝은 나무색 + 나이테, 껍질은 어두운 갈색. 불이 붙으면 숯이 되고 마구리에 잉걸불
 func make_woodpile(parent: Node3D, p: Vector3, k: Vector2i) -> void:
 	var pile := Node3D.new()
@@ -1101,7 +1101,7 @@ func make_woodpile(parent: Node3D, p: Vector3, k: Vector2i) -> void:
 	var ring := Color("#c49255")
 	var ring2 := Color("#9a6a3a")
 	var r := 0.13
-	var logs := [[-0.27, 0], [0.0, 0], [0.27, 0], [-0.135, 1], [0.135, 1], [0.0, 2]]
+	var logs := [[-0.27, 0], [0.0, 0], [0.27, 0], [-0.135, 1], [0.135, 1]]
 	var len_ := 0.62
 	for i in logs.size():
 		var L: Array = logs[i]
