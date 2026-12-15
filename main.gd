@@ -209,6 +209,9 @@ func _ready() -> void:
 		for a in OS.get_cmdline_user_args():   # 시험용: -- --screen=modes 로 그 화면부터
 			if a.begins_with("--screen="):
 				show_screen(a.substr(9))
+			if a == "--dev":   # 시험용: 개발자 버튼 보이기 (제목 10번 누른 것과 같음)
+				dev_taps = 10
+				unlock_dev()
 			if a == "--skins":   # 시험용: 도미노 꾸미기 화면 열기
 				open_skins()
 			if a.begins_with("--guide="):   # 시험용: 가이드 N번 탭 열기
@@ -1252,7 +1255,8 @@ func open_dev() -> void:
 	var row := HBoxContainer.new()
 	modal_box.add_child(row)
 	var opt := OptionButton.new()
-	for i in range(1, 28):
+	# 도전 모드 STAGE 고르기 (끝없는 모드라 5바퀴, STAGE 45까지)
+	for i in range(1, 46):
 		opt.add_item("도전 · " + stage_name(i), i)
 	row.add_child(opt)
 	mk_btn("이동", func():
@@ -2609,9 +2613,17 @@ func build_title() -> void:
 	menu_btn("게임 가이드", true, open_guide, mv)
 	menu_btn("도미노 꾸미기", true, open_skins, mv)
 	menu_btn("설정", true, open_settings, mv)
-	dev_btn = mk_btn("개발자", open_dev, mv)
-	dev_btn.custom_minimum_size = Vector2(0, 28)
-	dev_btn.visible = false
+	# 개발자 버튼: 왼쪽 버튼 줄이 화면 높이를 다 써서, 오른쪽 아래 구석에 작게 따로 둠
+	dev_btn = mk_btn("개발자", open_dev, menu_box)
+	dev_btn.anchor_left = 1.0
+	dev_btn.anchor_right = 1.0
+	dev_btn.anchor_top = 1.0
+	dev_btn.anchor_bottom = 1.0
+	dev_btn.offset_left = -64
+	dev_btn.offset_right = -6
+	dev_btn.offset_top = -26
+	dev_btn.offset_bottom = -6
+	dev_btn.visible = dev_on
 	# --- 시작 영상 (누르면 건너뛰기) ---
 	intro_box = Control.new()
 	intro_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -4212,7 +4224,7 @@ func build_side() -> void:
 	var dv := HBoxContainer.new()
 	dev.add_child(dv)
 	var opt := OptionButton.new()
-	for i in range(1, 28):
+	for i in range(1, 46):
 		opt.add_item(stage_name(i), i)
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dv.add_child(opt)
