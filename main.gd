@@ -2048,7 +2048,8 @@ const SKIN_KEYS := ["none", "fire", "water", "elec"]
 const SKIN_THEME := {none = "normal", fire = "lava", water = "pond", elec = "elec"}
 const SKIN_KILLS := 30
 const SKIN_STAGE := 18
-const SKIN_TIER_N := ["기본", "강화", "최종"]
+# 단계 이름 (속성마다 다름)
+const SKIN_NAMES := {none = ["석판", "금장", "왕관"], fire = ["불씨", "화염", "업화"], water = ["물방울", "물결", "심해"], elec = ["섬광", "번개", "뇌전"]}
 var skin_kills := {none = 0, fire = 0, water = 0, elec = 0}
 var skin_eq := {none = 0, fire = 0, water = 0, elec = 0}     # 끼운 단계
 var skin_seen := {none = 0, fire = 0, water = 0, elec = 0}   # 알림을 이미 띄운 가장 높은 단계
@@ -2083,7 +2084,7 @@ func check_skin_unlocks() -> void:
 		for tier in [1, 2]:
 			if skin_open(k, tier) and skin_seen[k] < tier:
 				skin_seen[k] = tier
-				say("새 꾸밈: %s 도미노 '%s' · 도미노 꾸미기에서 끼우기" % [Rules.EL["" if k == "none" else k].n, SKIN_TIER_N[tier]])
+				say("새 꾸밈: %s 도미노 '%s' · 도미노 꾸미기에서 끼우기" % [Rules.EL["" if k == "none" else k].n, SKIN_NAMES[k][tier]])
 
 func open_skins() -> void:
 	if skins_box == null:
@@ -2153,7 +2154,7 @@ func refresh_skins() -> void:
 		cv.add_theme_constant_override("separation", 0)
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(cv)
-		var nm := res_label(SKIN_TIER_N[tier], Color("#ffd23f"))
+		var nm := res_label(SKIN_NAMES[k][tier], Color("#ffd23f"))
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cv.add_child(nm)
 		# 미리보기: 게임 속 도미노를 그대로 만들어 작은 3D 화면에서 천천히 돌려 보여 줌 (점 크기도 게임과 같음)
