@@ -1314,6 +1314,22 @@ func show_screen(n: String) -> void:
 		refresh_levels()
 	if n == "themes":
 		refresh_themes()
+	if n == "modes":
+		refresh_modes()
+
+# 모드 칸의 내 기록: 스테이지 = 모은 별 / 전체 별, 도전 = 최고 도달 STAGE
+func refresh_modes() -> void:
+	if mode_rec.has("stage"):
+		var got := 0
+		for k in stars:
+			got += star_n(int(stars[k]))
+		mode_rec.stage[0].texture = icon_tex("star")
+		mode_rec.stage[1].text = "별 %d / %d" % [got, Rules.LEVELS.size() * 3]
+	if mode_rec.has("challenge"):
+		mode_rec.challenge[0].texture = icon_tex("flag")
+		var has_rec: bool = best.stage > 0
+		mode_rec.challenge[1].text = "최고 STAGE %d" % best.stage if has_rec else "기록 없음"
+		mode_rec.challenge[1].add_theme_color_override("font_color", Color("#ffd23f") if has_rec else Color("#9c8b74"))
 
 # 메인 화면 뒤에 보이는 판: 마지막 스테이지 맵에 정답 도미노를 세워 둔 모습
 func load_showcase() -> void:
@@ -2793,7 +2809,7 @@ func build_title() -> void:
 		"튜토리얼 뒤 테마마다 판 10개",
 		"별 3개: 전멸 · 목표 개수 이하 · 처음 도전에 바로",
 		"다시 하기는 공짜",
-	], func(): go(func(): show_screen("themes")))
+	], func(): go(func(): show_screen("themes")), "stage")
 	mode_card(hb, "도전 모드", Color("#ff8a4a"), ["무작위 8판 + 보스", "체력 5 · 캡슐 뽑기"], [
 		"무작위 맵 8판 + 보스",
 		"체력 5, 남은 적만큼 감소",
@@ -2810,7 +2826,7 @@ func build_title() -> void:
 					close_modal()
 					go(new_run, "piece")]])
 		else:
-			go(new_run, "piece"))
+			go(new_run, "piece"), "challenge")
 	var back := mk_btn("← 처음 화면", func(): show_screen("menu"), modes_box)
 	back.custom_minimum_size = NAV_BTN
 	back.position = Vector2(8, 5)
@@ -2889,7 +2905,8 @@ func build_title() -> void:
 	title.add_child(flash_rect)
 
 # 모드 소개 칸 하나 (칸 어디를 눌러도 들어감)
-func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Array, cb: Callable) -> void:
+var mode_rec := {}   # 모드 칸 아래 내 기록 줄: "stage"/"challenge" → [아이콘, 글]
+func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Array, cb: Callable, rec := "") -> void:
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 10)
@@ -2916,6 +2933,26 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 		l.add_theme_color_override("font_color", Color("#e4cfa3"))
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(l)
+	if rec != "":
+		# 내 기록: 어두운 홈 안에 아이콘 + 한 줄 (모드 화면을 열 때마다 새로 채움)
+		var rp := PanelContainer.new()
+		rp.add_theme_stylebox_override("panel", pix_box(WSLAB_D, Vector2(6, 2)))
+		rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(rp)
+		var rh := HBoxContainer.new()
+		rh.add_theme_constant_override("separation", 4)
+		rh.alignment = BoxContainer.ALIGNMENT_CENTER
+		rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rp.add_child(rh)
+		var ic := TextureRect.new()
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(ic)
+		var rl := res_label("", Color("#ffd23f"))
+		rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(rl)
+		mode_rec[rec] = [ic, rl]
 	# 오른쪽 위 [?]: 누르면 설명 창 (설명 글은 여기에만)
 	var q := Button.new()
 	q.text = "?"
