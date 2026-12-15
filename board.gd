@@ -32,6 +32,7 @@ var lava_bits := []      # 용암 칸에서 튀어 오르는 불똥
 var liquid_strips := []  # 물·용암 위에서 흘러가는 밝은 줄
 var door_nodes := []     # 문 (스위치가 눌리면 바닥으로 내려감)
 var sw_nodes := []       # 스위치 버튼
+var skin_eq := {}        # 속성별로 끼운 꾸밈 단계 (main 이 넣어 줌)
 var deco_v2 := false     # 시안: 새 구조물 모양 (바위·버튼·문·나무·전선·용암·물웅덩이·구멍)
 var ghost: Node3D = null
 var sol_nodes := []
@@ -656,8 +657,9 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 		for dpt in dots:
 			var q := 0.09 if not fixed else 0.08
 			box(tilt, Vector3(0.01, q, q), Vector3(-T / 2 + side * (T / 2 + 0.003), h * dpt.y, dpt.x * Wd / 0.6), dc)
-	if p.get("skin", 0) > 0 and ghost_alpha >= 1.0:
-		add_skin3(tilt, int(p.skin), p.el, T, h, Wd)
+	var skn: int = int(p.get("skin", skin_eq.get("none" if p.el == "" else p.el, 0))) if not fixed else 0
+	if skn > 0 and ghost_alpha >= 1.0:
+		add_skin3(tilt, skn, p.el, T, h, Wd)
 	parent.add_child(pivot)
 	return pivot
 

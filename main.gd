@@ -170,6 +170,7 @@ func _ready() -> void:
 	build_ui()
 	set_dir(0)
 	load_save()
+	board.skin_eq = skin_eq
 	# 시험용: 실행할 때 -- --demo 를 붙이면 정답을 놓고 자동으로 밀어 봄
 	if "--demo" in OS.get_cmdline_user_args():
 		new_run()
@@ -629,6 +630,9 @@ func fire_event(e: Dictionary, now: float) -> void:
 				"water":
 					sfx.play("water", -5.0)
 			buzz(70 if e.kill else 25, 1.0 if e.kill else 0.5)   # 처치는 크게
+			if e.kill:   # 스킨 '강화' 조건: 속성별 처치 수 (판이 끝날 때 저장)
+				var sk := skey(e.h.get("el", ""))
+				skin_kills[sk] += 1
 			if e.h.dmg:
 				anim.stop = now + (140 if e.kill else 80)   # 히트스톱: 맞는 순간 잠깐 멈춤
 		"break":
@@ -652,6 +656,7 @@ func coin_burst(now: float) -> void:
 			i += 1
 
 func end_stage() -> void:
+	write_save()   # 처치 수(스킨 조건) 저장 + 새로 열린 스킨 알림
 	if mode == "stage":
 		return end_level()
 	var alive = map.enemies.filter(func(e): return not e.get("dead", false))
@@ -861,6 +866,9 @@ func back_pressed() -> void:
 		return
 	if guide and guide.visible:
 		guide.visible = false
+		return
+	if skins_box and skins_box.visible:
+		skins_box.visible = false
 		return
 	if settings and settings.visible:
 		settings.visible = false
@@ -1086,6 +1094,10 @@ func load_save() -> void:
 	vib_on = bool(cf.get_value("settings", "vibrate", true))
 	sfx.mute = bool(cf.get_value("settings", "mute", false))
 	sfx.music_on = bool(cf.get_value("settings", "music", true))
+	for k in SKIN_KEYS:
+		skin_kills[k] = int(cf.get_value("skin_kills", k, 0))
+		skin_eq[k] = int(cf.get_value("skin_eq", k, 0))
+		skin_seen[k] = int(cf.get_value("skin_seen", k, 0))
 	apply_volume()
 
 func write_save() -> void:
@@ -1101,6 +1113,11 @@ func write_save() -> void:
 	cf.set_value("settings", "vibrate", vib_on)
 	cf.set_value("settings", "mute", sfx.mute)
 	cf.set_value("settings", "music", sfx.music_on)
+	check_skin_unlocks()
+	for k in SKIN_KEYS:
+		cf.set_value("skin_kills", k, skin_kills[k])
+		cf.set_value("skin_eq", k, skin_eq[k])
+		cf.set_value("skin_seen", k, skin_seen[k])
 	cf.save(SAVE_PATH)
 
 func preview_on() -> bool:
@@ -2019,6 +2036,195 @@ func refresh_settings() -> void:
 		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
 			b.add_theme_color_override(fc, Color("#2a1a00") if on else Color("#9c8b74"))
 
+# =====================================================================
+#  도미노 꾸밈(스킨): 속성마다 따로 3단계 (사용자 결정 12-15)
+#   0 기본 = 처음부터
+#   1 강화 = 그 속성 도미노로 적 30마리 처치
+#   2 최종 = 스테이지 모드 그 속성 테마 판 별 전부(무속성=노말, 불=용암, 물=연못, 전기=공장)
+#            또는 도전 모드 STAGE 18 도달
+#   얻은 단계 중 하나를 골라 끼움 → 내 도미노 모양이 바뀜 (그림: art/skins, tools/skins/make_skins.py)
+# =====================================================================
+const SKIN_KEYS := ["none", "fire", "water", "elec"]
+const SKIN_THEME := {none = "normal", fire = "lava", water = "pond", elec = "elec"}
+const SKIN_KILLS := 30
+const SKIN_STAGE := 18
+const SKIN_TIER_N := ["기본", "강화", "최종"]
+var skin_kills := {none = 0, fire = 0, water = 0, elec = 0}
+var skin_eq := {none = 0, fire = 0, water = 0, elec = 0}     # 끼운 단계
+var skin_seen := {none = 0, fire = 0, water = 0, elec = 0}   # 알림을 이미 띄운 가장 높은 단계
+var skins_box: Control
+var skins_tab := "none"
+
+func skey(el: String) -> String:
+	return "none" if el == "" else el
+
+# 테마의 별: [얻은 수, 전체 수]
+func theme_star_count(th: String) -> Vector2i:
+	var got := 0
+	var ls: Array = Rules.theme_levels(th)
+	for i in ls:
+		var b: int = int(stars.get(i, 0))
+		got += (b & 1) + ((b >> 1) & 1) + ((b >> 2) & 1)
+	return Vector2i(got, ls.size() * 3)
+
+func skin_open(k: String, tier: int) -> bool:
+	match tier:
+		0:
+			return true
+		1:
+			return skin_kills[k] >= SKIN_KILLS
+		_:
+			var sc := theme_star_count(SKIN_THEME[k])
+			return (sc.y > 0 and sc.x >= sc.y) or best.stage >= SKIN_STAGE
+
+# 새로 열린 단계가 있으면 한 번만 알림
+func check_skin_unlocks() -> void:
+	for k in SKIN_KEYS:
+		for tier in [1, 2]:
+			if skin_open(k, tier) and skin_seen[k] < tier:
+				skin_seen[k] = tier
+				say("새 꾸밈: %s 도미노 '%s' · 도미노 꾸미기에서 끼우기" % [Rules.EL["" if k == "none" else k].n, SKIN_TIER_N[tier]])
+
+func open_skins() -> void:
+	if skins_box == null:
+		skins_box = dim_layer()
+	refresh_skins()
+	skins_box.visible = true
+
+func skin_preview(k: String, tier: int) -> Texture2D:
+	if tier == 1:
+		return load("res://art/skins/%s_1.png" % k)
+	if tier == 2:
+		return load("res://art/skins/%s_2_0.png" % k)
+	# 기본: 몸 색 + 가운데 점 (게임 속 도미노 앞면과 같은 모양)
+	var c: Color = Rules.EL["" if k == "none" else k].c * 0.8
+	c.a = 1.0
+	var img := Image.create(24, 30, false, Image.FORMAT_RGBA8)
+	img.fill(c)
+	for y in 30:
+		img.set_pixel(0, y, c.lightened(0.15))
+		img.set_pixel(23, y, c.darkened(0.3))
+	for x in 24:
+		img.set_pixel(x, 0, c.lightened(0.15))
+		img.set_pixel(x, 29, c.darkened(0.3))
+	img.fill_rect(Rect2i(11, 15, 2, 2), Color("#1b1d26"))
+	return ImageTexture.create_from_image(img)
+
+func refresh_skins() -> void:
+	var cc: Node = skins_box.get_child(1)
+	for n in cc.get_children():
+		n.queue_free()
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(10, 7)))
+	pc.custom_minimum_size = Vector2(420, 0)
+	cc.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	pc.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var t := shadow_label("도미노 꾸미기", Color("#ffd23f"))
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	icon_btn("close", func(): skins_box.visible = false, head)
+	# 속성 탭
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
+	v.add_child(tabs)
+	for k in SKIN_KEYS:
+		var on: bool = k == skins_tab
+		var b := mk_btn(Rules.EL["" if k == "none" else k].n, func():
+			skins_tab = k
+			sfx.play("click", -6.0)
+			refresh_skins(), tabs)
+		b.custom_minimum_size = Vector2(0, 24)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for st in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(st, pix_box(GOLD if on else WOOD))
+		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
+			b.add_theme_color_override(fc, Color("#2a1a00") if on else Color("#f6f1e7"))
+	# 단계 카드 3장
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(row)
+	var k: String = skins_tab
+	for tier in 3:
+		var open := skin_open(k, tier)
+		var eq: bool = skin_eq[k] == tier
+		var card := Button.new()
+		card.focus_mode = Control.FOCUS_NONE
+		card.custom_minimum_size = Vector2(130, 172)
+		card.add_theme_stylebox_override("normal", pix_box(PAPER2 if not eq else GOLD, Vector2(4, 4)))
+		card.add_theme_stylebox_override("hover", pix_box(PAPER2 if not eq else GOLD, Vector2(4, 4)))
+		card.add_theme_stylebox_override("pressed", pix_box(WSLAB_D, Vector2(4, 4)))
+		row.add_child(card)
+		var cv := VBoxContainer.new()
+		cv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		cv.offset_left = 4
+		cv.offset_right = -4
+		cv.offset_top = 4
+		cv.offset_bottom = -4
+		cv.add_theme_constant_override("separation", 0)
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(cv)
+		var nm := res_label(SKIN_TIER_N[tier], Color("#2a1a00") if eq else Color("#ffd23f"))
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cv.add_child(nm)
+		# 미리보기 그림 (2배 도트). 최종은 바깥 기운까지 보이게 넓게
+		var pic := TextureRect.new()
+		pic.texture = skin_preview(k, tier)
+		pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(0, 90)
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(holder)
+		var tex_sz: Vector2 = pic.texture.get_size() * 2.0
+		pic.size = tex_sz
+		pic.position = Vector2(roundf((122 - tex_sz.x) / 2.0), roundf((90 - tex_sz.y) / 2.0))
+		pic.stretch_mode = TextureRect.STRETCH_SCALE
+		holder.add_child(pic)
+		if tier == 2:
+			# 최종: 바깥 기운 그림 3장을 번갈아
+			var tw := pic.create_tween().set_loops()
+			for f in [1, 2, 0]:
+				tw.tween_interval(0.125)
+				tw.tween_callback(func(): pic.texture = load("res://art/skins/%s_2_%d.png" % [k, f]))
+		if not open:
+			pic.modulate = Color(0.22, 0.22, 0.25)
+			var lk := shadow_label("잠김", Color("#ff6b5a"))
+			lk.position = Vector2(0, 36)
+			lk.size = Vector2(122, 16)
+			lk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			holder.add_child(lk)
+		# 상태 / 조건
+		var lines := []
+		if eq:
+			lines = [["장착 중", Color("#2a1a00")]]
+		elif open:
+			lines = [["눌러서 장착", INK]]
+		elif tier == 1:
+			lines = [["%s 도미노로" % Rules.EL["" if k == "none" else k].n, INK], ["적 처치 %d/%d" % [mini(skin_kills[k], SKIN_KILLS), SKIN_KILLS], Color("#ffd23f")]]
+		else:
+			var sc := theme_star_count(SKIN_THEME[k])
+			lines = [["%s 테마 별 전부" % Rules.TNAME[SKIN_THEME[k]], INK], ["별 %d/%d" % [sc.x, sc.y], Color("#ffd23f")], ["또는 도전 STAGE %d" % SKIN_STAGE, INK], ["최고 STAGE %d" % best.stage, Color("#ffd23f")]]
+		for ln in lines:
+			var l := res_label(ln[0], ln[1])
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cv.add_child(l)
+		card.pressed.connect(func():
+			if not open:
+				sfx.play("fail", -10.0, 1.4)
+				return
+			skin_eq[k] = tier
+			board.skin_eq = skin_eq
+			write_save()
+			sfx.play("get_item", -6.0)
+			refresh_skins())
+
 func open_guide() -> void:
 	if guide == null:
 		build_guide()
@@ -2412,6 +2618,7 @@ func build_title() -> void:
 	gshine.shader.code = TITLE_SHINE
 	gs.material = gshine
 	menu_btn("게임 가이드", true, open_guide, mv)
+	menu_btn("도미노 꾸미기", true, open_skins, mv)
 	menu_btn("설정", true, open_settings, mv)
 	dev_btn = mk_btn("개발자", open_dev, mv)
 	dev_btn.custom_minimum_size = Vector2(0, 28)
