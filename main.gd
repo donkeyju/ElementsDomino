@@ -2821,8 +2821,11 @@ func r_el3() -> String:
 		return Rules.THE[cap_th]
 	return Rules.pick(["fire", "water", "elec"])
 
+var gacha_force := ""   # 시험용: "relic" 이면 부적만
 func roll_cap() -> Dictionary:
 	var r := randf()
+	if gacha_force == "relic":
+		r = 0.0
 	if r < 0.12:
 		var left := Rules.RELICS.keys().filter(func(k): return not relics.has(k))
 		if left.size() > 0:
@@ -2848,7 +2851,15 @@ func gacha(mode: String) -> void:
 	gacha_tws.clear()
 	var opts := []
 	for i in (4 if relics.has("lucky") else 3):
-		opts.append(roll_cap())
+		# 같은 부적이 두 장 나오지 않게 (겹치면 다시 뽑기)
+		var o := roll_cap()
+		for tries in 8:
+			if not (o.has("relic") and opts.any(func(q): return q.get("relic", "") == o.relic)):
+				break
+			o = roll_cap()
+		if o.has("relic") and opts.any(func(q): return q.get("relic", "") == o.relic):
+			o = {items = [["n", r_el()], ["n", r_el()], ["n", r_el()], ["n", r_el()]], rar = "1칸 꾸러미", cc = Color("#bfc4d0")}
+		opts.append(o)
 	clear_modal("판 보상 캡슐" if mode == "free" else "블럭 더 뽑기")
 	add_text("캡슐 등장! 하나 고르면 다음 스테이지로" if mode == "free" else "%d코인 사용 · 하나 고르면 가방에 추가" % COST)
 	var row := HBoxContainer.new()
@@ -2869,7 +2880,7 @@ func gacha(mode: String) -> void:
 		# 카드 글: 첫 줄 이름(캡슐 색), 아래는 같은 도미노끼리 묶어 "1칸 ×3" 처럼 짧게
 		var t := ""
 		if o.has("relic"):
-			t = Rules.RELICS[o.relic].n
+			t = Rules.RELICS[o.relic].n + "\n" + RELIC_SHORT.get(o.relic, "")
 		elif o.has("heal"):
 			t = "체력 +3"
 		else:
@@ -3024,7 +3035,9 @@ func build_capsule_card(b: Button, o: Dictionary, t: String, i: int) -> void:
 			grid.add_child(res_label(ln.substr(sp + 1), INK))
 		else:
 			grid.columns = 1
-			grid.add_child(res_label(ln, INK))
+			var one := res_label(ln, INK if grid.get_child_count() == 0 else Color("#9c8b74"))   # 부적: 이름 아래 효과는 흐린 글씨
+			one.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			grid.add_child(one)
 	stg.add_child(body)
 	var d := 0.05 + 0.22 * i
 	var tw := stg.create_tween()

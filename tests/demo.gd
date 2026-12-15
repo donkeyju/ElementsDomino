@@ -57,10 +57,15 @@ func _ready() -> void:
 
 func _process(_d: float) -> void:
 	t += 1
-	if t == 8 and "--gacha" in OS.get_cmdline_user_args():   # 캡슐 뽑기 화면 확인용
+	if t == 8 and "--gacha" in OS.get_cmdline_user_args():   # 캡슐 뽑기 화면 확인용 (--relic: 부적만)
+		if "--relic" in OS.get_cmdline_user_args():
+			main.gacha_force = "relic"
 		main.gacha("free")
 		return
 	if "--gacha" in OS.get_cmdline_user_args():
+		if t == 75 and "--pick" in OS.get_cmdline_user_args():   # 두 번째 카드 고르기
+			var row = main.modal_box.get_child(2)
+			row.get_child(1).pressed.emit()
 		return
 	if t == 5 and "--side" in OS.get_cmdline_user_args():
 		main.toggle_side()
