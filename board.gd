@@ -30,6 +30,7 @@ var wood_nodes := {}     # 장작더미: 칸 → {parts, embers}
 var wood_burn := {}      # 장작더미: 칸 → 불붙은 때
 var lava_bits := []      # 용암 칸에서 튀어 오르는 불똥
 var liquid_strips := []  # 물·용암 위에서 흘러가는 밝은 줄 (예전 방식, 지금은 안 씀)
+var start_surf := []     # 시작 칸 금판 윗면 (빛이 천천히 숨 쉼)
 var liquid_surf := []    # 물·용암 표면: [메시, 용암?, 가장자리 비트, 씨앗] → 도트 그림 3장을 번갈아 (일렁임)
 var _liq := {}
 var door_nodes := []     # 문 (스위치가 눌리면 바닥으로 내려감)
@@ -325,6 +326,7 @@ func build_terrain(map: Dictionary) -> void:
 	_outl.clear()
 	liquid_strips.clear()
 	liquid_surf.clear()
+	start_surf.clear()
 	wood_nodes.clear()
 	wood_burn.clear()
 	lava_bits.clear()
@@ -383,18 +385,7 @@ func build_terrain(map: Dictionary) -> void:
 			hsh = absi(hsh)
 			floor_plane(terrain, Vector2(1, 1), p + Vector3(0, 0.001, 0), stone_mat(stone_base(fl, dark_cell), hsh % 3, (hsh >> 3) % 4 == 0, (hsh >> 6) % 3))
 			if c.push:
-				var pm := MeshInstance3D.new()
-				var plane := PlaneMesh.new()
-				plane.size = Vector2(0.9, 0.9)
-				pm.mesh = plane
-				var sm := StandardMaterial3D.new()
-				sm.albedo_texture = Sprites.stripes()
-				sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-				sm.uv1_scale = Vector3(2, 2, 1)
-				sm.roughness = 1.0
-				pm.material_override = sm
-				pm.position = p + Vector3(0, 0.004, 0)
-				terrain.add_child(pm)
+				start_plate(p)
 			if t == "puddle":
 				overlay(p + Vector3(0, 0.003, 0), puddle_tex(absi(x * 31 + y * 17)), false)
 			elif t == "wire":
@@ -484,6 +475,70 @@ func liquid_cell(p: Vector3, x: int, y: int, t: String) -> void:
 			lava_bits.append([fb, fposmod(x * 0.61 + y * 0.37 + j * 0.5, 1.0), p + Vector3(-0.25 + j * 0.5, -0.06, 0.15 - j * 0.3)])
 	if t == "lily":
 		overlay(p + Vector3(0, -0.07, 0), lily_tex(hs % 4), false)
+
+# 시작 칸(밀기 칸): 바닥보다 살짝 솟은 어두운 돌판 + 금 테두리·모서리 징 + 가운데 금빛 문양(네 방향 화살촉)
+func start_plate(p: Vector3) -> void:
+	var rim := box(terrain, Vector3(0.9, 0.03, 0.9), p + Vector3(0, 0.015, 0), Color("#7a5a1e"))
+	rim.material_override = block_mat(Color("#7a5a1e"))
+	var top := floor_plane(terrain, Vector2(0.9, 0.9), p + Vector3(0, 0.032, 0), start_mat(0))
+	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	start_surf.append(top)
+
+var _start := {}
+func start_mat(frame: int) -> StandardMaterial3D:
+	if _start.has(frame):
+		return _start[frame]
+	var sm := StandardMaterial3D.new()
+	sm.albedo_texture = start_tex(frame)
+	sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_start[frame] = sm
+	return sm
+
+# 22x22 도트: 금 테두리(밝은 위·왼, 어두운 아래·오른) + 모서리 징 + 돌판 + 금 문양. frame 0~3: 문양 빛이 밝아졌다 어두워짐
+func start_tex(frame: int) -> ImageTexture:
+	var n := 22
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var g_hi := Color("#ffe07a")
+	var g := Color("#e0a93a")
+	var g_lo := Color("#9a6a1c")
+	var slate := Color("#2a2a36")
+	var slate2 := Color("#33333f")
+	var glow: Array = [Color("#c8902c"), Color("#e8b440"), Color("#ffd866"), Color("#e8b440")]
+	var gc: Color = glow[frame]
+	img.fill(slate)
+	for y in n:
+		for x in n:
+			var d := mini(mini(x, y), mini(n - 1 - x, n - 1 - y))
+			if d == 0:
+				img.set_pixel(x, y, g_lo)
+			elif d == 1:
+				img.set_pixel(x, y, g_hi if (x == 1 or y == 1) else g)
+			elif d == 2:
+				img.set_pixel(x, y, Color("#18181f"))   # 테두리 안쪽 그늘
+			elif (x * 7 + y * 3) % 11 == 0:
+				img.set_pixel(x, y, slate2)              # 돌 결
+	# 모서리 징
+	for cx in [3, n - 4]:
+		for cy in [3, n - 4]:
+			img.set_pixel(cx, cy, g_hi)
+	# 가운데 문양: 마름모 + 네 방향 화살촉 (여기서 밀어 퍼져 나감)
+	var c := n / 2.0 - 0.5
+	for y in n:
+		for x in n:
+			var dx := absf(x - c)
+			var dy := absf(y - c)
+			var md := dx + dy
+			if md <= 2.0:
+				img.set_pixel(x, y, g_hi if md <= 1.0 else gc)
+			elif md <= 3.0:
+				img.set_pixel(x, y, Color("#18181f"))
+			# 화살촉: 중심에서 5~7칸 떨어진 곳에 바깥을 향한 ㅅ자
+			var a := maxf(dx, dy)
+			var b := minf(dx, dy)
+			if a >= 5.0 and a <= 7.0 and b <= 7.0 - a and b <= 2.0:
+				img.set_pixel(x, y, gc if a > 5.5 else g_lo)
+	return ImageTexture.create_from_image(img)
 
 # 도트 그림 한 장을 판 위에 눕혀 깔기 (투명한 곳은 비침)
 func overlay(p: Vector3, tex: Texture2D, unshaded: bool) -> MeshInstance3D:
@@ -1284,6 +1339,9 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		bt.position.y = 0.05 - 0.04 * btn_k
 		bt.material_override = mat(Color("#7fe08a") if btn_k >= 1.0 else Color("#b39dff"))
 	var fr := int(now * 3.0) % 3
+	var sfr := int(now * 2.0) % 4
+	for sp in start_surf:
+		sp.material_override = start_mat(sfr)
 	for ls in liquid_surf:
 		ls[0].material_override = liquid_mat(ls[1], ls[2], fr, ls[3])
 	for st in liquid_strips:
