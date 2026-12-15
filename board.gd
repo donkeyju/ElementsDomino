@@ -472,7 +472,7 @@ func liquid_cell(p: Vector3, x: int, y: int, t: String) -> void:
 const RUNE_OFF := Color("#6fb6ff")
 const RUNE_ON := Color("#ffd866")
 
-# 문: 쇠띠 두른 두꺼운 나무 덩어리. 위에서 보면 쇠 뚜껑에 큰 룬 십자(버튼과 같은 무늬) → 둘이 짝인 게 한눈에
+# 문: 쇠띠 두른 두꺼운 나무 덩어리. 위에서 보면 쇠 뚜껑에 큰 열쇠 구멍(버튼과 같은 무늬) → 둘이 짝인 게 한눈에
 func make_door(p: Vector3, _x: int, _y: int) -> void:
 	var dn := Node3D.new()
 	dn.position = p
@@ -495,20 +495,27 @@ func make_door(p: Vector3, _x: int, _y: int) -> void:
 			for sd in [-1, 1]:
 				box(dn, Vector3(0.05, 0.05, 0.02), Vector3(k, by, sd * 0.465), Color("#7a7e8c"))
 				box(dn, Vector3(0.02, 0.05, 0.05), Vector3(sd * 0.465, by, k), Color("#7a7e8c"))
-	# 쇠 뚜껑 + 룬 십자
+	# 쇠 뚜껑 + 열쇠 구멍
 	var cap := box(dn, Vector3(0.92, 0.06, 0.92), Vector3(0, 0.89, 0), iron)
 	cap.material_override = block_mat(iron)
 	box(dn, Vector3(0.56, 0.02, 0.56), Vector3(0, 0.925, 0), Color("#1c1d24"))
-	rune_nodes.append(box(dn, Vector3(0.42, 0.02, 0.08), Vector3(0, 0.94, 0), RUNE_OFF, true))
-	rune_nodes.append(box(dn, Vector3(0.08, 0.02, 0.42), Vector3(0, 0.94, 0), RUNE_OFF, true))
+	keyhole(dn, Vector3(0, 0.94, 0), 1.4)
 	# 앞뒤 자물쇠판 + 작은 룬
 	for sd in [-1, 1]:
 		box(dn, Vector3(0.18, 0.2, 0.03), Vector3(0, 0.43, sd * 0.45), iron)
-		rune_nodes.append(box(dn, Vector3(0.1, 0.03, 0.02), Vector3(0, 0.46, sd * 0.468), RUNE_OFF, true))
-		rune_nodes.append(box(dn, Vector3(0.03, 0.1, 0.02), Vector3(0, 0.43, sd * 0.468), RUNE_OFF, true))
+		var kd := disc(dn, 0.03, 0.02, Vector3(0, 0.47, sd * 0.468), RUNE_OFF)
+		kd.rotation.x = PI / 2
+		rune_nodes.append(kd)
+		rune_nodes.append(box(dn, Vector3(0.03, 0.07, 0.02), Vector3(0, 0.43, sd * 0.468), RUNE_OFF, true))
 	door_nodes.append(dn)
 
-# 버튼: 어두운 돌 받침(네모) + 청동 테 + 둥근 누름돌, 누름돌 위에 룬 십자
+# 열쇠 구멍 무늬 (위에서 보는 바닥 무늬): 둥근 머리 + 아래로 벌어진 꼬리. 버튼·문 짝 표시
+func keyhole(parent: Node3D, at: Vector3, sc: float) -> void:
+	rune_nodes.append(disc(parent, 0.08 * sc, 0.02, at + Vector3(0, 0, -0.05 * sc), RUNE_OFF))
+	rune_nodes.append(box(parent, Vector3(0.07 * sc, 0.02, 0.1 * sc), at + Vector3(0, 0, 0.05 * sc), RUNE_OFF, true))
+	rune_nodes.append(box(parent, Vector3(0.11 * sc, 0.02, 0.05 * sc), at + Vector3(0, 0, 0.09 * sc), RUNE_OFF, true))
+
+# 버튼: 어두운 돌 받침(네모) + 청동 테 + 둥근 누름돌, 누름돌 위에 열쇠 구멍
 func make_switch(p: Vector3) -> void:
 	var base := box(terrain, Vector3(0.78, 0.04, 0.78), p + Vector3(0, 0.02, 0), Color("#2a2a34"))
 	base.material_override = block_mat(Color("#2a2a34"))
@@ -519,9 +526,7 @@ func make_switch(p: Vector3) -> void:
 	terrain.add_child(cap)
 	var top := disc(cap, 0.23, 0.1, Vector3.ZERO, Color("#6c6d78"))
 	top.material_override = block_mat(Color("#6c6d78"))
-	var r1 := box(cap, Vector3(0.24, 0.02, 0.05), Vector3(0, 0.055, 0), RUNE_OFF, true)
-	var r2 := box(cap, Vector3(0.05, 0.02, 0.24), Vector3(0, 0.055, 0), RUNE_OFF, true)
-	rune_nodes.append_array([r1, r2])
+	keyhole(cap, Vector3(0, 0.055, 0), 1.05)
 	sw_nodes.append([cap, cap.position.y])
 
 # 시작 칸(밀기 칸): 바닥보다 살짝 솟은 어두운 돌판 + 금 테두리·모서리 징 + 가운데 금빛 문양(네 방향 화살촉)
