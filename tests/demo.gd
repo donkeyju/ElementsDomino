@@ -74,6 +74,33 @@ func _ready() -> void:
 
 func _process(_d: float) -> void:
 	t += 1
+	if "--savetest" in OS.get_cmdline_user_args():   # 힌트·못 놓는 칸·중간 저장/이어하기 검사
+		if t == 8:
+			main.coins = 10
+			main.buy_hint()
+			main.buy_hint()
+			print("힌트 2번 뒤 코인 %d 힌트 %s" % [main.coins, str(main.hint_list)])
+			for k in main.map.cells.size():
+				if main.map.cells[k].t == "rock":
+					main.click_cell(k % main.map.W, k / main.map.W, null)
+					break
+		if t == 14:
+			main.get_viewport().get_texture().get_image().save_png("/tmp/dm/hint.png")
+			print("저장 파일 있음: ", main.has_run_save())
+			var st: int = main.stage
+			main.stage = 99
+			main.coins = 0
+			main.resume_run()
+			print("이어하기(판 시작): STAGE %d (원래 %d) 코인 %d 힌트 %d개" % [main.stage, st, main.coins, main.hint_list.size()])
+			main.save_run("pushed")
+			main.resume_run()
+			print("이어하기(민 뒤): 코인 %d" % main.coins)
+		if t == 30:
+			main.get_viewport().get_texture().get_image().save_png("/tmp/dm/resume.png")
+			if not "--keep" in OS.get_cmdline_user_args():
+				main.clear_run_save()
+			main.get_tree().quit()
+		return
 	if t == 8 and "--gacha" in OS.get_cmdline_user_args():   # 캡슐 뽑기 화면 확인용 (--relic: 부적만)
 		if "--relic" in OS.get_cmdline_user_args():
 			main.gacha_force = "relic"

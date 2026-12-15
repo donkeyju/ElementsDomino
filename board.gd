@@ -41,6 +41,7 @@ var skin_eq := {}        # 속성별로 끼운 꾸밈 단계 (main 이 넣어 �
 var deco_v2 := false     # 시안: 새 구조물 모양 (바위·버튼·문·나무·전선·용암·물웅덩이·구멍)
 var ghost: Node3D = null
 var sol_nodes := []
+var sol_only := []   # 힌트: 정답 중 이 칸들만 보여 줌 ([줄 번호, 몇째] 목록). 비면 정답 전체
 var _mats := {}
 var _outl := {}
 var pixel := true        # 도트 느낌: 계단 명암(툰) + 어두운 외곽선
@@ -1503,8 +1504,11 @@ func show_solution(on: bool) -> void:
 	sol_nodes.clear()
 	if not on:
 		return
-	for turn in m.sol:
-		for s in turn:
+	for ti in m.sol.size():
+		for si in m.sol[ti].size():
+			if not sol_only.is_empty() and not sol_only.has([ti, si]):
+				continue
+			var s: Dictionary = m.sol[ti][si]
 			var n := make_domino(dyn, s.p, false, 0.4)
 			place_domino(n, s.x, s.y, s.dir, 0)
 			sol_nodes.append(n)

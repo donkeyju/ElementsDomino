@@ -6,6 +6,8 @@ extends Node
 
 const STEP := 560.0    # 연쇄 1박자 = 0.56초
 const COST := 4        # 블럭 더 뽑기 값
+const HINT_COST := 2   # 도전 모드 힌트 값 (코인): 정답의 첫 도미노 하나를 보여 줌
+const RUN_PATH := "user://run.save"   # 도전 모드 중간 저장 (앱을 꺼도 이어하기)
 const RETRY_COST := 3  # 도전 모드 다시 하기 값 (코인). 체력은 판이 끝날 때 남은 적만큼만 줄어요
 const NAV_BTN := Vector2(92, 26)   # 화면 위 이동 버튼(← 처음 화면 · ← 모드 고르기 · ← 테마 고르기 · ☰ 메뉴) 공통 크기
 const MSG_H := 18      # 판 위 안내 띠 줄 높이 (띠가 판을 가리지 않게 판은 그 아래에 맞춤)
@@ -49,6 +51,8 @@ var clock := 0.0         # 게임 시계(밀리초). 프레임마다 흐른 시�
 var msg_t := 0.0         # 안내 글이 나온 때 (몇 초 뒤 흐려짐)
 # 직접 움직인 카메라 {focus 보는 곳, size 확대, yaw 좌우 회전, pitch 내려다보는 각도}. null이면 자동 카메라
 var cam_man = null
+var deny_c := Vector2i(-1, -1)   # 못 놓는 칸을 눌렀을 때: 그 칸에 빨간 X 잠깐
+var deny_t := -1e9
 var push_hint_t := -1e9   # PUSH를 눌렀는데 밀기 칸이 비었을 때: 밀기 칸 반짝임 시작 시각
 var inspect_e = null      # 꾹 누르고 있는 적 (쓰러지는 모양 표를 보여 줌)
 var no_final := false     # 시험용: 전멸 연출 끄기 (가이드 장면 찍을 때)
@@ -236,7 +240,111 @@ func add_piece(k: String, el: String) -> void:
 func sort_hand() -> void:
 	hand.sort_custom(func(a, b): return a.id < b.id)
 
+# ----- 도전 모드 중간 저장 -----
+#  판을 시작할 때, 캡슐을 뽑을 때, PUSH 할 때, 판이 끝나 캡슐 고르기 전에 저장
+#  kind: "stage" = 판 시작 상태, "pushed" = 민 뒤(이어하면 다시 하기 값 냄), "between" = 판 끝나고 캡슐 고르기 전
+func save_run(kind: String) -> void:
+	if mode != "challenge" or snap.is_empty():
+		return
+	var between := kind == "between"
+	var d := {kind = kind, stage = stage, hp = hp, max_hp = max_hp, coins = coins, relics = relics, run = run, uid = uid,
+		hint = hint_list, map = map if between else snap.map, hand = hand if between else snap.hand}
+	var f := FileAccess.open(RUN_PATH, FileAccess.WRITE)
+	if f:
+		f.store_var(d)
+
+# ----- 힌트 (도전 모드만, 코인 HINT_COST개): 정답 도미노를 하나씩 반투명하게 보여 줌 -----
+#  이미 맞게 놓은 칸은 건너뛰고 다음 정답 칸을 보여 줌. 한 번 산 힌트는 다시 하기·이어하기에도 남음
+var hint_list := []
+func buy_hint() -> void:
+	if mode != "challenge" or phase != "place":
+		return
+	var nxt = null
+	for ti in map.sol.size():
+		for si in map.sol[ti].size():
+			if nxt != null or hint_list.has([ti, si]):
+				continue
+			var s: Dictionary = map.sol[ti][si]
+			var d = dom_at(s.x, s.y)
+			if d != null and not d.get("fixed", false) and d.dir == s.dir and pk(d.p) == pk(s.p):
+				continue   # 이미 맞게 놓음
+			nxt = [ti, si]
+	if nxt == null:
+		return say("더 볼 힌트 없음")
+	if coins < HINT_COST:
+		return say("코인 부족 (힌트 %d)" % HINT_COST)
+	coins -= HINT_COST
+	hint_list.append(nxt)
+	save_run("stage")
+	show_hint()
+	sfx.play("click", -4.0)
+	say("힌트: 반투명 도미노 자리에 세우기")
+	ui()
+
+func show_hint() -> void:
+	board.sol_only = hint_list.duplicate()
+	show_sol = true
+	board.show_solution(true)
+
+func has_run_save() -> bool:
+	return FileAccess.file_exists(RUN_PATH)
+
+# 저장된 도전 한 줄 요약 (이어하기 묻는 창에 씀)
+func run_save_info() -> String:
+	var f := FileAccess.open(RUN_PATH, FileAccess.READ)
+	var d = f.get_var() if f else null
+	if not (d is Dictionary) or not d.has("stage"):
+		return "이전 도전이 남아 있음"
+	return "%s · 체력 %d/%d · 코인 %d" % [stage_name(d.stage), d.hp, d.max_hp, d.coins]
+
+func clear_run_save() -> void:
+	if has_run_save():
+		DirAccess.remove_absolute(RUN_PATH)
+
+func resume_run() -> void:
+	var f := FileAccess.open(RUN_PATH, FileAccess.READ)
+	var d = f.get_var() if f else null
+	if not (d is Dictionary) or not d.has("map"):
+		return new_run()
+	mode = "challenge"
+	title.visible = false
+	screen = ""
+	close_modal()
+	stage = d.stage
+	hp = d.hp
+	max_hp = d.max_hp
+	coins = d.coins
+	relics = d.relics
+	run = d.run
+	uid = d.uid
+	hand = d.hand.duplicate(true)
+	map = d.map.duplicate(true)
+	if d.kind == "between":
+		phase = "result"
+		anim = null
+		res_panel.visible = false
+		board.build_terrain(map)
+		board.build_dynamic()
+		board.build_trail([])
+		ui()
+		return gacha("free")
+	for t in map.sol:
+		for x in t:
+			x.p = hand[x.pi]
+	var note := stage_name() + " 이어하기"
+	if d.kind == "pushed":
+		# 민 뒤에 껐다 켜면 다시 하기와 같음: 다시 하기 값을 냄 (모자라면 있는 만큼)
+		var c := mini(coins, RETRY_COST)
+		coins -= c
+		run.retries += 1
+		note += " · 코인 -%d" % c
+	begin_map(note)
+	hint_list = d.get("hint", [])
+	if not hint_list.is_empty():
+		show_hint()
+
 func new_run() -> void:
+	clear_run_save()
 	mode = "challenge"
 	run = {kills = 0, coins = 0, chain = 0, retries = 0, bosses = 0}
 	title.visible = false
@@ -351,6 +459,9 @@ func begin_map(text: String) -> void:
 	anim = null
 	res_panel.visible = false
 	snap = {map = map.duplicate(true), hand = hand.duplicate(true), coins = coins}
+	hint_list = []
+	board.sol_only = []
+	save_run("stage")
 	board.build_terrain(map)
 	board.build_dynamic()
 	board.build_trail([])
@@ -392,6 +503,9 @@ func retry() -> void:
 	reset_stage()
 	coins -= RETRY_COST
 	run.retries += 1
+	save_run("stage")
+	if not hint_list.is_empty():
+		show_hint()
 	ui()
 
 func dom_at(x: int, y: int):
@@ -414,6 +528,14 @@ func set_dir(d: int) -> void:
 	if dir_btn:
 		dir_btn.text = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"][d]
 
+# 못 놓는 칸을 눌렀을 때: 칸에 빨간 X + 낮은 삑 + 짧은 진동 + 이유 한 줄
+func deny(x: int, y: int, why: String) -> void:
+	deny_c = Vector2i(x, y)
+	deny_t = clock
+	sfx.beep(160, 0.08, "square", 0.04)
+	buzz(20, 0.3)
+	say(why)
+
 # 칸을 눌렀을 때. dir: null=그냥 누름, 0~3=끈 방향, "rot"=돌리기
 func click_cell(x: int, y: int, dir) -> void:
 	if phase != "place":
@@ -421,7 +543,7 @@ func click_cell(x: int, y: int, dir) -> void:
 	var c: Dictionary = map.cells[y * map.W + x]
 	var d = dom_at(x, y)
 	if d and d.get("fixed", false):
-		return say("회색 도미노는 고정 · 옮기기·돌리기 불가")
+		return deny(x, y, "회색 도미노는 고정 · 옮기기·돌리기 불가")
 	if d:
 		if typeof(dir) == TYPE_STRING:
 			d.dir = (d.dir + 1) % 8
@@ -437,20 +559,20 @@ func click_cell(x: int, y: int, dir) -> void:
 	if dir != null:
 		set_dir(dir)
 	match c.t:
-		"hole": return say("구멍엔 세우기 불가 · 2칸 도미노로 넘기")
-		"rock": return say("바위 위엔 세우기 불가")
-		"water": return say("물칸엔 세우기 불가 · 연잎 위는 가능")
-		"lava": return say("용암칸엔 세우기 불가 · 불 연쇄만 건넘")
-		"wood": return say("나무더미엔 세우기 불가 · 불이 닿으면 번짐")
-		"mir": return say("반사벽엔 세우기 불가 · 구슬만 튕김")
-		"door": return say("닫힌 문 · 버튼이 눌리면 열림")
-		"sw": return say("버튼 위엔 세우기 불가 · 쳐서 누르기")
+		"hole": return deny(x, y, "구멍엔 세우기 불가 · 2칸 도미노로 넘기")
+		"rock": return deny(x, y, "바위 위엔 세우기 불가")
+		"water": return deny(x, y, "물칸엔 세우기 불가 · 연잎 위는 가능")
+		"lava": return deny(x, y, "용암칸엔 세우기 불가 · 불 연쇄만 건넘")
+		"wood": return deny(x, y, "나무더미엔 세우기 불가 · 불이 닿으면 번짐")
+		"mir": return deny(x, y, "반사벽엔 세우기 불가 · 구슬만 튕김")
+		"door": return deny(x, y, "닫힌 문 · 버튼이 눌리면 열림")
+		"sw": return deny(x, y, "버튼 위엔 세우기 불가 · 쳐서 누르기")
 	for e in map.enemies:
 		if not e.get("dead", false) and e.x == x and e.y == y:
-			return say("적이 있는 칸")
+			return deny(x, y, "적이 있는 칸")
 	for b in map.balls:
 		if not b.get("gone", false) and b.x == x and b.y == y:
-			return say("구슬이 있는 칸")
+			return deny(x, y, "구슬이 있는 칸")
 	var p = sel_p()
 	if p == null:
 		return say("가방에 남은 도미노 없음")
@@ -509,6 +631,7 @@ func try_push() -> void:
 		push_hint_t = clock
 		return say("밀기 칸(노란 줄무늬)에 도미노를 먼저 세우기")
 	pre_push = map.duplicate(true)
+	save_run("pushed")
 	sfx.play("knock", -2.0, 0.75)   # PUSH: 묵직한 '쿵'
 	show_sol = false
 	board.show_solution(false)
@@ -709,6 +832,7 @@ func settle(left: int, gain: int) -> void:
 	var boss_alive = map.enemies.any(func(e): return e.type == "boss" and not e.get("dead", false))
 	if hp <= 0:
 		return run_over(false)
+	save_run("between")
 	if is_boss() and not boss_alive:
 		# 끝없이 이어짐: 보스를 잡으면 체력 2 회복하고 다음 바퀴로 (판이 넓어지고 적이 세짐)
 		best.clears += 1
@@ -716,6 +840,7 @@ func settle(left: int, gain: int) -> void:
 		write_save()
 		var heal := mini(2, max_hp - hp)
 		hp += heal
+		save_run("between")
 		ui()
 		return show_modal("보스 처치!", "%d바퀴 돌파%s\n다음 바퀴: 판 넓어짐 · 적 강해짐" % [lap() + 1, " · 체력 +%d" % heal if heal > 0 else ""], [["캡슐 받고 계속", func(): gacha("free")]])
 	if is_boss():
@@ -925,6 +1050,7 @@ var best := {stage = 0, kills = 0, chain = 0, clears = 0}
 var final_box: Control
 
 func run_over(won: bool) -> void:
+	clear_run_save()
 	res_panel.visible = false
 	var reach := stage   # 끝난 판 = 이번 도전의 기록 (끝없이 이어지므로 체력이 0이 된 판)
 	var news := {}
@@ -2670,7 +2796,18 @@ func build_title() -> void:
 		"체력 5, 남은 적만큼 감소",
 		"코인으로 캡슐 뽑아 가방 키우기",
 		"매번 다른 판",
-	], func(): go(new_run, "piece"))
+	], func():
+		# 끝나지 않은 도전이 저장돼 있으면 이어하기 / 새로 시작 고르기
+		if has_run_save():
+			show_modal("진행 중인 도전", "%s\n새로 시작하면 이전 도전은 사라짐" % run_save_info(), [
+				["이어하기", func():
+					close_modal()
+					go(resume_run, "piece")],
+				["새로 시작", func():
+					close_modal()
+					go(new_run, "piece")]])
+		else:
+			go(new_run, "piece"))
 	var back := mk_btn("← 처음 화면", func(): show_screen("menu"), modes_box)
 	back.custom_minimum_size = NAV_BTN
 	back.position = Vector2(8, 5)
@@ -2951,6 +3088,7 @@ func gacha(mode: String) -> void:
 					start_stage()
 				else:
 					say("캡슐 획득: %s" % o.rar)
+					save_run("stage" if phase == "place" else "pushed")
 					ui()))
 		row.add_child(b)
 	# 다 열리면 고를 수 있음 (누르면 바로 다 열림)
@@ -3462,6 +3600,26 @@ func _draw_overlay() -> void:
 				var c0 := cpos(k % W, k / W)
 				var a := (1.0 - ph) * (0.5 + 0.5 * sin(ph * 30.0))
 				overlay.draw_rect(Rect2(c0.round() - Vector2(12, 12), Vector2(24, 24)), Color(1, 0.85, 0.2, a), false, 2.0)
+	# 힌트 칸: 금색 테두리가 천천히 숨쉬듯 (반투명 도미노만으론 잘 안 보여서)
+	if phase == "place" and show_sol and not board.sol_only.is_empty():
+		var ha := 0.55 + 0.35 * sin(now / 260.0)
+		for hk in board.sol_only:
+			var hs: Dictionary = map.sol[hk[0]][hk[1]]
+			var hp_ := PackedVector2Array()
+			for c in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(0, 0)]:
+				hp_.append(board.to_screen(Vector3(hs.x + c.x, 0.02, hs.y + c.y)).round())
+			overlay.draw_polyline(hp_, Color(1, 0.84, 0.25, ha), 2.0)
+	# 못 놓는 칸: 빨간 테두리 + X 0.7초 (이유는 위 안내 글)
+	var dnp := (now - deny_t) / 700.0
+	if dnp >= 0.0 and dnp < 1.0 and deny_c.x >= 0:
+		var a := 1.0 - dnp
+		var pts := PackedVector2Array()
+		for c in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(0, 0)]:
+			pts.append(board.to_screen(Vector3(deny_c.x + c.x, 0.02, deny_c.y + c.y)).round())
+		var red := Color(1, 0.25, 0.2, a)
+		overlay.draw_polyline(pts, red, 2.0)
+		overlay.draw_line(pts[0].lerp(pts[2], 0.25), pts[0].lerp(pts[2], 0.75), red, 2.0)
+		overlay.draw_line(pts[1].lerp(pts[3], 0.25), pts[1].lerp(pts[3], 0.75), red, 2.0)
 	if phase == "place":
 		# (밀기 칸 글씨는 사용자 요청으로 뺌: 노란 줄무늬만으로 시작 칸 표시)
 		# 누르고 있는 칸 테두리
@@ -3502,7 +3660,7 @@ func _draw_overlay() -> void:
 				for h in o.hits:
 					var e: Dictionary = map.enemies[h.e]
 					text_at(cpos(e.x, e.y, 1.15), "면역" if h.dmg == 0 else "-%d" % h.dmg, Color("#9aa3b5") if h.dmg == 0 else Color("#ff4d4d"))
-		if show_sol:
+		if show_sol and board.sol_only.is_empty():   # 힌트일 땐 줄 번호 안 씀 (정답 전체가 드러나지 않게)
 			for t in map.sol:
 				for s in t:
 					text_at(cpos(s.x, s.y) + Vector2(0, 14), "줄%d" % (s.turn + 1), Color.WHITE)
@@ -4459,6 +4617,9 @@ func build_side() -> void:
 			say("코인 부족 (필요 %d)" % RETRY_COST)
 			return
 		retry(), c4)
+	tool_btns.hint = wide_btn("힌트 (코인 %d)" % HINT_COST, func():
+		side_open = false   # 메뉴를 닫아야 판 위 힌트가 보임
+		buy_hint(), c4)
 	wide_btn("밀지 않고 끝내기", func():
 		if phase == "place":
 			end_stage(), c4)
@@ -4466,7 +4627,10 @@ func build_side() -> void:
 		if phase != "place":
 			return
 		show_sol = not show_sol
+		board.sol_only = []
 		board.show_solution(show_sol)
+		if not show_sol and not hint_list.is_empty():
+			show_hint()
 		if show_sol:
 			say("반투명 도미노 = 정답 예시")
 		ui(), c4)
@@ -5151,6 +5315,7 @@ func ui() -> void:
 	tool_btns.pixel.get_parent().visible = dev_on
 	tool_btns.prev.get_parent().visible = dev_on
 	tool_btns.retry.text = "다시 하기" if mode == "stage" else "다시 하기 (코인 %d)" % RETRY_COST
+	tool_btns.hint.visible = mode == "challenge"   # 힌트는 도전 모드만 (스테이지 모드는 퍼즐이라 없음)
 	tool_btns.shop_card.get_parent().visible = mode == "challenge"
 	tool_btns.relic_card.get_parent().visible = mode == "challenge"
 
