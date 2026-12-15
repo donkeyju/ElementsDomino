@@ -801,6 +801,8 @@ class Sim:
 					b.gone = true
 			for fl in out.falls:
 				var d: Dictionary = m.doms[fl.d]
+				if fl.dir != d.dir:
+					d.dir0 = d.dir   # 회색 도미노는 맞은 방향으로 돌아서 넘어짐: 맞기 전까지는 원래 방향으로 그림
 				d.dir = fl.dir
 				d.fell = true
 				d.fallT = fl.t

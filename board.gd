@@ -1680,8 +1680,16 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		var th := 0.0
 		if d.get("fell", false):
 			th = fall_angle(maxf(0, at - d.fallT) if animating else 9.0, Rules.KIND[d.p.k].h, reach_of(d.p.k, d.dir), d.get("lean", false))
-		place_domino(dom_nodes[i], d.x, d.y, d.dir, th)
 		var node: Node3D = dom_nodes[i]
+		if animating and d.has("dir0") and at < d.fallT + 0.15:
+			# 맞기 전에는 원래 방향 → 맞는 순간 0.15박자 동안 맞은 방향으로 휙 돌아감
+			place_domino(node, d.x, d.y, d.dir0, th)
+			if at > d.fallT:
+				var f0: Vector2i = Rules.D8[d.dir0]
+				var f1: Vector2i = Rules.D8[d.dir]
+				node.rotation.y = lerp_angle(atan2(-f0.y, f0.x), atan2(-f1.y, f1.x), (at - d.fallT) / 0.15)
+		else:
+			place_domino(node, d.x, d.y, d.dir, th)
 		# 비스듬히(45도) 맞은 도미노: 넘어지는 동안 맞은 쪽으로 살짝 비틀림
 		if animating and d.get("fell", false) and d.get("twist", 0) != 0:
 			var p := clampf(at - d.fallT, 0.0, 1.3)
