@@ -622,14 +622,15 @@ func try_push() -> void:
 	var ds := push_starts()
 	if ds.is_empty():
 		# 밀 도미노가 없음: 글만으로는 놓치기 쉬워서, PUSH 버튼을 흔들고 밀기 칸을 반짝임
-		push_btn.pivot_offset = push_btn.size / 2
+		# 돌리면 도트가 뭉개져서 좌우로 2점씩 흔듦
+		var px0 := push_btn.position.x
 		var tw := push_btn.create_tween()
 		for k in 4:
-			tw.tween_property(push_btn, "rotation", 0.06 * (1 if k % 2 == 0 else -1), 0.04)
-		tw.tween_property(push_btn, "rotation", 0.0, 0.04)
+			tw.tween_property(push_btn, "position:x", px0 + (2.0 if k % 2 == 0 else -2.0), 0.04)
+		tw.tween_property(push_btn, "position:x", px0, 0.04)
 		sfx.beep(180, 0.12, "square", 0.05)
 		push_hint_t = clock
-		return say("밀기 칸(노란 줄무늬)에 도미노를 먼저 세우기")
+		return say("밀기 칸(금 테두리 판)에 도미노를 먼저 세우기")
 	pre_push = map.duplicate(true)
 	save_run("pushed")
 	sfx.play("knock", -2.0, 0.75)   # PUSH: 묵직한 '쿵'
@@ -1079,7 +1080,7 @@ func run_over(won: bool) -> void:
 	pc.add_child(v)
 	# 제목: 크게 쿵 박힘
 	var tl := shadow_label("도전 끝", Color("#e8323c"))
-	tl.add_theme_font_size_override("font_size", 36)
+	tl.add_theme_font_size_override("font_size", 24)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(tl)
 	# 핵심 기록: 몇 스테이지까지 갔나 (가장 크게, 최고 기록이면 딱지)
@@ -1195,11 +1196,13 @@ func run_over(won: bool) -> void:
 	row.create_tween().tween_interval(t + 0.3).finished.connect(func(): row.modulate.a = 1.0)
 	# 제목 쿵: 크게 시작해서 줄어들며 박힘 + 소리
 	tl.pivot_offset = Vector2(150, 20)
-	tl.scale = Vector2(1.6, 1.6)
+	# 크기는 정수배(2배→1배)로만 바꿔 점이 뭉개지지 않게
+	tl.scale = Vector2(2, 2)
 	tl.modulate.a = 0.0
 	var tt := tl.create_tween()
 	tt.tween_property(tl, "modulate:a", 1.0, 0.08)
-	tt.parallel().tween_property(tl, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tt.tween_interval(0.06)
+	tt.tween_callback(func(): tl.scale = Vector2.ONE)
 	if won:
 		sfx.play("fanfare", -1.0)
 		buzz(160, 1.0)
@@ -1618,7 +1621,7 @@ func refresh_themes() -> void:
 			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			if j == 1:
 				l.add_theme_font_override("font", font_big)
-				l.add_theme_font_size_override("font_size", 22 if l.text.length() <= 2 else 15)
+				l.add_theme_font_size_override("font_size", 30 if l.text.length() <= 2 else 15)   # 갈무리14 원래 크기(15)의 1배·2배만
 			v.add_child(l)
 	themes_hint.text = ""
 
@@ -2319,7 +2322,7 @@ func refresh_skins() -> void:
 			svc.self_modulate = Color(0.0, 0.0, 0.0, 0.92)   # 자식(물음표)은 그대로 보이게 self_modulate
 			var q := Label.new()
 			q.text = "?"
-			q.add_theme_font_size_override("font_size", 36)
+			q.add_theme_font_size_override("font_size", 24)
 			q.add_theme_color_override("font_color", Color("#ffd23f"))
 			q.add_theme_color_override("font_outline_color", Color("#1a1410"))
 			q.add_theme_constant_override("outline_size", 6)
@@ -3062,8 +3065,8 @@ func gacha(mode: String) -> void:
 				tw0.tween_property(c, "modulate", Color(1.6, 1.4, 0.8) if c == b else Color(0.35, 0.35, 0.4), 0.18)
 			b.pivot_offset = b.size / 2.0
 			var tw1 := b.create_tween()
-			tw1.tween_property(b, "scale", Vector2(1.08, 1.08), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			tw1.tween_interval(0.25)
+			tw1.tween_property(b, "position:y", b.position.y - 4.0, 0.08)   # 크기 대신 위로 톡 (점 크기 유지)
+			tw1.tween_interval(0.3)
 			tw1.tween_callback(func():
 				gacha_lock = false
 				if o.has("relic"):
@@ -3131,9 +3134,9 @@ func build_capsule_card(b: Button, o: Dictionary, t: String, i: int) -> void:
 	item.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	item.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	if o.has("relic"):
-		item.texture = icon_x("r_" + o.relic, 3)
+		item.texture = icon_x("r_" + o.relic, 2)
 	elif o.has("heal"):
-		item.texture = icon_x("heart", 3)
+		item.texture = icon_x("heart", 2)
 	else:
 		item.texture = piece_x({k = o.items[0][0], el = o.items[0][1]}, 2)
 	item.size = Vector2(44, 46)
@@ -3198,24 +3201,24 @@ func build_capsule_card(b: Button, o: Dictionary, t: String, i: int) -> void:
 	tw.tween_interval(d)
 	tw.tween_callback(func(): sfx.play("click", -10.0, 0.7 + 0.1 * i))
 	tw.tween_property(cap, "position:y", 4.0, 0.42).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-	for k in 3:
-		tw.tween_property(cap, "rotation", 0.14 if k % 2 == 0 else -0.14, 0.06)
-	tw.tween_property(cap, "rotation", 0.0, 0.05)
+	# 덜덜: 돌리면 도트가 뭉개져서 좌우로 2점씩 흔듦
+	for k in 4:
+		tw.tween_property(cap, "position:x", cx - 20 + (2.0 if k % 2 == 0 else -2.0), 0.05)
+	tw.tween_property(cap, "position:x", cx - 20, 0.04)
 	tw.tween_callback(func():
 		sfx.play("get_item", -12.0, 1.2)
 		buzz(15, 0.3))
 	tw.set_parallel(true)
 	tw.tween_property(top, "position", Vector2(-10, -14), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(top, "rotation", -0.7, 0.22)
 	tw.tween_property(top, "modulate:a", 0.0, 0.3).set_delay(0.12)
 	tw.tween_property(rays, "modulate:a", 1.0, 0.12)
-	tw.tween_property(rays, "scale", Vector2(1.0, 1.0), 0.3).from(Vector2(0.4, 0.4)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(rays, "modulate", Color(1.6, 1.6, 1.6, 1.0), 0.06)
 	tw.tween_property(item, "modulate:a", 1.0, 0.15)
 	tw.tween_property(item, "position:y", 5.0, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(cap, "modulate:a", 0.0, 0.25).set_delay(0.1)
 	tw.tween_property(nm, "modulate:a", 1.0, 0.2).set_delay(0.15)
 	tw.tween_property(body, "modulate:a", 1.0, 0.2).set_delay(0.25)
-	tw.chain().tween_property(rays, "modulate:a", 0.7, 0.4)
+	tw.chain().tween_property(rays, "modulate", Color(1, 1, 1, 0.7), 0.4)
 	# 빛줄기는 돌리지 않고(도트가 뭉개짐) 천천히 밝아졌다 어두워짐
 	var pulse := rays.create_tween().set_loops()
 	pulse.tween_interval(d + 1.2)
@@ -3231,7 +3234,6 @@ func gacha_skip() -> void:
 		g[1].modulate.a = 0.0
 		g[2].modulate.a = 0.0
 		g[3].modulate.a = 0.7
-		g[3].scale = Vector2(1.0, 1.0)
 		g[4].modulate.a = 1.0
 		g[4].position.y = 5.0
 		g[5].modulate.a = 1.0
@@ -3539,12 +3541,12 @@ func cam_zoom(f: float) -> void:
 func text_at(p: Vector2, t: String, col: Color, fsize := 16, outline := Color("#14161f")) -> void:
 	var w := 400.0
 	var pos := Vector2(round(p.x - w / 2), round(p.y))
-	# 글씨는 모두 갈무리11 굵게(화면 글꼴과 같게). 큰 글씨(쾅!, 전멸!, 연쇄 숫자)는 12px의 정수배 → 점 크기가 고르게
+	# 글씨는 모두 갈무리11 굵게(화면 글꼴과 같게). 점 크기는 1점(12px)·2점(24px) 두 가지만 (12-16 사용자: 점 크기 통일)
 	var f := font
 	var fs := 12
 	if fsize > 16:
 		f = font_bold
-		fs = maxi(24, int(round(fsize / 12.0)) * 12)
+		fs = 24
 	overlay.draw_string_outline(f, pos, t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 4, outline)
 	overlay.draw_string(f, pos, t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, col)
 
@@ -3725,10 +3727,11 @@ func _draw_overlay() -> void:
 			if f.txt == "쾅!":
 				# 쾅: 크게 튀어나왔다가 줄어드는 글자 + 퍼지는 충격파 고리 + 흩어지는 별
 				var cp := cpos(f.x, f.y, 0.5)
-				var big := 60 if r < 0.08 else (45 if r < 0.2 else 30)
-				var ca := c
+				# 크기는 2점 그대로, 처음엔 하얗게 번쩍 + 좌우로 떨림 (크기를 바꾸면 점 크기가 달라져서)
+				var ca := Color.WHITE if r < 0.08 else c
 				ca.a = clampf((1.6 - r) * 1.5, 0, 1)
-				text_at(cp - Vector2(0, 22 + r * 10), "쾅!", ca, big)
+				var jx := (2.0 if int(r * 40.0) % 2 == 0 else -2.0) if r < 0.2 else 0.0
+				text_at(cp - Vector2(-jx, 22 + round(r * 10)), "쾅!", ca, 24)
 				if r < 0.5:
 					var rr := 6.0 + r * 90.0
 					var wa := 1.0 - r / 0.5
@@ -3745,10 +3748,12 @@ func _draw_overlay() -> void:
 			var r: float = at - c.t
 			if r < 0 or r > 1.2:
 				continue
-			var sz := 32 if (c.n >= 4 or r < 0.12) else 16
+			var sz := 24 if c.n >= 4 else 12
 			var col := Color("#ff4d6d") if c.n >= 8 else (Color("#ffd23f") if c.n >= 4 else Color.WHITE)
+			if r < 0.06:
+				col = Color.WHITE   # 처음엔 하얗게 번쩍
 			col.a = minf(1.0, (1.2 - r) * 2.5)
-			text_at(cpos(c.x, c.y, 1.1) - Vector2(0, r * 12), str(c.n), col, sz)
+			text_at(cpos(c.x, c.y, 1.1) - Vector2(0, round(r * 12)), str(c.n), col, sz)
 	var vp := get_viewport().get_visible_rect().size
 	# 전멸: 하얀 번쩍임과 큰 글자
 	if animating and anim.flash > 0:
@@ -3757,8 +3762,10 @@ func _draw_overlay() -> void:
 			overlay.draw_rect(Rect2(Vector2.ZERO, vp), Color(1, 1, 1, 0.6 * (1 - q)))
 	if animating and anim.banner > 0:
 		var q: float = (now - anim.banner) / 1000.0
-		var sz := 80 if q < 0.08 else (64 if q < 0.16 else 48)
-		text_at(Vector2(vp.x / 2, vp.y * 0.2), "전멸!", Color("#ffd23f"), sz)
+		# 전멸!: 2점 크기 고정. 처음엔 하얗게 번쩍이며 위아래로 쿵쿵 (크기 대신)
+		var bc := Color.WHITE if q < 0.1 else Color("#ffd23f")
+		var by := (-4.0 if q < 0.06 else (2.0 if q < 0.12 else 0.0))
+		text_at(Vector2(vp.x / 2, vp.y * 0.2 + by), "전멸!", bc, 24, Color("#5a1a08"))
 	# 날아가는 코인
 	var tg := coin_chip.get_global_rect().get_center()
 	var keep := []
@@ -5059,7 +5066,7 @@ func update_result() -> void:
 					sfx.play("ting", -4.0, 1.0 + k * 0.12)
 				n.visible = el >= it[1]
 				var q := clampf((el - it[1]) / 160.0, 0.0, 1.0)
-				n.scale = Vector2.ONE * lerpf(1.7, 1.0, q)
+				n.scale = Vector2.ONE * (2.0 if q < 0.4 else 1.0)   # 정수배로만 (2배 → 1배)
 			"on":
 				if el >= it[1] and it[3] != "":
 					n.text = it[3]
@@ -5338,7 +5345,7 @@ const HELP := """[color=#f5c542]조작[/color]
 - 왼쪽 손패에서 도미노 고르기 → 빈 칸 누르기
 - 칸을 누른 채 끌기: 끈 쪽을 보고 세우기
 - 세운 도미노 누르기: 회수 · 끌기: 방향 바꾸기
-- 노란 줄무늬 [b]밀기 칸[/b]에 세우고 [b]PUSH[/b]: 판마다 한 번
+- 금 테두리 [b]밀기 칸[/b]에 세우고 [b]PUSH[/b]: 판마다 한 번
 - 회색 도미노: 처음부터 깔린 줄 · 빈틈을 내 도미노로 잇기
 - 판 오른쪽 아래 버튼: 위에서 보기 · 시점 초기화
 - 두 손가락: 옮기기 · 확대 · 돌리기
