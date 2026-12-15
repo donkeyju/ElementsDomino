@@ -1605,23 +1605,63 @@ static func gen_level(i: int) -> Dictionary:
 	randomize()
 	return r
 
-# lap = 도전 모드 몇째 바퀴인지 (0부터). 바퀴가 돌수록 판이 넓어지고, 바위·구멍이 늘고,
-#  센 적이 일찍 나오고, 보스 체력 최소값이 올라감
+# 맵이 얼마나 어려운지 대충 매긴 점수: 적 수(체력 2 이상은 더 쳐줌) + 정답에 놓아야 하는 도미노 수
+static func hard_score(m: Dictionary) -> int:
+	var sc := 0
+	for e in m.enemies:
+		sc += 2 + (1 if e.hp >= 2 else 0)
+	for t in m.sol:
+		sc += t.size()
+	return sc
+
+# lap = 도전 모드 몇째 바퀴인지 (0부터).
+#  2바퀴째부터는 1판으로 쉬워지지 않게, 판 크기·줄 수 같은 숫자는 8판(보스 바로 앞) 값에서 시작하고
+#  테마(물·전기·용암 지형)만 바퀴를 따라 돌아요.
+#  그리고 맵을 여러 장 만들어 본 뒤 가장 어려운 맵을 골라요. 바퀴가 돌수록 더 많이 만들어 보고 고름
+#  (맵 만들기는 긴 줄일수록 실패가 많아서, 숫자만 키우면 오히려 짧고 쉬운 맵만 살아남기 때문)
 static func gen(st: int, hand: Array, relics: Dictionary, lap: int = 0) -> Dictionary:
 	var cfg: Dictionary = STAGES[st - 1].duplicate(true)
 	if lap > 0:
+		if not cfg.get("boss", false):
+			var top: Dictionary = STAGES[7]
+			for k in ["W", "H", "ch", "rocks", "holes", "pre"]:
+				cfg[k] = top[k]
+			cfg.len = [5, 9]
 		cfg.W = mini(13, cfg.W + lap)
 		cfg.H = mini(9, cfg.H + lap)
 		cfg.rocks += lap
 		cfg.holes += mini(lap, 2)
-		var up := mini(lap, 2)
-		cfg.len = [cfg.len[0] + up, cfg.len[1] + up]
-		cfg.lv = st + 1 + lap * 4
+		cfg.lv = 9 + lap * 4
 		if cfg.get("boss", false):
 			cfg.bhp_min = 3 + lap
 	cfg.ch = maxi(1, mini(cfg.ch, hand.size()))
+	if lap > 0:
+		var want := mini(4 + lap * 4, 24)   # 몇 장 만들어 보고 고를지
+		var best = null
+		var best_sc := -1
+		var got := 0
+		for a in 9000:
+			var r = try_gen(st, cfg, hand, false, relics)
+			if r == null:
+				continue
+			var sc := hard_score(r)
+			if sc > best_sc:
+				best = r
+				best_sc = sc
+			got += 1
+			if got >= want:
+				break
+		if best != null:
+			return best
 	for a in 8000:
 		var r = try_gen(st, cfg, hand, a < 6000, relics)
+		if r != null:
+			return r
+	# 잘 안 만들어지면 정답 길이만 조금 줄여서 다시 (곧바로 아주 쉬운 판으로 떨어지지 않게)
+	var c1 := cfg.duplicate(true)
+	c1.len = [maxi(2, cfg.len[0] - 3), cfg.len[1]]
+	for a in 4000:
+		var r = try_gen(st, c1, hand, false, relics)
 		if r != null:
 			return r
 	var c2 := cfg.duplicate(true)
