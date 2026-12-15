@@ -2091,25 +2091,6 @@ func open_skins() -> void:
 	refresh_skins()
 	skins_box.visible = true
 
-func skin_preview(k: String, tier: int) -> Texture2D:
-	if tier == 1:
-		return load("res://art/skins/%s_1.png" % k)
-	if tier == 2:
-		return load("res://art/skins/%s_2_0.png" % k)
-	# 기본: 몸 색 + 가운데 점 (게임 속 도미노 앞면과 같은 모양)
-	var c: Color = Rules.EL["" if k == "none" else k].c * 0.8
-	c.a = 1.0
-	var img := Image.create(24, 30, false, Image.FORMAT_RGBA8)
-	img.fill(c)
-	for y in 30:
-		img.set_pixel(0, y, c.lightened(0.15))
-		img.set_pixel(23, y, c.darkened(0.3))
-	for x in 24:
-		img.set_pixel(x, 0, c.lightened(0.15))
-		img.set_pixel(x, 29, c.darkened(0.3))
-	img.fill_rect(Rect2i(11, 15, 2, 2), Color("#1b1d26"))
-	return ImageTexture.create_from_image(img)
-
 func refresh_skins() -> void:
 	var cc: Node = skins_box.get_child(1)
 	for n in cc.get_children():
@@ -2154,10 +2135,14 @@ func refresh_skins() -> void:
 		var eq: bool = skin_eq[k] == tier
 		var card := Button.new()
 		card.focus_mode = Control.FOCUS_NONE
-		card.custom_minimum_size = Vector2(130, 172)
-		card.add_theme_stylebox_override("normal", pix_box(PAPER2 if not eq else GOLD, Vector2(4, 4)))
-		card.add_theme_stylebox_override("hover", pix_box(PAPER2 if not eq else GOLD, Vector2(4, 4)))
-		card.add_theme_stylebox_override("pressed", pix_box(WSLAB_D, Vector2(4, 4)))
+		card.custom_minimum_size = Vector2(130, 150)
+		# 고른 단계는 금색 테두리로만 표시 (바탕은 모두 같은 돌판)
+		var st_sel := StyleBoxFlat.new()
+		st_sel.bg_color = Color("#2c2732")
+		st_sel.border_color = Color("#ffd23f")
+		st_sel.set_border_width_all(2)
+		for stn in ["normal", "hover", "pressed"]:
+			card.add_theme_stylebox_override(stn, st_sel if eq else pix_box(PAPER2, Vector2(4, 4)))
 		row.add_child(card)
 		var cv := VBoxContainer.new()
 		cv.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2168,53 +2153,40 @@ func refresh_skins() -> void:
 		cv.add_theme_constant_override("separation", 0)
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(cv)
-		var nm := res_label(SKIN_TIER_N[tier], Color("#2a1a00") if eq else Color("#ffd23f"))
+		var nm := res_label(SKIN_TIER_N[tier], Color("#ffd23f"))
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cv.add_child(nm)
-		# 미리보기 그림 (2배 도트). 최종은 바깥 기운까지 보이게 넓게
-		var pic := TextureRect.new()
-		pic.texture = skin_preview(k, tier)
-		pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var holder := Control.new()
-		holder.custom_minimum_size = Vector2(0, 90)
-		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cv.add_child(holder)
-		var tex_sz: Vector2 = pic.texture.get_size() * 2.0
-		pic.size = tex_sz
-		pic.position = Vector2(roundf((122 - tex_sz.x) / 2.0), roundf((90 - tex_sz.y) / 2.0))
-		pic.stretch_mode = TextureRect.STRETCH_SCALE
-		holder.add_child(pic)
-		if tier == 2:
-			# 최종: 바깥 기운 그림 3장을 번갈아
-			var tw := pic.create_tween().set_loops()
-			for f in [1, 2, 0]:
-				tw.tween_interval(0.125)
-				tw.tween_callback(func(): pic.texture = load("res://art/skins/%s_2_%d.png" % [k, f]))
+		# 미리보기: 게임 속 도미노를 그대로 만들어 작은 3D 화면에서 천천히 돌려 보여 줌 (점 크기도 게임과 같음)
+		var svc := SubViewportContainer.new()
+		svc.stretch = true
+		svc.custom_minimum_size = Vector2(122, 104)
+		svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(svc)
+		var svp := SubViewport.new()
+		svp.own_world_3d = true
+		svp.transparent_bg = true
+		svp.msaa_3d = Viewport.MSAA_DISABLED
+		svc.add_child(svp)
+		var cam3 := Camera3D.new()
+		cam3.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam3.size = 2.25
+		svp.add_child(cam3)
+		cam3.look_at_from_position(Vector3(0, 1.45, 2.6), Vector3(0, 0.62, 0))
+		var turn := Node3D.new()
+		svp.add_child(turn)
+		var dm := board.make_domino(turn, {k = "n", el = "" if k == "none" else k, id = -1, skin = tier}, false)
+		dm.rotation.y = PI / 2   # 앞면이 화면 쪽
+		dm.position = Vector3(0, 0, 0)
+		var tw := turn.create_tween().set_loops()
+		tw.tween_property(turn, "rotation:y", 0.55, 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(turn, "rotation:y", -0.55, 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		if not open:
-			pic.modulate = Color(0.22, 0.22, 0.25)
-			var lk := shadow_label("잠김", Color("#ff6b5a"))
-			lk.position = Vector2(0, 36)
-			lk.size = Vector2(122, 16)
-			lk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			holder.add_child(lk)
-		# 상태 / 조건
-		var lines := []
-		if eq:
-			lines = [["장착 중", Color("#2a1a00")]]
-		elif open:
-			lines = [["눌러서 장착", INK]]
-		elif tier == 1:
-			lines = [["%s 도미노로" % Rules.EL["" if k == "none" else k].n, INK], ["적 처치 %d/%d" % [mini(skin_kills[k], SKIN_KILLS), SKIN_KILLS], Color("#ffd23f")]]
-		else:
-			var sc := theme_star_count(SKIN_THEME[k])
-			lines = [["%s 테마 별 전부" % Rules.TNAME[SKIN_THEME[k]], INK], ["별 %d/%d" % [sc.x, sc.y], Color("#ffd23f")], ["또는 도전 STAGE %d" % SKIN_STAGE, INK], ["최고 STAGE %d" % best.stage, Color("#ffd23f")]]
-		for ln in lines:
-			var l := res_label(ln[0], ln[1])
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			cv.add_child(l)
+			svc.modulate = Color(0.2, 0.2, 0.24)
+			turn.rotation.y = 0.3
+			tw.kill()
+		var st := res_label("장착 중" if eq else ("잠김" if not open else "누르면 장착"), Color("#ffd23f") if eq else (Color("#ff6b5a") if not open else INK))
+		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cv.add_child(st)
 		card.pressed.connect(func():
 			if not open:
 				sfx.play("fail", -10.0, 1.4)

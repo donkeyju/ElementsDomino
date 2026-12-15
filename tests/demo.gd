@@ -87,7 +87,7 @@ func _process(_d: float) -> void:
 		if t == 5:
 			main.skin_kills = {none = 31, fire = 12, water = 30, elec = 3}
 			main.skin_eq = {none = 1, fire = 0, water = 1, elec = 0}
-			main.best.stage = 11
+			main.best.stage = 20
 			for a in OS.get_cmdline_user_args():
 				if a.begins_with("--skintab="):
 					main.skins_tab = a.split("=")[1]
