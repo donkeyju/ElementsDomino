@@ -2873,10 +2873,15 @@ func gacha(mode: String) -> void:
 		elif o.has("heal"):
 			t = "체력 +3"
 		else:
+			# 종류(1칸·2칸·갈래) → 속성(일반·불·물·전기) 순으로 정렬, 일반도 "일반"을 붙여 글자 줄을 맞춤
+			var kord := ["n", "big", "split"]
+			var eord := ["", "fire", "water", "elec"]
+			var its: Array = o.items.duplicate()
+			its.sort_custom(func(a, b2): return kord.find(a[0]) * 10 + eord.find(a[1]) < kord.find(b2[0]) * 10 + eord.find(b2[1]))
 			var cnt := {}
 			var order := []
-			for it in o.items:
-				var nm: String = Rules.pname({k = it[0], el = it[1]}).replace(" 도미노", "")
+			for it in its:
+				var nm: String = ("일반" if it[1] == "" else Rules.EL[it[1]].n) + " " + Rules.KIND[it[0]].n
 				if not cnt.has(nm):
 					order.append(nm)
 				cnt[nm] = cnt.get(nm, 0) + 1
@@ -2997,11 +3002,29 @@ func build_capsule_card(b: Button, o: Dictionary, t: String, i: int) -> void:
 	nm.size = Vector2(W, 14)
 	nm.modulate.a = 0.0
 	stg.add_child(nm)
-	var body := res_label(t, INK)
-	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.position = Vector2(0, 66)
-	body.size = Vector2(W, 54)
+	# 내용 글: 두 칸 표(속성 | 종류·개수)로 줄을 맞춰 카드 가운데 위쪽에
+	var body := HBoxContainer.new()
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.position = Vector2(0, 68)
+	body.size = Vector2(W, 0)
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.modulate.a = 0.0
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 0)
+	body.add_child(grid)
+	for ln in t.split("\n"):
+		var sp := ln.find(" ")
+		if sp > 0 and not o.has("relic") and not o.has("heal"):
+			var a1 := res_label(ln.substr(0, sp), INK)
+			a1.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			a1.size_flags_horizontal = Control.SIZE_FILL
+			grid.add_child(a1)
+			grid.add_child(res_label(ln.substr(sp + 1), INK))
+		else:
+			grid.columns = 1
+			grid.add_child(res_label(ln, INK))
 	stg.add_child(body)
 	var d := 0.05 + 0.22 * i
 	var tw := stg.create_tween()
