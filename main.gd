@@ -359,7 +359,7 @@ func begin_map(text: String) -> void:
 func reset_stage() -> void:
 	map = snap.map.duplicate(true)
 	hand = snap.hand.duplicate(true)
-	coins = snap.coins
+	# 코인은 되돌리지 않음: 판 중에 뽑은 캡슐은 가챠라서 그대로 남고, 쓴 코인도 그대로 빠져 있음
 	for t in map.sol:
 		for x in t:
 			x.p = hand[x.pi]
@@ -377,9 +377,9 @@ func reset_stage() -> void:
 	ui()
 
 # 다시 하기 (스테이지 모드는 공짜, 도전 모드는 코인 RETRY_COST개)
-#  판 시작 때 코인으로 되돌린 뒤 값을 냄 → 판 중에 산 캡슐은 되돌려지고 그 값은 돌려받음
+#  지금 가진 코인에서 값을 냄. 판 중에 뽑은 캡슐(도미노·부적)은 그대로 가지고 다시 시작
 func can_retry() -> bool:
-	return mode == "stage" or int(snap.coins) >= RETRY_COST
+	return mode == "stage" or coins >= RETRY_COST
 
 func retry() -> void:
 	if mode == "stage":
@@ -2895,6 +2895,9 @@ func gacha(mode: String) -> void:
 			else:
 				for it in o.items:
 					add_piece(it[0], it[1])
+					# 판 중에 뽑은 도미노는 다시 하기 때도 가방에 남게 시작 상태에도 넣어 둠
+					if mode == "shop" and not snap.is_empty():
+						snap.hand.append(hand[-1].duplicate(true))
 			sort_hand()
 			close_modal()
 			if mode == "free":

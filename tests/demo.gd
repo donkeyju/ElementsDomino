@@ -24,6 +24,23 @@ func _ready() -> void:
 					x.p.skin = int(a.split("=")[1])
 		if a.begins_with("--level="):
 			main.start_level(int(a.split("=")[1]) - 1)
+		if a == "--retrytest":   # 다시 하기 검사: 코인 10개로 캡슐 1개 뽑고 도미노 1개 놓은 뒤 다시 하기
+			main.coins = 10
+			var h0: int = main.hand.size()
+			main.gacha("shop")
+			var b: Button = null
+			for c in main.modal_box.get_children():
+				if c is HBoxContainer and c.get_child_count() > 0:
+					b = c.get_child(0)
+			b.pressed.emit()
+			var h1: int = main.hand.size()
+			var s0 = main.map.sol[0][0]
+			main.map.doms.append({x = s0.x, y = s0.y, dir = s0.dir, p = main.hand[0]})
+			main.hand.remove_at(0)
+			print("뽑기 전 코인 10 가방 %d → 뽑은 뒤 코인 %d 가방 %d" % [h0, main.coins, h1])
+			main.retry()
+			print("다시 하기 뒤 코인 %d 가방 %d 판 위 내 도미노 %d" % [main.coins, main.hand.size(), main.map.doms.filter(func(d): return not d.get("fixed", false)).size()])
+			main.get_tree().quit()
 		if a.begins_with("--coins="):   # 코인 칸 폭 확인용
 			main.coins = int(a.split("=")[1])
 			main.ui()
