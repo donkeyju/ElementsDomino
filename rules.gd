@@ -767,8 +767,9 @@ class Sim:
 			out.falls.append(fall)
 			out.maxT = maxf(out.maxT, t + 1)
 			# 회색(중립) 도미노는 맞은 방향 그대로 넘어감
+			#  단, 회색 Y자는 놓인 방향 그대로 (돌아가면 갈래 방향이 바뀌어 헷갈림, 사용자 지적 12-16)
 			var from = it.from
-			if d.get("fixed", false) and from != null and from != Vector2i.ZERO:
+			if d.get("fixed", false) and d.p.k != "split" and from != null and from != Vector2i.ZERO:
 				fall.dir = D8.find(from)
 			var f: Vector2i = D8[fall.dir]
 			# Y자 도미노: 앞에서 양쪽으로 45도씩 벌어진 두 칸
