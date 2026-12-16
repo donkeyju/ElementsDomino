@@ -844,7 +844,10 @@ func settle(left: int, gain: int) -> void:
 		hp += heal
 		save_run("between")
 		ui()
-		return show_modal("보스 처치!", "%d바퀴 돌파%s\n다음 바퀴: 판 넓어짐 · 적 강해짐" % [lap() + 1, " · 체력 +%d" % heal if heal > 0 else ""], [["캡슐 받고 계속", func(): gacha("free")]])
+		# 한 바퀴 깨도 따로 창 없이 바로 캡슐로 (사용자 요청 12-17). 회복만 안내 띠에 짧게
+		if heal > 0:
+			say("보스 처치 · 체력 +%d" % heal)
+		return gacha("free")
 	if is_boss():
 		return show_modal("보스 생존", "체력 -%d · 남은 체력 %d\n캡슐 하나 받고 보스판 재도전" % [left, hp], [["계속", func(): gacha("free")]])
 	gacha("free")

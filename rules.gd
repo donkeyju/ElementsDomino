@@ -487,7 +487,7 @@ class Sim:
 				if e >= 0 and hp[e] > 0 and not done.has(e):
 					done[e] = true
 					line(x, y, nx, ny, "elec", "shock", t)
-					hit(e, "elec", t + 0.5)
+					hit(e, "elec", t + 0.5, zap_dir.get(e))
 			for a in DIRS + DIAG:
 				var nx: int = x + a.x
 				var ny: int = y + a.y
@@ -597,7 +597,7 @@ class Sim:
 			var y := k / W
 			var e: int = en_at.get(k, -1)
 			if e >= 0 and hp[e] > 0:
-				hit(e, "elec", t)
+				hit(e, "elec", t, zap_dir.get(e))
 			if tt == "wire":
 				var dd: int = dom_at.get(k, -1)
 				if dd >= 0 and not fallen.has(dd):
@@ -645,6 +645,7 @@ class Sim:
 
 	# (x0,y0)에서 (x,y) 칸을 침. t=치기 시작한 때, dt=닿기까지 걸리는 박자
 	# soft=번지는 불처럼 빈 칸엔 선을 안 그림. 막히면 "block"을 돌려줌
+	var zap_dir := {}   # 감전 중 "도미노가 직접 친 적 → 맞은 방향"
 	func touch(x0: int, y0: int, x: int, y: int, el: String, t: float, dt: float, soft: bool) -> String:
 		if not inb(x, y):
 			if not soft:
@@ -708,8 +709,12 @@ class Sim:
 			press(k, t + dt)
 		var zp := false
 		if el == "elec":
+			# 도미노가 직접 친 적은 감전으로 쓰러져도 맞은 방향을 기억 (말 모양대로 다음 칸을 치게)
+			if e >= 0:
+				zap_dir[e] = Vector2i(vx, vy)
 			var a := zap(k, t + dt)
 			var b := wet_zap(k, t + dt)
+			zap_dir.erase(e)
 			zp = a or b
 		if bl >= 0 and not rolled.has(bl):
 			roll(bl, vx, vy, el, t + dt)
