@@ -738,10 +738,11 @@ class Sim:
 			var d: Dictionary = m.doms[di]
 			var t: float = it.t
 			# 등을 맞아야 넘어짐: 맞은 방향과 보는 방향 차이가 45도보다 크면(옆면) 흔들리기만 함
-			# (회색 도미노와 전기로 넘어지는 경우는 예외)
+			# (전기로 넘어지는 경우는 예외)
 			var hit_from = it.from
 			var twist := 0
-			if not d.get("fixed", false) and hit_from != null and hit_from != Vector2i.ZERO:
+			# 회색 도미노도 내 도미노와 같은 규칙: 보는 방향으로 넘어지고, 등(45도 안)을 맞아야 넘어짐 (사용자 지적 12-16)
+			if hit_from != null and hit_from != Vector2i.ZERO:
 				var hi := D8.find(Vector2i(signi(hit_from.x), signi(hit_from.y)))
 				if Rules.dir_diff(hi, d.dir) > 1:
 					out.wobbles.append({d = di, t = t})
@@ -766,11 +767,6 @@ class Sim:
 			var fall := {d = di, t = t, el = el, dir = d.dir, twist = twist}
 			out.falls.append(fall)
 			out.maxT = maxf(out.maxT, t + 1)
-			# 회색(중립) 도미노는 맞은 방향 그대로 넘어감
-			#  단, 회색 Y자는 놓인 방향 그대로 (돌아가면 갈래 방향이 바뀌어 헷갈림, 사용자 지적 12-16)
-			var from = it.from
-			if d.get("fixed", false) and d.p.k != "split" and from != null and from != Vector2i.ZERO:
-				fall.dir = D8.find(from)
 			var f: Vector2i = D8[fall.dir]
 			# Y자 도미노: 앞에서 양쪽으로 45도씩 벌어진 두 칸
 			var fl: Vector2i = D8[(fall.dir + 7) % 8]
