@@ -330,7 +330,8 @@ func resume_run() -> void:
 		return gacha("free")
 	for t in map.sol:
 		for x in t:
-			x.p = hand[x.pi]
+			if x.pi >= 0:   # -1 = 가방에 없는 도미노 (도전 2바퀴부터)
+				x.p = hand[x.pi]
 	var note := stage_name() + " 이어하기"
 	if d.kind == "pushed":
 		# 민 뒤에 껐다 켜면 다시 하기와 같음: 다시 하기 값을 냄 (모자라면 있는 만큼)
@@ -418,6 +419,8 @@ func start_stage() -> void:
 			names.append(Rules.EL[x].n)
 		begin_map(("%d바퀴 " % (lap() + 1) if lap() > 0 else "") + "보스 등장! 체력 %d · 약점이 %s 순서로 바뀜%s" % [bs.hp, "→".join(names), note])
 	else:
+		if map.get("extra", 0) > 0:
+			note = ("가방에 없는 도미노 %d개 필요 " % map.extra) + note
 		begin_map((stage_name() + " " + note).strip_edges())   # 판 번호만 잠깐 (테마 설명 글은 뺌)
 
 # 스테이지 모드: 정해진 맵과 정해진 가방으로 시작
@@ -436,7 +439,8 @@ func start_level(i: int) -> void:
 	map = level_cache[i].duplicate(true)
 	for t in map.sol:
 		for x in t:
-			x.p = hand[x.pi]
+			if x.pi >= 0:   # -1 = 가방에 없는 도미노 (도전 2바퀴부터)
+				x.p = hand[x.pi]
 	var L: Dictionary = Rules.LEVELS[i]
 	cur_theme = Rules.group_of(i)
 	# 판 이름은 시작할 때 잠깐만 (튜토리얼은 이름 뒤에 한 줄 안내)
@@ -476,7 +480,8 @@ func reset_stage() -> void:
 	# 코인은 되돌리지 않음: 판 중에 뽑은 캡슐은 가챠라서 그대로 남고, 쓴 코인도 그대로 빠져 있음
 	for t in map.sol:
 		for x in t:
-			x.p = hand[x.pi]
+			if x.pi >= 0:   # -1 = 가방에 없는 도미노 (도전 2바퀴부터)
+				x.p = hand[x.pi]
 	kills = 0
 	phase = "place"
 	anim = null
@@ -3000,12 +3005,11 @@ func shadow_label(t: String, col: Color) -> Label:
 # =====================================================================
 # 캡슐 기계 뽑기
 # =====================================================================
+# 캡슐 속 도미노 속성: 일반(무속성)이 70%. 속성은 섞어서 효과만 주는 용도 (사용자 요청 12-17)
 func r_el() -> String:
-	if cap_th == "normal":
+	if cap_th == "normal" or randf() < 0.7:
 		return ""
-	if Rules.THE.has(cap_th) and randf() < 0.45:
-		return Rules.THE[cap_th]
-	return Rules.pick(["", "fire", "water", "elec"])
+	return r_el3()
 
 func r_el3() -> String:
 	if cap_th == "normal":
@@ -3026,10 +3030,11 @@ func roll_cap() -> Dictionary:
 	if r < 0.2:
 		return {heal = 3, rar = "회복", cc = Color("#ff8fb1")}
 	if r < 0.45:
-		return {items = [["big", r_el()], ["n", r_el()]], rar = "2칸 꾸러미", cc = Color("#3aa0ff")}
+		return {items = [["big", r_el()], ["n", ""], ["n", ""]], rar = "2칸 꾸러미", cc = Color("#3aa0ff")}
 	if r < 0.6:
-		return {items = [["split", r_el3()], ["n", ""], ["n", r_el()]], rar = "갈래 꾸러미", cc = Color("#ffd23f")}
-	return {items = [["n", r_el()], ["n", r_el()], ["n", r_el()], ["n", r_el()]], rar = "1칸 꾸러미", cc = Color("#bfc4d0")}
+		return {items = [["split", r_el()], ["n", ""], ["n", ""]], rar = "갈래 꾸러미", cc = Color("#ffd23f")}
+	# 1칸 꾸러미: 일반 4개 + 속성 하나 섞일 수 있음
+	return {items = [["n", ""], ["n", ""], ["n", ""], ["n", ""], ["n", r_el3()]], rar = "1칸 꾸러미", cc = Color("#bfc4d0")}
 
 func gacha(mode: String) -> void:
 	if mode == "shop":

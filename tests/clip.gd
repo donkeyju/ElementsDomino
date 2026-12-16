@@ -69,7 +69,8 @@ func _ready() -> void:
 	main.map = m
 	for tt in m.sol:
 		for x in tt:
-			x.p = hand[x.pi]
+			if x.pi >= 0:
+				x.p = hand[x.pi]
 	main.cur_theme = "normal"
 	main.follow = false
 	main.no_final = true
