@@ -599,8 +599,9 @@ func auto_dir(x: int, y: int):
 			continue
 		for t in targets_of(d):
 			if t.x == x and t.y == y:
+				# Y자는 두 갈래가 45도씩 벌어져 있어서, 이 칸을 치는 갈래 쪽을 봐야 함 (Y자 방향 그대로면 대각선이 됨)
 				if d.p.k == "split":
-					return d.dir
+					return Rules.D8.find(Vector2i(x - d.x, y - d.y))
 				return d.dir
 	for i in 8:
 		var n = dom_at(x - Rules.D8[i].x, y - Rules.D8[i].y)
