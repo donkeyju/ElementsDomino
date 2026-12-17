@@ -419,8 +419,6 @@ func start_stage() -> void:
 			names.append(Rules.EL[x].n)
 		begin_map(("%d바퀴 " % (lap() + 1) if lap() > 0 else "") + "보스 등장! 체력 %d · 약점이 %s 순서로 바뀜%s" % [bs.hp, "→".join(names), note])
 	else:
-		if map.get("extra", 0) > 0:
-			note = ("가방에 없는 도미노 %d개 필요 " % map.extra) + note
 		begin_map((stage_name() + " " + note).strip_edges())   # 판 번호만 잠깐 (테마 설명 글은 뺌)
 
 # 스테이지 모드: 정해진 맵과 정해진 가방으로 시작
