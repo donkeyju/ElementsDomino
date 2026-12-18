@@ -295,7 +295,7 @@ func run_save_info() -> String:
 	var d = f.get_var() if f else null
 	if not (d is Dictionary) or not d.has("stage"):
 		return "이전 도전이 남아 있음"
-	return "%s · 체력 %d/%d · 코인 %d" % [stage_name(d.stage), d.hp, d.max_hp, d.coins]
+	return "%s, 체력 %d/%d, 코인 %d" % [stage_name(d.stage), d.hp, d.max_hp, d.coins]
 
 func clear_run_save() -> void:
 	if has_run_save():
@@ -338,13 +338,15 @@ func resume_run() -> void:
 		var c := mini(coins, RETRY_COST)
 		coins -= c
 		run.retries += 1
-		note += " · 코인 -%d" % c
+		note += ", 코인 -%d" % c
 	begin_map(note)
 	hint_list = d.get("hint", [])
 	if not hint_list.is_empty():
 		show_hint()
 
 func new_run() -> void:
+	ui_last_coins = -1
+	ui_last_hp = -1
 	clear_run_save()
 	mode = "challenge"
 	run = {kills = 0, coins = 0, chain = 0, retries = 0, bosses = 0}
@@ -376,7 +378,7 @@ func is_boss() -> bool:
 func stage_name(st: int = stage) -> String:
 	if st == 9:
 		return "BOSS"
-	return "STAGE %d" % st + (" · BOSS" if (st - 1) % 9 == 8 else "")
+	return "STAGE %d" % st + (" BOSS" if (st - 1) % 9 == 8 else "")
 
 func sel_p():
 	for p in hand:
@@ -417,7 +419,7 @@ func start_stage() -> void:
 		var names := []
 		for x in bs.cyc:
 			names.append(Rules.EL[x].n)
-		begin_map(("%d바퀴 " % (lap() + 1) if lap() > 0 else "") + "보스 등장! 체력 %d · 약점이 %s 순서로 바뀜%s" % [bs.hp, "→".join(names), note])
+		begin_map(("%d바퀴 " % (lap() + 1) if lap() > 0 else "") + "보스 등장! 체력 %d, 약점이 %s 순서로 바뀜%s" % [bs.hp, "→".join(names), note])
 	else:
 		begin_map((stage_name() + " " + note).strip_edges())   # 판 번호만 잠깐 (테마 설명 글은 뺌)
 
@@ -443,7 +445,7 @@ func start_level(i: int) -> void:
 	cur_theme = Rules.group_of(i)
 	# 판 이름은 시작할 때 잠깐만 (튜토리얼은 이름 뒤에 한 줄 안내)
 	var nm := "%d. %s" % [i + 1, L.n]
-	begin_map(nm + " · " + L.tip if L.get("tm", "") == "tutorial" else nm)
+	begin_map(nm + ", " + L.tip if L.get("tm", "") == "tutorial" else nm)
 
 # 정답에 쓰인 내 도미노 수 (별 목표)
 func par() -> int:
@@ -490,7 +492,7 @@ func reset_stage() -> void:
 	if mode == "stage":
 		say("처음 상태로 되돌림")
 	else:
-		say("처음 상태로 · 코인 -%d" % RETRY_COST)
+		say("처음 상태로, 코인 -%d" % RETRY_COST)
 	ui()
 
 # 다시 하기 (스테이지 모드는 공짜, 도전 모드는 코인 RETRY_COST개)
@@ -546,7 +548,7 @@ func click_cell(x: int, y: int, dir) -> void:
 	var c: Dictionary = map.cells[y * map.W + x]
 	var d = dom_at(x, y)
 	if d and d.get("fixed", false):
-		return deny(x, y, "회색 도미노는 고정 · 옮기기·돌리기 불가")
+		return deny(x, y, "회색 도미노는 고정, 옮기기·돌리기 불가")
 	if d:
 		if typeof(dir) == TYPE_STRING:
 			d.dir = (d.dir + 1) % 8
@@ -562,14 +564,14 @@ func click_cell(x: int, y: int, dir) -> void:
 	if dir != null:
 		set_dir(dir)
 	match c.t:
-		"hole": return deny(x, y, "구멍엔 세우기 불가 · 2칸 도미노로 넘기")
+		"hole": return deny(x, y, "구멍엔 세우기 불가, 2칸 도미노로 넘기")
 		"rock": return deny(x, y, "바위 위엔 세우기 불가")
-		"water": return deny(x, y, "물칸엔 세우기 불가 · 연잎 위는 가능")
-		"lava": return deny(x, y, "용암칸엔 세우기 불가 · 불 연쇄만 건넘")
-		"wood": return deny(x, y, "나무더미엔 세우기 불가 · 불이 닿으면 번짐")
-		"mir": return deny(x, y, "반사벽엔 세우기 불가 · 구슬만 튕김")
-		"door": return deny(x, y, "닫힌 문 · 버튼이 눌리면 열림")
-		"sw": return deny(x, y, "버튼 위엔 세우기 불가 · 쳐서 누르기")
+		"water": return deny(x, y, "물칸엔 세우기 불가, 연잎 위는 가능")
+		"lava": return deny(x, y, "용암칸엔 세우기 불가, 불 연쇄만 건넘")
+		"wood": return deny(x, y, "나무더미엔 세우기 불가, 불이 닿으면 번짐")
+		"mir": return deny(x, y, "반사벽엔 세우기 불가, 구슬만 튕김")
+		"door": return deny(x, y, "닫힌 문, 버튼이 눌리면 열림")
+		"sw": return deny(x, y, "버튼 위엔 세우기 불가, 쳐서 누르기")
 	for e in map.enemies:
 		if not e.get("dead", false) and e.x == x and e.y == y:
 			return deny(x, y, "적이 있는 칸")
@@ -588,7 +590,7 @@ func click_cell(x: int, y: int, dir) -> void:
 			set_dir(ad)
 	map.doms.append({x = x, y = y, dir = last_dir, p = p})
 	hand.erase(p)
-	say(Rules.pname(p) + " 세움 · 다시 누르면 회수")
+	say(Rules.pname(p) + " 세움, 다시 누르면 회수")
 	sfx.play("place", -3.0, randf_range(0.95, 1.08))
 	buzz(12, 0.4)
 	board.build_dynamic()
@@ -849,10 +851,10 @@ func settle(left: int, gain: int) -> void:
 		ui()
 		# 한 바퀴 깨도 따로 창 없이 바로 캡슐로 (사용자 요청 12-17). 회복만 안내 띠에 짧게
 		if heal > 0:
-			say("보스 처치 · 체력 +%d" % heal)
+			say("보스 처치, 체력 +%d" % heal)
 		return gacha("free")
 	if is_boss():
-		return show_modal("보스 생존", "체력 -%d · 남은 체력 %d\n캡슐 하나 받고 보스판 재도전" % [left, hp], [["계속", func(): gacha("free")]])
+		return show_modal("보스 생존", "체력 -%d, 남은 체력 %d\n캡슐 하나 받고 보스판 재도전" % [left, hp], [["계속", func(): gacha("free")]])
 	gacha("free")
 
 # ----- 스테이지 모드 결과: 별 3개 -----
@@ -1103,7 +1105,7 @@ func run_over(won: bool) -> void:
 		rec.add_child(nb)
 	var lp := floori((reach - 1) / 9.0)
 	var sl := (reach - 1) % 9 + 1
-	var sub := res_label("%d바퀴 · 보스 %d번 처치" % [lp + 1, run.bosses], Color("#9c8b74"))
+	var sub := res_label("%d바퀴, 보스 %d번 처치" % [lp + 1, run.bosses], Color("#9c8b74"))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(sub)
 	# 진행 막대: 이번 바퀴의 1~8판 + 보스, 지난 판 금색, 멈춘 판 빨강
@@ -1174,7 +1176,7 @@ func run_over(won: bool) -> void:
 	bag.create_tween().tween_interval(t).finished.connect(func(): bag.modulate.a = 1.0)
 	t += 0.3
 	# 최고 기록 한 줄
-	var bst := res_label("최고: STAGE %d · 연쇄 %d · 보스 %d번" % [best.stage, best.chain, best.clears], Color("#9c8b74"))
+	var bst := res_label("최고: STAGE %d, 연쇄 %d, 보스 %d번" % [best.stage, best.chain, best.clears], Color("#9c8b74"))
 	bst.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bst.modulate.a = 0.0
 	v.add_child(bst)
@@ -1411,7 +1413,7 @@ func open_dev() -> void:
 	var opt := OptionButton.new()
 	# 도전 모드 STAGE 고르기 (끝없는 모드라 5바퀴, STAGE 45까지)
 	for i in range(1, 46):
-		opt.add_item("도전 · " + stage_name(i), i)
+		opt.add_item("도전, " + stage_name(i), i)
 	row.add_child(opt)
 	mk_btn("이동", func():
 		close_modal()
@@ -2259,7 +2261,7 @@ func check_skin_unlocks() -> void:
 		for tier in [1, 2]:
 			if skin_open(k, tier) and skin_seen[k] < tier:
 				skin_seen[k] = tier
-				say("새 꾸밈: %s 도미노 '%s' · 도미노 꾸미기에서 끼우기" % [Rules.EL["" if k == "none" else k].n, SKIN_NAMES[k][tier]])
+				say("새 꾸밈: %s 도미노 '%s', 도미노 꾸미기에서 끼우기" % [Rules.EL["" if k == "none" else k].n, SKIN_NAMES[k][tier]])
 
 func open_skins() -> void:
 	if skins_box == null:
@@ -2431,26 +2433,26 @@ func build_guide() -> void:
 	# 속성: 왼쪽에서 고르면 오른쪽에 실제 게임 장면이 움직임
 	var p2 := guide_scroll(v)
 	clip_view(p2, [
-		["fire", "불 = 번짐", Rules.EL.fire.c, "장작 타고 번짐 · 옆 말도 태움"],
-		["water", "물 = 밀기", Rules.EL.water.c, "맞은 말 1칸 밀림 · 지나간 칸 젖음"],
+		["fire", "불 = 번짐", Rules.EL.fire.c, "장작 타고 번짐, 옆 말도 태움"],
+		["water", "물 = 밀기", Rules.EL.water.c, "맞은 말 1칸 밀림, 지나간 칸 젖음"],
 		["elec", "전기 = 한 번에", Rules.EL.elec.c, "전선·젖은 길 전체에 번개"],
-		["plain", "무속성 = 전달", Color("#f6f1e7"), "앞 도미노 속성 그대로 전달 · 장면: 불 → 무속성 → 얼음돌이(불 약점) 처치"],
+		["plain", "무속성 = 전달", Color("#f6f1e7"), "앞 도미노 속성 그대로 전달, 장면: 불 → 무속성 → 얼음돌이(불 약점) 처치"],
 	])
 	p2.add_child(guide_text("[color=#f5c542]속성 섞임[/color]"))
 	clip_view(p2, [
-		["steam", "불 + 물 = 증기", Color("#c8c2b6"), "불과 물이 만나면 속성 사라짐 · 장면: 불 면역 불씨도 보통 피해로 처치"],
+		["steam", "불 + 물 = 증기", Color("#c8c2b6"), "불과 물이 만나면 속성 사라짐, 장면: 불 면역 불씨도 보통 피해로 처치"],
 		["shock", "물 → 전기 = 감전", Rules.EL.elec.c, "물 연쇄가 전기 도미노 치면 젖은 길 전체 + 바로 옆 말 감전"],
 	])
-	p2.add_child(guide_text("[color=#f5c542]약점 · 면역[/color]"))
+	p2.add_child(guide_text("[color=#f5c542]약점과 면역[/color]"))
 	clip_view(p2, [
-		["weak", "약점 2 · 면역 0", Color("#ff6b6b"), "약점 속성에 맞으면 피해 2 · 면역 속성은 피해 0\n장면 위: 얼음돌이(불 약점) 한 번에 처치\n장면 아래: 불씨(불 면역) 버팀\n말마다 약점·면역은 '적' 탭"],
+		["weak", "약점 2, 면역 0", Color("#ff6b6b"), "약점 속성에 맞으면 피해 2, 면역 속성은 피해 0\n장면 위: 얼음돌이(불 약점) 한 번에 처치\n장면 아래: 불씨(불 면역) 버팀\n말마다 약점·면역은 '적' 탭"],
 	])
 	# 적: 쓰러지는 모양 장면 + 적 카드
 	var p3 := guide_scroll(v)
 	clip_view(p3, [
 		["pawn", "폰", Color("#f6f1e7"), "맞은 쪽 앞 1칸"],
 		["bishop", "비숍", Color("#f6f1e7"), "쪼개져 앞 대각선 2칸"],
-		["knight", "나이트", Color("#f6f1e7"), "쪼개져 L자 2칸 · 벽·구멍 못 넘음"],
+		["knight", "나이트", Color("#f6f1e7"), "쪼개져 L자 2칸, 벽·구멍 못 넘음"],
 		["rook", "룩", Color("#f6f1e7"), "미끄러져 처음 닿은 것"],
 	])
 	var grid := GridContainer.new()
@@ -2462,7 +2464,7 @@ func build_guide() -> void:
 		guide_foe(grid, k)
 	# 부적: 도전 모드 캡슐에서 나오는 지속 효과
 	var pr := guide_scroll(v)
-	pr.add_child(guide_text("[color=#f5c542]부적[/color]\n- 도전 모드 캡슐에서 획득 · 그 도전 끝까지 효과 유지\n- 최대 6개 · 아래 줄 메뉴의 부적 칸에서 확인"))
+	pr.add_child(guide_text("[color=#f5c542]부적[/color]\n- 도전 모드 캡슐에서 획득, 그 도전 끝까지 효과 유지\n- 최대 6개, 아래 줄 메뉴의 부적 칸에서 확인"))
 	var rg := VBoxContainer.new()
 	rg.add_theme_constant_override("separation", 4)
 	pr.add_child(rg)
@@ -2656,7 +2658,7 @@ func guide_foe(parent: Node, k: String) -> void:
 		if info.is_empty():
 			info.append("약점·면역 없음")
 	var l := Label.new()
-	l.text = " · ".join(info)
+	l.text = ", ".join(info)
 	l.add_theme_color_override("font_color", Color("#c8c2b6"))
 	v.add_child(l)
 	if k != "boss":
@@ -2840,10 +2842,10 @@ func build_title() -> void:
 	mode_card(hb, "스테이지 모드", Color("#ffd23f"), ["정해진 퍼즐", "별 3개 모으기"], [
 		"테마별 정해진 퍼즐",
 		"튜토리얼 뒤 테마마다 판 10개",
-		"별 3개: 전멸 · 목표 개수 이하 · 처음 도전에 바로",
+		"별 3개: 전멸, 목표 개수 이하, 처음 도전에 바로",
 		"다시 하기는 공짜",
 	], func(): go(func(): show_screen("themes")), "stage")
-	mode_card(hb, "도전 모드", Color("#ff8a4a"), ["무작위 8판 + 보스", "체력 5 · 캡슐 뽑기"], [
+	mode_card(hb, "도전 모드", Color("#ff8a4a"), ["무작위 8판 + 보스", "체력 5, 캡슐 뽑기"], [
 		"무작위 맵 8판 + 보스",
 		"체력 5, 남은 적만큼 감소",
 		"코인으로 캡슐 뽑아 가방 키우기",
@@ -3096,7 +3098,7 @@ func gacha(mode: String) -> void:
 			o = {items = [["n", r_el()], ["n", r_el()], ["n", r_el()], ["n", r_el()]], rar = "1칸 꾸러미", cc = Color("#bfc4d0")}
 		opts.append(o)
 	clear_modal("판 보상 캡슐" if mode == "free" else "블럭 더 뽑기")
-	add_text("캡슐 등장! 하나 고르면 다음 스테이지로" if mode == "free" else "%d코인 사용 · 하나 고르면 가방에 추가" % COST)
+	add_text("캡슐 등장! 하나 고르면 다음 스테이지로" if mode == "free" else "%d코인 사용, 하나 고르면 가방에 추가" % COST)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -3183,7 +3185,7 @@ func gacha(mode: String) -> void:
 		add_text("%s 테마 캡슐: %s 도미노 확률 높음" % [Rules.TNAME[cap_th], Rules.EL[Rules.THE[cap_th]].n], true)
 	elif cap_th == "normal":
 		add_text("노말 테마 캡슐: 무속성 도미노만", true)
-	add_text("가방 %d개 · 체력 %d/%d · 코인 %d" % [hand.size(), hp, max_hp, coins], true)
+	add_text("가방 %d개, 체력 %d/%d, 코인 %d" % [hand.size(), hp, max_hp, coins], true)
 	modal.visible = true
 	sfx.play("click", -4.0)
 
@@ -4689,7 +4691,7 @@ func build_side() -> void:
 	sv.add_theme_constant_override("separation", 5)
 	ss.add_child(sv)
 	# 캡슐 · 부적: 한 줄 아이콘 칸 (사용자 요청). 왼쪽 캡슐 뽑기 버튼, 오른쪽 부적 6칸
-	var c1 := card(sv, "캡슐 · 부적")
+	var c1 := card(sv, "캡슐과 부적")
 	bag_list = GridContainer.new()   # 예전 가방 목록 (메뉴에선 안 보임)
 	bag_list.visible = false
 	c1.add_child(bag_list)
@@ -4871,6 +4873,15 @@ func dim_layer() -> Control:
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	c.add_child(cc)
+	# 창이 뿅 나타나지 않게: 어둠막은 0.12초에 깔리고, 창은 아래에서 살짝 튀어 올라와 자리에 앉음
+	# (크기 연출은 안 씀: 점 크기 통일 규칙. 위치는 정수 점으로만 움직임)
+	c.visibility_changed.connect(func():
+		if not c.visible:
+			return
+		var tw := c.create_tween().set_parallel()
+		bg.color.a = 0.0
+		tw.tween_property(bg, "color:a", 0.72, 0.12)
+		tw.tween_method(func(v: float): cc.position.y = roundf(v), 18.0, 0.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
 	return c
 
 func mk_btn(t: String, cb: Callable, parent: Node) -> Button:
@@ -5382,6 +5393,12 @@ func groups() -> Array:
 	return g
 
 # 화면 글자와 버튼을 지금 상태에 맞게 다시 씀
+var ui_last_coins := -1
+var ui_last_hp := -1
+func flash_ctl(c: Control, col: Color) -> void:
+	c.modulate = col
+	c.create_tween().tween_property(c, "modulate", Color.WHITE, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
 func ui() -> void:
 	for c in chip_top.get_children() + chip_grid.get_children():
 		c.queue_free()
@@ -5398,6 +5415,13 @@ func ui() -> void:
 		chips[0].tooltip_text = "체력"
 		chips[1].tooltip_text = "코인"
 		coin_chip = chips[1]
+		# 숫자가 바뀌면 그 칸이 한 번 번쩍 (코인 늘면 금빛, 체력 줄면 붉게)
+		if ui_last_coins >= 0 and coins != ui_last_coins:
+			flash_ctl(chips[1], Color(1.9, 1.6, 0.8) if coins > ui_last_coins else Color(1.4, 1.4, 1.4))
+		if ui_last_hp >= 0 and hp != ui_last_hp:
+			flash_ctl(chips[0], Color(2.0, 0.7, 0.7) if hp < ui_last_hp else Color(0.9, 1.9, 0.9))
+		ui_last_coins = coins
+		ui_last_hp = hp
 	for c in chips:
 		chip_grid.add_child(c)
 	var g := groups()
@@ -5461,7 +5485,7 @@ func ui() -> void:
 	var rl := []
 	for k in relics:
 		rl.append("%s: %s" % [Rules.RELICS[k].n, Rules.RELICS[k].d])
-	relic_lbl.text = "\n".join(rl) if rl.size() > 0 else "없음 · 캡슐에서 획득"
+	relic_lbl.text = "\n".join(rl) if rl.size() > 0 else "없음, 캡슐에서 획득"
 	# 캡슐 버튼: 코인이 충분하면 금색, 모자라면 종이색
 	var can := phase == "place" and coins >= COST
 	for st in ["normal", "pressed", "disabled"]:
@@ -5516,49 +5540,49 @@ func ui() -> void:
 	tool_btns.relic_card.get_parent().visible = mode == "challenge"
 
 const HELP_MODE := """[color=#f5c542]스테이지 모드[/color]
-- 정해진 맵 퍼즐 · 테마 5개 × 10판
-- 튜토리얼 먼저 · 테마 보스 깨면 다음 테마 열림
+- 정해진 맵 퍼즐, 테마 5개 × 10판
+- 튜토리얼 먼저, 테마 보스 깨면 다음 테마 열림
 - 아래 줄 [b]목표 N개[/b] = 정답에 필요한 최소 도미노 수
-- 별 3개: 전멸 · 목표 개수 이하로 전멸 · 처음 도전에 바로 전멸
-- 다시 하기 무료 · 가방엔 목표보다 2개 여유
+- 별 3개: 전멸, 목표 개수 이하로 전멸, 처음 도전에 바로 전멸
+- 다시 하기 무료, 가방엔 목표보다 2개 여유
 
 [color=#ff8a4a]도전 모드[/color]
-- 무작위 맵 8판 + 보스 · 매번 다른 판
-- 체력 5 · 판이 끝날 때 남은 적 수만큼 체력 감소 · 0이면 끝
-- 적 처치 = 코인 · 코인으로 캡슐 뽑기(도미노·부적)
-- 판 끝나면 캡슐 하나 무료 · 남은 도미노는 다음 판으로
+- 무작위 맵 8판 + 보스, 매번 다른 판
+- 체력 5, 판이 끝날 때 남은 적 수만큼 체력 감소, 0이면 끝
+- 적 처치 = 코인, 코인으로 캡슐 뽑기(도미노·부적)
+- 판 끝나면 캡슐 하나 무료, 남은 도미노는 다음 판으로
 - 다시 하기: 코인 3 (체력은 안 깎임)
 """
 
 const HELP := """[color=#f5c542]조작[/color]
 - 왼쪽 손패에서 도미노 고르기 → 빈 칸 누르기
 - 칸을 누른 채 끌기: 끈 쪽을 보고 세우기
-- 세운 도미노 누르기: 회수 · 끌기: 방향 바꾸기
+- 세운 도미노 누르기: 회수, 끌기: 방향 바꾸기
 - 금 테두리 [b]밀기 칸[/b]에 세우고 [b]PUSH[/b]: 판마다 한 번
-- 회색 도미노: 처음부터 깔린 줄 · 빈틈을 내 도미노로 잇기
-- 판 오른쪽 아래 버튼: 위에서 보기 · 시점 초기화
-- 두 손가락: 옮기기 · 확대 · 돌리기
-- 컴퓨터: 오른쪽 끌기 돌리기 · 휠 확대 · C 초기화
+- 회색 도미노: 처음부터 깔린 줄, 빈틈을 내 도미노로 잇기
+- 판 오른쪽 아래 버튼: 위에서 보기, 시점 초기화
+- 두 손가락: 옮기기, 확대, 돌리기
+- 컴퓨터: 오른쪽 끌기 돌리기, 휠 확대, C 초기화
 
 [color=#f5c542]도미노[/color]
-- [b]등을 맞아야 넘어짐[/b]: 방향 차이 45도 이하 · 옆면은 흔들림만
-- 1칸: 앞 1칸 · 2칸: 구멍 넘어 2칸 앞 · 갈래: 앞 대각선 두 칸
+- [b]등을 맞아야 넘어짐[/b]: 방향 차이 45도 이하, 옆면은 흔들림만
+- 1칸: 앞 1칸, 2칸: 구멍 넘어 2칸 앞, 갈래: 앞 대각선 두 칸
 - 구슬: 굴러가 처음 닿은 것에서 멈춤
 
 [color=#f5c542]속성[/color]
-- 연쇄를 따라 이어짐 · 무속성은 앞의 속성을 그대로 전달
-- [color=#ff6b3d]불[/color] = 번짐 · 장작을 타고 퍼짐, 용암칸 건너기
-- [color=#3aa0ff]물[/color] = 밀기 · 맞은 말 1칸 밀림, 지나간 칸 젖음
-- [color=#ffd23f]전기[/color] = 한 번에 · 이어진 전선·젖은 길 전체에 번개
-- 불 + 물 = 증기: 속성 사라짐 · 약점 피해 2, 면역 피해 0
+- 연쇄를 따라 이어짐, 무속성은 앞의 속성을 그대로 전달
+- [color=#ff6b3d]불[/color] = 번짐, 장작을 타고 퍼짐, 용암칸 건너기
+- [color=#3aa0ff]물[/color] = 밀기, 맞은 말 1칸 밀림, 지나간 칸 젖음
+- [color=#ffd23f]전기[/color] = 한 번에, 이어진 전선·젖은 길 전체에 번개
+- 불 + 물 = 증기: 속성 사라짐, 약점 피해 2, 면역 피해 0
 
 [color=#f5c542]말[/color]
-- 폰: 맞은 쪽 1칸 · 비숍: 대각선 2칸
-- 나이트: L자 2칸(벽·구멍 못 넘음) · 룩: 미끄러져 첫 대상
+- 폰: 맞은 쪽 1칸, 비숍: 대각선 2칸
+- 나이트: L자 2칸(벽·구멍 못 넘음), 룩: 미끄러져 첫 대상
 
 [color=#f5c542]지형[/color]
-- 버튼: 쓰러지며 닿기 · 구슬·룩 지나가기 → 문 열림
+- 버튼: 쓰러지며 닿기, 구슬·룩 지나가기 → 문 열림
 - 버튼 위엔 못 세움
-- 열린 문: 빈 바닥 · 2칸·구슬·룩만 통과
-- 반사벽: 구슬만 90도로 튕김 · 도미노는 막힘
-- 물칸·용암칸: 못 세움 · 연잎 위는 가능"""
+- 열린 문: 빈 바닥, 2칸·구슬·룩만 통과
+- 반사벽: 구슬만 90도로 튕김, 도미노는 막힘
+- 물칸·용암칸: 못 세움, 연잎 위는 가능"""
