@@ -1311,6 +1311,8 @@ func show_screen(n: String) -> void:
 	modes_box.visible = n == "modes"
 	themes_box.visible = n == "themes"
 	title_sel.visible = n == "levels"
+	if levels_head:
+		levels_head.visible = n == "levels"
 	if n == "menu":
 		load_showcase()
 	if n == "intro":
@@ -1436,7 +1438,7 @@ func refresh_levels() -> void:
 			c.queue_free()
 	var total := 0
 	var ls: Array = Rules.theme_levels(cur_theme)
-	title_head.text = "%s · 스테이지 고르기" % Rules.TNAME[cur_theme]
+	title_head.text = Rules.TNAME[cur_theme]
 	# 뱀 모양 길: 윗줄 왼→오, 아랫줄 오→왼 (끝 칸이 보스)
 	var n := ls.size()
 	var per := ceili(n / 2.0)
@@ -1608,7 +1610,8 @@ func refresh_themes() -> void:
 	for c in themes_row.get_children():
 		c.queue_free()
 	const TCOL := THEME_COL
-	const TDESC := {tutorial = "기초", normal = "장치", pond = "물", elec = "전기", lava = "불", mix = "전부"}   # 테마 컨셉 한 단어
+	const TDESC := {tutorial = "규칙 익히기", normal = "장치", pond = "물", elec = "전기", lava = "불", mix = "전부"}   # 테마 컨셉 한 단어
+	const TICON := {tutorial = "token", normal = "king", pond = "drop", elec = "r_shock", lava = "r_fire", mix = "star"}   # 테마 칸 맨 위 도트 그림
 	for k in Rules.THEME_ORDER.size():
 		var th: String = Rules.THEME_ORDER[k]
 		var ls: Array = Rules.theme_levels(th)
@@ -1631,11 +1634,18 @@ func refresh_themes() -> void:
 		v.add_theme_constant_override("separation", 6)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pc.add_child(v)
-		var lines := [["연습" if th == "tutorial" else "테마 %d" % k, Color("#9c8b74")], [Rules.TNAME[th], col], [TDESC[th], Color("#e4cfa3") if open else Color("#6e6874")]]
+		# 맨 위 그림: 열린 테마는 테마 그림, 잠긴 테마는 자물쇠 (글씨 "잠김" 대신)
+		var ic := TextureRect.new()
+		ic.texture = icon_x(TICON[th] if open else "lock", 2)
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		ic.custom_minimum_size = Vector2(0, 28)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(ic)
+		# 튜토리얼은 이름이 길어 큰 글씨(24)에 안 들어감 → 위에 "튜토리얼", 크게 "기초"
+		var big: String = "기초" if th == "tutorial" else Rules.TNAME[th]
+		var lines := [["튜토리얼" if th == "tutorial" else "테마 %d" % k, Color("#9c8b74")], [big, col], [TDESC[th], INK if open else Color("#6e6874")]]
 		if open:
-			lines.append(["★ %d/%d" % [got, ls.size() * 3], Color("#ffd23f")])
-		else:
-			lines.append(["잠김", Color("#7d808c")])
+			lines.append(["★ %d/%d" % [got, ls.size() * 3], HEAD_GOLD])
 		for j in lines.size():
 			var l := Label.new()
 			l.text = lines[j][0]
@@ -1644,7 +1654,10 @@ func refresh_themes() -> void:
 			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			if j == 1:
 				l.add_theme_font_override("font", font_big)
-				l.add_theme_font_size_override("font_size", 30 if l.text.length() <= 2 else 15)   # 갈무리14 원래 크기(15)의 1배·2배만
+				l.add_theme_font_size_override("font_size", 24)   # 글씨는 12·24(1점·2점)만
+				l.add_theme_color_override("font_shadow_color", Color("#1c1009"))
+				l.add_theme_constant_override("shadow_offset_x", 2)
+				l.add_theme_constant_override("shadow_offset_y", 2)
 			v.add_child(l)
 	themes_hint.text = ""
 
@@ -2009,12 +2022,21 @@ var title_letters := []      # 줄마다 글자 Label 목록
 var title_tip_t := 4000.0    # 다음 글자 넘어지기 시각 (clock 기준)
 
 # 4) 제목 빛줄기: 5초마다 비스듬한 빛 두 줄이 왼쪽에서 오른쪽으로 지나감 (그림자는 그대로)
+const TITLE_BAND := Vector2i(14, 26)   # 제목 글자 3단 칠 경계 (글자 칸 위에서부터 점 수)
 const TITLE_SHINE := """
 shader_type canvas_item;
 varying vec2 wp;
-void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy; }
+varying float ly;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy; ly = VERTEX.y; }
 void fragment() {
 	vec4 c = texture(TEXTURE, UV) * COLOR;
+	// 글자 면을 위에서 아래로 3단(밝은 금 → 금 → 주황 금)으로 칠해 금속판 글자처럼 (도트라 부드러운 그라데이션 없이 계단)
+	if (c.a > 0.5 && c.r > 0.9 && c.g > 0.7) {
+		float yy = floor(ly);
+		if (yy < GOLD_A) { c.rgb = vec3(1.0, 0.94, 0.63); }
+		else if (yy < GOLD_B) { c.rgb = vec3(0.96, 0.77, 0.26); }
+		else { c.rgb = vec3(0.88, 0.54, 0.12); }
+	}
 	float x = floor(wp.x + wp.y * 0.7);
 	float p = mod(TIME, 5.0) * 160.0 - 40.0;
 	float d = x - p;
@@ -2141,6 +2163,7 @@ func build_settings() -> void:
 	sl.value = round(volume * 10)
 	sl.custom_minimum_size = Vector2(131, 22)
 	sl.focus_mode = Control.FOCUS_NONE
+	pix_slider(sl)
 	sl.value_changed.connect(func(x):
 		volume = x / 10.0
 		apply_volume()
@@ -2186,13 +2209,7 @@ func refresh_settings() -> void:
 		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
 			b.add_theme_color_override(fc, Color("#2a1a00") if on else Color("#f6f1e7"))
 	for k in [["music", sfx.music_on], ["sound", not sfx.mute], ["vib", vib_on]]:
-		var b: Button = set_btns[k[0]]
-		var on: bool = k[1]
-		b.text = "켜짐" if on else "꺼짐"
-		for st in ["normal", "hover", "pressed"]:
-			b.add_theme_stylebox_override(st, pix_box(GOLD if on else WOOD))
-		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
-			b.add_theme_color_override(fc, Color("#2a1a00") if on else Color("#9c8b74"))
+		set_pill(set_btns[k[0]], k[1])
 
 # =====================================================================
 #  도미노 꾸밈(스킨): 속성마다 따로 3단계 (사용자 결정 12-15)
@@ -2460,7 +2477,12 @@ func guide_text(t: String) -> RichTextLabel:
 	rt.scroll_active = false
 	rt.mouse_filter = Control.MOUSE_FILTER_PASS
 	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rt.text = t
+	# 줄머리 "- " → 금색 작은 네모 (글 목록이 문서처럼 보이지 않게)
+	var ls := t.split("\n")
+	for i in ls.size():
+		if ls[i].begins_with("- "):
+			ls[i] = "[color=#c9921f]•[/color] " + ls[i].substr(2)
+	rt.text = "\n".join(ls)
 	return rt
 
 # 부적 카드: 아이콘 + 이름 + 효과
@@ -2727,7 +2749,7 @@ func build_title() -> void:
 	menu_box.add_child(mv)
 	var shine := ShaderMaterial.new()
 	shine.shader = Shader.new()
-	shine.shader.code = TITLE_SHINE
+	shine.shader.code = TITLE_SHINE.replace("GOLD_A", "%d.0" % TITLE_BAND.x).replace("GOLD_B", "%d.0" % TITLE_BAND.y)
 	for line in ["Elements", "Domino"]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 0)
@@ -2743,9 +2765,13 @@ func build_title() -> void:
 			var t := yellow(ch)
 			t.add_theme_font_override("font", font_bold)   # 제목도 갈무리11 굵게 (글꼴 통일, 12px 배수)
 			t.add_theme_font_size_override("font_size", 36)
-			t.add_theme_color_override("font_shadow_color", Color("#1c1009"))
-			t.add_theme_constant_override("shadow_offset_x", 2)
-			t.add_theme_constant_override("shadow_offset_y", 2)
+			# 제목: 어두운 외곽선(2점) + 아래로 떨어진 그림자(3점) → 판에 새긴 글자처럼 두께 있게
+			t.add_theme_color_override("font_outline_color", Color("#2a1604"))
+			t.add_theme_constant_override("outline_size", 2)
+			t.add_theme_color_override("font_shadow_color", Color("#7a3410"))
+			t.add_theme_constant_override("shadow_offset_x", 0)
+			t.add_theme_constant_override("shadow_offset_y", 3)
+			t.add_theme_constant_override("shadow_outline_size", 2)
 			t.add_theme_constant_override("line_spacing", -6)
 			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			t.material = shine
@@ -2760,7 +2786,7 @@ func build_title() -> void:
 	gs.custom_minimum_size = Vector2(0, 38)
 	var gshine := ShaderMaterial.new()
 	gshine.shader = Shader.new()
-	gshine.shader.code = TITLE_SHINE
+	gshine.shader.code = TITLE_SHINE.replace("c.a > 0.5 && c.r > 0.9", "false && c.r > 0.9").replace("GOLD_A", "0.0").replace("GOLD_B", "0.0")   # 버튼엔 3단 칠 안 함
 	gs.material = gshine
 	menu_btn("게임 가이드", true, open_guide, mv)
 	menu_btn("도미노 꾸미기", true, open_skins, mv)
@@ -2834,14 +2860,7 @@ func build_title() -> void:
 					go(new_run, "piece")]])
 		else:
 			go(new_run, "piece"), "challenge")
-	var back := mk_btn("← 처음 화면", func(): show_screen("menu"), modes_box)
-	back.custom_minimum_size = NAV_BTN
-	back.position = Vector2(8, 5)
-	var mh := shadow_label("모드 선택", Color("#ffd23f"))
-	mh.anchor_right = 1.0
-	mh.offset_top = 6
-	mh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	modes_box.add_child(mh)
+	screen_head(modes_box, "모드 선택", "← 처음 화면", func(): show_screen("menu"))
 	# --- 테마 고르기: 테마 카드가 가로로 한 줄 ---
 	themes_box = Control.new()
 	themes_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2850,8 +2869,8 @@ func build_title() -> void:
 	themes_row.set_anchors_preset(Control.PRESET_FULL_RECT)
 	themes_row.offset_left = 8
 	themes_row.offset_right = -8
-	themes_row.offset_top = 28
-	themes_row.offset_bottom = -24
+	themes_row.offset_top = 38
+	themes_row.offset_bottom = -12
 	themes_row.add_theme_constant_override("separation", 6)
 	themes_box.add_child(themes_row)
 	themes_hint = Label.new()
@@ -2861,14 +2880,7 @@ func build_title() -> void:
 	themes_hint.offset_left = 10
 	themes_hint.offset_top = -20
 	themes_box.add_child(themes_hint)
-	var th_h := shadow_label("테마 선택", Color("#ffd23f"))
-	th_h.anchor_right = 1.0
-	th_h.offset_top = 6
-	th_h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	themes_box.add_child(th_h)
-	var tback := mk_btn("← 모드 고르기", func(): show_screen("modes"), themes_box)
-	tback.custom_minimum_size = NAV_BTN
-	tback.position = Vector2(8, 5)
+	screen_head(themes_box, "테마 선택", "← 모드 고르기", func(): show_screen("modes"))
 	# --- 스테이지 고르기 ---
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2877,12 +2889,12 @@ func build_title() -> void:
 	title_sel = VBoxContainer.new()
 	title_sel.add_theme_constant_override("separation", 6)
 	cc.add_child(title_sel)
-	var hd := HBoxContainer.new()
-	title_sel.add_child(hd)
-	title_head = shadow_label("스테이지 고르기", Color("#ffd23f"))
-	title_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hd.add_child(title_head)
-	mk_btn("← 테마 고르기", func(): show_screen("themes"), hd).custom_minimum_size = NAV_BTN
+	cc.offset_top = 30
+	levels_head = Control.new()
+	levels_head.set_anchors_preset(Control.PRESET_FULL_RECT)
+	levels_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.add_child(levels_head)
+	title_head = screen_head(levels_head, "스테이지 고르기", "← 테마 고르기", func(): show_screen("themes"))
 	# 보드게임 판: 칸들이 뱀 모양 길로 이어지고, 내 말이 지금 칸 위에 서 있음
 	lv_board = Control.new()
 	lv_board.custom_minimum_size = Vector2(440, 196)
@@ -2910,6 +2922,33 @@ func build_title() -> void:
 	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flash_rect.visible = false
 	title.add_child(flash_rect)
+
+# 고르기 화면 공통 머리: 왼쪽 위 뒤로 가기 버튼 + 가운데 어두운 나무 명패에 금색 제목
+# (모드·테마·스테이지 고르기 세 화면이 같은 자리·같은 모양, 화면 통일 12-18)
+var levels_head: Control
+func screen_head(parent: Node, title_t: String, back_t: String, back_cb: Callable) -> Label:
+	var back := mk_btn(back_t, back_cb, parent)
+	back.custom_minimum_size = NAV_BTN
+	back.position = Vector2(8, 5)
+	var cc := CenterContainer.new()
+	cc.anchor_right = 1.0
+	cc.offset_top = 5
+	cc.offset_bottom = 31
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(cc)
+	var plate := PanelContainer.new()
+	plate.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(3, 3)))
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.add_child(plate)
+	var inner := PanelContainer.new()
+	inner.add_theme_stylebox_override("panel", pix_box(PAPER, Vector2(14, 2)))
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(inner)
+	var l := shadow_label(title_t, HEAD_GOLD)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner.add_child(l)
+	return l
 
 # 모드 소개 칸 하나 (칸 어디를 눌러도 들어감)
 var mode_rec := {}   # 모드 칸 아래 내 기록 줄: "stage"/"challenge" → [아이콘, 글]
@@ -4056,7 +4095,8 @@ func flat(bg: Color, border := Color(0, 0, 0, 0.55), bw := 1, pad := Vector2(6, 
 
 # ===== 양피지·나무 느낌의 도트 테두리 =====
 # 8x8 그림 하나로 테두리(모서리 1점 깎음, 어두운 외곽선, 위·왼쪽 밝은 줄, 아래·오른쪽 그림자)를 만들고 늘려 씀
-const INK := Color("#e4cfa3")       # 돌판 위 글씨 색 (양피지 색 글씨)
+const INK := Color("#e4cfa3")
+const HEAD_GOLD := Color("#ffd23f")   # 제목 금색 (모든 제목·강조는 이 색 하나)       # 돌판 위 글씨 색 (양피지 색 글씨)
 # UI 재질 통일: 예전 양피지 칸 → 나무 테두리 느낌의 어두운 돌판 (시작화면 그림 톤)
 const PAPER := [Color("#2a2530"), Color("#1c1009"), Color("#3e3644"), Color("#1f1b24")]
 const PAPER2 := [Color("#3a3440"), Color("#1c1009"), Color("#4c4552"), Color("#2c2732")]
@@ -4207,6 +4247,9 @@ const ICONS := {
 	v_top = ["ooooooooooo", "osososososo", "ooooooooooo", "osososososo", "ooooooooooo", "osososososo", "ooooooooooo"],   # 위에서 보기
 	v_tilt = ["...oooooooo", "..osososos.", ".oooooooo..", "osososos...", "oooooooo...", "...........", "..........."],   # 비스듬히 보기
 	reset = ["..ooooo..", ".o.....o.", "o.......o", "o...o...o", "o.......o", "oo.....o.", "ooo.ooo..", "ooo......"],   # 시점 초기화 (돌아가는 화살표)
+	drop = ["....o....", "...oco...", "..occco..", "..occco..", ".occccco.", "ocaccccco", "ocaacccco", "occccccco", ".occccco.", "..ooooo.."],   # 물방울 (연못 테마)
+	lock = ["..ooooo..", ".oz...so.", ".os...so.", "ooooooooo", "ozzssssso", "osssossso", "osssossso", "ovvvvvvvo", "ooooooooo"],   # 자물쇠 (잠긴 테마)
+	stud = [".ooo.", "olyyo", "oyyyo", "oyydo", ".ooo."],   # 금 징 (칸 제목 앞)
 	flag = ["oo.......", "osffffo..", "osfffffo.", "osffffo..", "osoooo...", "os.......", "os.......", "oo......."],
 }
 func icon_tex(name: String) -> ImageTexture:
@@ -4315,6 +4358,14 @@ func make_theme() -> Theme:
 	th.set_stylebox("normal", "RichTextLabel", StyleBoxEmpty.new())
 	th.set_color("default_color", "RichTextLabel", Color("#f6f1e7"))
 	th.set_stylebox("normal", "OptionButton", pix_box(PAPER2))
+	# 스크롤 막대: 기본 회색 대신 어두운 홈 + 나무 손잡이 (화면 통일 12-18)
+	for sb in ["VScrollBar", "HScrollBar"]:
+		var track := pix_box(WSLAB_D, Vector2(2, 2))
+		th.set_stylebox("scroll", sb, track)
+		th.set_stylebox("scroll_focus", sb, track)
+		th.set_stylebox("grabber", sb, pix_box(WOOD, Vector2(2, 2)))
+		th.set_stylebox("grabber_highlight", sb, pix_box(WOOD_H, Vector2(2, 2)))
+		th.set_stylebox("grabber_pressed", sb, pix_box(GOLD, Vector2(2, 2)))
 	return th
 
 func build_ui() -> void:
@@ -4473,9 +4524,9 @@ func card(parent: Node, title: String) -> VBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 4)
 	v.add_child(h)
-	var dot := ColorRect.new()
-	dot.color = Color("#b5341f")
-	dot.custom_minimum_size = Vector2(3, 12)
+	var dot := TextureRect.new()   # 제목 앞 금 징 (예전 빨간 막대 대신)
+	dot.texture = icon_tex("stud")
+	dot.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(dot)
 	var l := Label.new()
@@ -4508,14 +4559,107 @@ func toggle_row(parent: Node, t: String, cb: Callable) -> Button:
 	b.custom_minimum_size = Vector2(46, 0)
 	return b
 
+# 켜짐/꺼짐: 글씨 버튼 대신 도트로 그린 밀어 끼우는 스위치 (화면 통일 12-18)
+#  켜짐 = 금 손잡이가 오른쪽, 홈 안이 금빛 / 꺼짐 = 돌 손잡이가 왼쪽, 홈 안이 어두움
 func set_pill(b: Button, on: bool) -> void:
-	b.text = "켜짐" if on else "꺼짐"
-	var st := pix_box(GOLD if on else PAPER2, Vector2(4, 1))
-	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-		b.add_theme_color_override(k, Color("#2a1a00") if on else Color("#9c8b74"))
-	b.add_theme_stylebox_override("normal", st)
-	b.add_theme_stylebox_override("hover", st)
-	b.add_theme_stylebox_override("pressed", st)
+	b.text = ""
+	b.icon = switch_tex(on)
+	b.expand_icon = false
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.custom_minimum_size.x = 34
+	b.tooltip_text = "켜짐" if on else "꺼짐"
+	var st := StyleBoxEmpty.new()
+	for k in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(k, st)
+
+func switch_tex(on: bool) -> ImageTexture:
+	var key := "switch%s" % on
+	if _tex.has(key):
+		return _tex[key]
+	var w := 30
+	var h := 14
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var O := Color("#1c1009")
+	# 홈 (가운데 낮은 줄): 위 2줄·아래 2줄 비움
+	for y in range(2, h - 2):
+		for x in w:
+			if (x == 0 or x == w - 1) and (y == 2 or y == h - 3):
+				continue
+			var c := O
+			if x > 0 and x < w - 1 and y > 2 and y < h - 3:
+				c = (Color("#7a4a0e") if y == 3 else Color("#b5781c")) if on else (Color("#120e14") if y == 3 else Color("#2c2732"))
+			img.set_pixel(x, y, c)
+	# 손잡이 (두께 있는 작은 판): 켜짐은 금, 꺼짐은 돌
+	var kx := w - 13 if on else 0
+	var face: Color = Color("#f5c542") if on else Color("#7a7480")
+	var hi: Color = Color("#fff0a0") if on else Color("#a8a2ae")
+	var lo: Color = Color("#c9921f") if on else Color("#4e4954")
+	var side: Color = Color("#7a4a0e") if on else Color("#2c2830")
+	for y in h:
+		for x in 13:
+			if (x == 0 or x == 12) and (y == 0 or y == h - 1):
+				continue
+			var c := face
+			if x == 0 or x == 12 or y == 0 or y == h - 1:
+				c = O
+			elif y >= h - 3:
+				c = side
+			elif y == 1 or x == 1:
+				c = hi
+			elif x == 11 or y == h - 4:
+				c = lo
+			img.set_pixel(kx + x, y, c)
+	# 손잡이 가운데 홈 두 줄 (잡는 곳)
+	for y in range(4, h - 5):
+		img.set_pixel(kx + 5, y, lo)
+		img.set_pixel(kx + 7, y, lo)
+	var t := ImageTexture.create_from_image(img)
+	_tex[key] = t
+	return t
+
+# 음량 막대: 기본 회색 막대·하얀 동그라미 대신 어두운 홈 + 금 채움 + 금 손잡이
+func pix_slider(sl: HSlider) -> void:
+	var groove := pix_box(WSLAB_D, Vector2(0, 0))
+	groove.content_margin_top = 3
+	groove.content_margin_bottom = 3
+	var fill := pix_box(GOLD, Vector2(0, 0))
+	fill.content_margin_top = 3
+	fill.content_margin_bottom = 3
+	sl.add_theme_stylebox_override("slider", groove)
+	sl.add_theme_stylebox_override("grabber_area", fill)
+	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
+	sl.add_theme_icon_override("grabber", grip_tex(false))
+	sl.add_theme_icon_override("grabber_highlight", grip_tex(true))
+	sl.add_theme_icon_override("grabber_disabled", grip_tex(false))
+
+func grip_tex(hot: bool) -> ImageTexture:
+	var key := "grip%s" % hot
+	if _tex.has(key):
+		return _tex[key]
+	var w := 10
+	var h := 14
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in h:
+		for x in w:
+			if (x == 0 or x == w - 1) and (y == 0 or y == h - 1):
+				continue
+			var c := Color("#ffd75e") if hot else Color("#f5c542")
+			if x == 0 or x == w - 1 or y == 0 or y == h - 1:
+				c = Color("#2a1604")
+			elif y >= h - 3:
+				c = Color("#7a4a0e")
+			elif y == 1 or x == 1:
+				c = Color("#fff6c0") if hot else Color("#fff0a0")
+			elif x == w - 2:
+				c = Color("#c9921f")
+			img.set_pixel(x, y, c)
+	for y in range(4, h - 4):
+		img.set_pixel(4, y, Color("#c9921f"))
+	var t := ImageTexture.create_from_image(img)
+	_tex[key] = t
+	return t
 
 func build_side() -> void:
 	side = PanelContainer.new()
@@ -4623,10 +4767,6 @@ func build_side() -> void:
 	tool_btns.pixel = toggle_row(c3, "도트 느낌", func():
 		set_pixel(not pixel)
 		ui())
-	tool_btns.mute = toggle_row(c3, "소리", func():
-		sfx.mute = not sfx.mute
-		write_save()
-		ui())
 	var vr := HBoxContainer.new()
 	c3.add_child(vr)
 	var vl := Label.new()
@@ -4641,6 +4781,7 @@ func build_side() -> void:
 	sl.value = round(volume * 10)
 	sl.custom_minimum_size = Vector2(80, 16)
 	sl.focus_mode = Control.FOCUS_NONE
+	pix_slider(sl)
 	sl.value_changed.connect(func(v):
 		volume = v / 10.0
 		apply_volume()
@@ -4650,6 +4791,10 @@ func build_side() -> void:
 	tool_btns.vol = sl
 	tool_btns.music = toggle_row(c3, "배경음악", func():
 		sfx.music_on = not sfx.music_on
+		write_save()
+		ui())
+	tool_btns.mute = toggle_row(c3, "효과음", func():   # 처음 화면 설정 창과 같은 이름·순서
+		sfx.mute = not sfx.mute
 		write_save()
 		ui())
 	tool_btns.vib = toggle_row(c3, "진동", func():
