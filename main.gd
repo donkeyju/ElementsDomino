@@ -2718,6 +2718,21 @@ func build_title() -> void:
 	bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_box.add_child(bg)
+	# 시안: 그림 대신 실제 게임 판(뒤에서 천천히 도는 3D 판)을 배경으로. -- --livebg 로 확인
+	if "--livebg" in OS.get_cmdline_user_args():
+		bg.visible = false
+		var shade := TextureRect.new()   # 왼쪽 버튼 쪽만 어둡게 (도트 계단식 4단)
+		var gi := Image.create(480, 1, false, Image.FORMAT_RGBA8)
+		for x in 480:
+			var a: float = [0.86, 0.7, 0.5, 0.28, 0.0][mini(x / 48, 4)] if x < 240 else 0.0
+			gi.set_pixel(x, 0, Color(0.06, 0.04, 0.07, a))
+		shade.texture = ImageTexture.create_from_image(gi)
+		shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+		shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		shade.stretch_mode = TextureRect.STRETCH_SCALE
+		shade.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		menu_box.add_child(shade)
 	# 시작 화면 움직임: 떠오르는 속성 입자. 그림은 그대로 두고 위에 얹음
 	title_fx = Control.new()
 	title_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
