@@ -2417,15 +2417,15 @@ func guide_tab(i: int) -> void:
 	for k in guide_pages.size():
 		guide_pages[k].visible = k == i
 		for st in ["normal", "hover", "pressed"]:
-			guide_tabs[k].add_theme_stylebox_override(st, pix_box(GOLD if k == i else WOOD))
+			guide_tabs[k].add_theme_stylebox_override(st, ribbon_box(k == i))   # 책갈피 끈
 		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
-			guide_tabs[k].add_theme_color_override(fc, Color("#301a0b") if k == i else Color("#faf0ce"))
+			guide_tabs[k].add_theme_color_override(fc, Color("#faf0ce") if k == i else Color("#a3827c"))
 
 func build_guide() -> void:
 	guide = dim_layer()
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(8, 6)))
-	pc.custom_minimum_size = Vector2(456, 252)
+	pc.add_theme_stylebox_override("panel", book_box())   # 가죽 장정 책
+	pc.custom_minimum_size = Vector2(460, 256)
 	guide.get_child(1).add_child(pc)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
@@ -3000,14 +3000,22 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 10)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pc := slab(v, Vector2(12, 10))
+	var pc := PanelContainer.new()   # 보드게임 상자 뚜껑
+	pc.add_theme_stylebox_override("panel", lid_box())
+	pc.add_child(v)
 	pc.custom_minimum_size = Vector2(200, 170)
 	pc.mouse_filter = Control.MOUSE_FILTER_STOP
+	# 뚜껑 위 체스 말 문장 (스테이지 = 룩, 도전 = 킹)
+	var emb := TextureRect.new()
+	emb.texture = icon_x("rook" if rec == "stage" else "king", 3)
+	emb.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	emb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(emb)
 	pc.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
 			cb.call())
-	pc.mouse_entered.connect(func(): pc.add_theme_stylebox_override("panel", pix_box(WOOD_H, Vector2(3, 3))))
-	pc.mouse_exited.connect(func(): pc.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(3, 3))))
+	pc.mouse_entered.connect(func(): pc.add_theme_stylebox_override("panel", lid_box(true)))
+	pc.mouse_exited.connect(func(): pc.add_theme_stylebox_override("panel", lid_box()))
 	parent.add_child(pc)
 	var t := shadow_label(name_, col)
 	t.add_theme_font_size_override("font_size", 24)
@@ -4230,6 +4238,217 @@ func push_box(lip: int, hot := false, wood := false) -> StyleBoxTexture:
 	st.content_margin_bottom = lip + 1
 	return st
 
+# ===== 화면마다 다른 재질 (시안 12-18): 같은 집안(나무·어두운 돌·금) 안에서 쓰임새대로 =====
+# 모드 칸 = 보드게임 상자 뚜껑: 두꺼운 나무 테 + 체스판 무늬 띠 + 금 줄 + 금 모서리 덮개
+func lid_box(hot := false) -> StyleBoxTexture:
+	var key := "lid%s" % hot
+	var tex: ImageTexture = _tex.get(key)
+	var n := 36
+	if tex == null:
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var O := Color("#170d0e")
+		var wood := Color("#ba7124") if hot else Color("#a2642f")
+		var wood_hi := Color("#e2a940") if hot else Color("#ba7124")
+		var wood_lo := Color("#5d3723")
+		var ck := [Color("#5c5560"), Color("#201b23")]
+		for y in n:
+			for x in n:
+				var e := mini(mini(x, y), mini(n - 1 - x, n - 1 - y))   # 가장자리에서 몇 점 안쪽인지
+				var c: Color
+				if e == 0:
+					if (x == 0 or x == n - 1) and (y == 0 or y == n - 1):
+						continue
+					c = O
+				elif e <= 3:   # 나무 테 (위·왼쪽 밝게, 아래·오른쪽 어둡게)
+					c = wood
+					if e == 1:
+						c = wood_hi if (y < n / 2 and y <= x and y <= n - 1 - x) or (x < n / 2 and x <= y and x <= n - 1 - y) else wood_lo
+				elif e == 4:
+					c = O
+				elif e <= 9:   # 체스판 무늬 띠 (3점 칸)
+					c = ck[((x - 5) / 3 + (y - 5) / 3) % 2]
+				elif e == 10:
+					c = Color("#e2a940")   # 금 줄
+				elif e == 11:
+					c = Color("#301a0b")
+				else:
+					c = Color("#2b252f")   # 뚜껑 가운데 (어두운 판)
+				img.set_pixel(x, y, c)
+		# 네 모서리 금 덮개 (L자 + 징)
+		for cx in [0, n - 8]:
+			for cy in [0, n - 8]:
+				for i in 8:
+					for j in 8:
+						var lx := i if cx == 0 else 7 - i
+						var ly := j if cy == 0 else 7 - j
+						if (lx < 3 or ly < 3) and not (lx == 0 and ly == 0):
+							var gc := Color("#f5c542") if (lx == 1 or ly == 1) else Color("#ea8c2c")
+							if lx == 0 or ly == 0 or lx == 7 or ly == 7 or (lx == 2 and ly > 2) or (ly == 2 and lx > 2):
+								gc = O
+							img.set_pixel(cx + i, cy + j, gc)
+				img.set_pixel(cx + (1 if cx == 0 else 6), cy + (1 if cy == 0 else 6), Color("#fff0a0"))
+		tex = ImageTexture.create_from_image(img)
+		_tex[key] = tex
+	var st := StyleBoxTexture.new()
+	st.texture = tex
+	st.set_texture_margin_all(12)
+	st.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	st.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	st.set_content_margin_all(14)
+	return st
+
+# 가이드 = 가죽 장정 책: 짙은 가죽 표지 + 바늘땀 + 금 모서리 보호쇠, 안쪽은 겹친 책장 가장자리
+func book_box() -> StyleBoxTexture:
+	var tex: ImageTexture = _tex.get("book")
+	var n := 32
+	if tex == null:
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var O := Color("#170d0e")
+		for y in n:
+			for x in n:
+				var e := mini(mini(x, y), mini(n - 1 - x, n - 1 - y))
+				var c: Color
+				if e == 0:
+					if (x == 0 or x == n - 1) and (y == 0 or y == n - 1):
+						continue
+					c = O
+				elif e <= 5:   # 가죽 표지
+					c = Color("#5d3723") if e != 1 else Color("#6c473e")
+					if e == 5:
+						c = Color("#301a0b")
+					if e == 3 and (x + y) % 3 == 0:
+						c = Color("#a3827c")   # 바늘땀 (점선)
+				elif e == 6:
+					c = Color("#e5cfa1")   # 책장 가장자리 (밝은 종이 줄)
+				elif e == 7:
+					c = Color("#a49b98")
+				elif e == 8:
+					c = O
+				else:
+					c = Color("#2b252f")   # 책장 (어두운 종이)
+				img.set_pixel(x, y, c)
+		# 금 모서리 보호쇠 (삼각)
+		for cx in [0, 1]:
+			for cy in [0, 1]:
+				for i in 7:
+					for j in 7 - i:
+						var px := i if cx == 0 else n - 1 - i
+						var py := j if cy == 0 else n - 1 - j
+						if i + j == 0:
+							continue
+						img.set_pixel(px, py, O if i + j == 6 else (Color("#fff0a0") if i + j == 2 else Color("#e2a940")))
+		tex = ImageTexture.create_from_image(img)
+		_tex["book"] = tex
+	var st := StyleBoxTexture.new()
+	st.texture = tex
+	st.set_texture_margin_all(10)
+	st.set_content_margin_all(12)
+	return st
+
+# 가이드 탭 = 책갈피 끈: 고른 것은 붉은 끈(아래 V 홈), 나머지는 어두운 가죽 끈
+func ribbon_box(on: bool) -> StyleBoxTexture:
+	var key := "ribbon%s" % on
+	var tex: ImageTexture = _tex.get(key)
+	var w := 12
+	var h := 16
+	if tex == null:
+		var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var face := Color("#de442c") if on else Color("#5d3723")
+		var hi := Color("#ff6b3d") if on else Color("#6c473e")
+		var lo := Color("#a2642f") if on else Color("#301a0b")
+		for y in h:
+			for x in w:
+				var notch := y >= h - 4 and absi(x * 2 - (w - 1)) < (y - (h - 4)) * 2 + 1   # 아래 V 홈
+				if notch:
+					continue
+				var edge := x == 0 or x == w - 1 or y == 0 or (y >= h - 4 and absi(x * 2 - (w - 1)) < (y - (h - 4)) * 2 + 3)
+				var c := face
+				if edge or y == h - 1:
+					c = Color("#170d0e")
+				elif x == 1:
+					c = hi
+				elif x == w - 2:
+					c = lo
+				img.set_pixel(x, y, c)
+		tex = ImageTexture.create_from_image(img)
+		_tex[key] = tex
+	var st := StyleBoxTexture.new()
+	st.texture = tex
+	st.texture_margin_left = 3
+	st.texture_margin_right = 3
+	st.texture_margin_top = 3
+	st.texture_margin_bottom = 6
+	st.content_margin_left = 6
+	st.content_margin_right = 6
+	st.content_margin_top = 2
+	st.content_margin_bottom = 6
+	return st
+
+# 결과 창 = 금 모서리 장식을 박은 돌 석판: 거친 돌 면(점 무늬) + 금 꺾쇠 + 징
+func tablet_box() -> StyleBoxTexture:
+	var tex: ImageTexture = _tex.get("tablet")
+	var n := 40
+	if tex == null:
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var O := Color("#170d0e")
+		seed(4242)
+		for y in n:
+			for x in n:
+				var e := mini(mini(x, y), mini(n - 1 - x, n - 1 - y))
+				var c: Color
+				if e == 0:
+					c = O
+				elif e == 1:
+					c = Color("#5c5560") if (x < n / 2 and y < n / 2) else Color("#3e3541")
+				elif e == 2:
+					c = Color("#201b23")
+				else:
+					c = Color("#2b252f")
+					var r := randf()
+					if r < 0.05:
+						c = Color("#3e3541")   # 돌 결
+					elif r < 0.08:
+						c = Color("#201b23")
+				img.set_pixel(x, y, c)
+		for cx in [0, 1]:
+			for cy in [0, 1]:
+				for i in 10:
+					for j in 10:
+						var lx := i
+						var ly := j
+						var px := (i if cx == 0 else n - 1 - i)
+						var py := (j if cy == 0 else n - 1 - j)
+						if (lx <= 3 and ly <= 9) or (ly <= 3 and lx <= 9):
+							var gc := Color("#e2a940")
+							if lx == 0 or ly == 0 or (lx == 3 and ly > 3) or (ly == 3 and lx > 3) or lx == 9 or ly == 9:
+								gc = O
+							elif lx == 1 or ly == 1:
+								gc = Color("#fff0a0")
+							elif lx == 2 or ly == 2:
+								gc = Color("#f5c542")
+							img.set_pixel(px, py, gc)
+				var sx := 6 if cx == 0 else n - 7
+				var sy := 6 if cy == 0 else n - 7
+				img.set_pixel(sx, sy, Color("#a2642f"))
+				img.set_pixel(sx - 1, sy - 1, Color("#fff0a0"))
+		randomize()
+		tex = ImageTexture.create_from_image(img)
+		_tex["tablet"] = tex
+	var st := StyleBoxTexture.new()
+	st.texture = tex
+	st.set_texture_margin_all(12)
+	st.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	st.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	st.content_margin_left = 12
+	st.content_margin_right = 12
+	st.content_margin_top = 10
+	st.content_margin_bottom = 10
+	return st
+
 func pix_box(pal: Array, pad := Vector2(5, 2)) -> StyleBoxTexture:
 	var key := "box%s%s%s%s" % [pal[0].to_html(), pal[1].to_html(), pal[2].to_html(), pal[3].to_html()]
 	var tex: ImageTexture = _tex.get(key)
@@ -4514,7 +4733,7 @@ func build_ui() -> void:
 	push_btn.add_theme_constant_override("shadow_offset_y", 1)
 	# 결과 줄
 	res_panel = PanelContainer.new()
-	res_panel.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(10, 6)))
+	res_panel.add_theme_stylebox_override("panel", tablet_box())   # 금 꺾쇠 박은 돌 석판
 	res_panel.visible = false
 	ui_root.add_child(res_panel)
 	res_tab = mk_btn("◀ 결과", func(): res_hidden = false, ui_root)
