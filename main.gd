@@ -1502,7 +1502,7 @@ func refresh_levels() -> void:
 			for j in 3:
 				var st := TextureRect.new()
 				st.texture = icon_tex("star" if m & bits[j] else "star_e")
-				st.position = lv_pos[k] + Vector2(-21 + j * 14, sz / 2.0 + 2)
+				st.position = lv_pos[k] + Vector2(-23 + j * 16, sz / 2.0 + 3)
 				st.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				lv_board.add_child(st)
 		var idx := i
@@ -1514,7 +1514,7 @@ func refresh_levels() -> void:
 		lv_cur = n - 1 if unlocked(ls[n - 1]) else 0
 	lv_token.visible = false   # 사용자 요청: 판 위 내 말 표시 뺌 (다음 판은 열린 칸으로 보임)
 	lv_board.queue_redraw()
-	title_info.text = "★ %d/%d" % [total, n * 3]
+	title_info.text = "%d/%d" % [total, n * 3]
 	lv_dots.text = ""
 
 # 내 말: 지난번 칸에서 지금 칸까지 한 칸씩 폴짝폴짝 이동한 뒤, 제자리에서 살짝 들썩임
@@ -1650,8 +1650,23 @@ func refresh_themes() -> void:
 		var big: String = "기초" if th == "tutorial" else Rules.TNAME[th]
 		var lines := [["튜토리얼" if th == "tutorial" else "테마 %d" % k, Color("#a3827c")], [big, col], [TDESC[th], INK if open else Color("#6d6271")]]
 		if open:
-			lines.append(["★ %d/%d" % [got, ls.size() * 3], HEAD_GOLD])
+			lines.append(["%d/%d" % [got, ls.size() * 3], HEAD_GOLD])
 		for j in lines.size():
+			if j == 3:   # 별 수 줄: 도트 별 + 숫자
+				var srow := HBoxContainer.new()
+				srow.alignment = BoxContainer.ALIGNMENT_CENTER
+				srow.add_theme_constant_override("separation", 3)
+				srow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				var sic := TextureRect.new()
+				sic.texture = icon_tex("star")
+				sic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+				sic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				srow.add_child(sic)
+				var sl := shadow_label(lines[j][0], lines[j][1])
+				sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				srow.add_child(sl)
+				v.add_child(srow)
+				continue
 			var l := Label.new()
 			l.text = lines[j][0]
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2931,6 +2946,11 @@ func build_title() -> void:
 	lv_board.add_child(lv_token)
 	var foot := HBoxContainer.new()
 	title_sel.add_child(foot)
+	var fst := TextureRect.new()
+	fst.texture = icon_tex("star")
+	fst.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	foot.add_child(fst)
+	foot.add_theme_constant_override("separation", 4)
 	title_info = shadow_label("", Color("#e5cfa1"))
 	title_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(title_info)
@@ -2948,7 +2968,9 @@ func build_title() -> void:
 # (모드·테마·스테이지 고르기 세 화면이 같은 자리·같은 모양, 화면 통일 12-18)
 var levels_head: Control
 func screen_head(parent: Node, title_t: String, back_t: String, back_cb: Callable) -> Label:
-	var back := mk_btn(back_t, back_cb, parent)
+	var back := mk_btn(back_t.trim_prefix("← "), back_cb, parent)
+	back.icon = icon_tex("arrow_l")
+	back.add_theme_constant_override("h_separation", 4)
 	back.custom_minimum_size = NAV_BTN
 	back.position = Vector2(8, 5)
 	var cc := CenterContainer.new()
@@ -4239,10 +4261,10 @@ func pix_box(pal: Array, pad := Vector2(5, 2)) -> StyleBoxTexture:
 	return st
 
 # 작은 도트 아이콘 (글자 그림 → 그림). 글자마다 색이 정해져 있음
-const ICON_PAL := {o = "#140c08", r = "#e8323c", w = "#ffb3b3", y = "#f5c542", l = "#fff1a8", d = "#c98a1a",
-	b = "#b5702f", h = "#e0a066", g = "#ff8fb1", p = "#ffd0de", k = "#3b1a14", f = "#e8323c", s = "#8a8f9c",
-	n = "#6cc24a", m = "#3e8a35", e = "#ff8a2a", q = "#c9b28f", u = "#8a5a12", v = "#3e3644",
-	c = "#3aa0ff", a = "#9fe0ff", z = "#efe6d2"}
+const ICON_PAL := {o = "#170d0e", r = "#e8323c", w = "#e5cfa1", y = "#f5c542", l = "#fff0a0", d = "#ea8c2c",
+	b = "#ba7124", h = "#e2a940", g = "#e2a940", p = "#e5cfa1", k = "#301a0b", f = "#e8323c", s = "#a49b98",
+	n = "#86aecd", m = "#6d6271", e = "#ea8c2c", q = "#a49b98", u = "#a2642f", v = "#3e3541",
+	c = "#3aa0ff", a = "#9fe0ff", z = "#faf0ce"}
 const ICONS := {
 	play = ["kk.....", "kkkk...", "kkkkkk.", "kkkkkkk", "kkkkkk.", "kkkk...", "kk....."],
 	book = ["ooooooooo", "okeeeeeeo", "okeyyyyeo", "okeeeeeeo", "okeyyyyeo", "okeeeeeeo", "okeeeeeeo", "ooooooooo", ".olllllll", ".oooooooo"],
@@ -4269,7 +4291,8 @@ const ICONS := {
 	v_tilt = ["...oooooooo", "..osososos.", ".oooooooo..", "osososos...", "oooooooo...", "...........", "..........."],   # 비스듬히 보기
 	reset = ["..ooooo..", ".o.....o.", "o.......o", "o...o...o", "o.......o", "oo.....o.", "ooo.ooo..", "ooo......"],   # 시점 초기화 (돌아가는 화살표)
 	drop = ["....o....", "...oco...", "..occco..", "..occco..", ".occccco.", "ocaccccco", "ocaacccco", "occccccco", ".occccco.", "..ooooo.."],   # 물방울 (연못 테마)
-	lock = ["..ooooo..", ".oz...so.", ".os...so.", "ooooooooo", "ozzssssso", "osssossso", "osssossso", "ovvvvvvvo", "ooooooooo"],   # 자물쇠 (잠긴 테마)
+	lock = ["..ooooo..", ".oszzzso.", ".os...so.", ".os...so.", "ooooooooo", "oyyyyyyyo", "oyyyoyyyo", "oyyyoyyyo", "odddddddo", "ooooooooo"],   # 자물쇠 (잠긴 테마): 쇠 고리 + 금 몸통
+	arrow_l = ["...o....", "..ozo...", ".ozzoooo", "ozzzzzzo", ".ozzoooo", "..ozo...", "...o...."],   # 뒤로 가기 (글꼴 ← 대신)
 	stud = [".ooo.", "olyyo", "oyyyo", "oyydo", ".ooo."],   # 금 징 (칸 제목 앞)
 	flag = ["oo.......", "osffffo..", "osfffffo.", "osffffo..", "osoooo...", "os.......", "os.......", "oo......."],
 }
@@ -5192,11 +5215,18 @@ func result_card(d: Dictionary, btns: Array) -> void:
 			var r := HBoxContainer.new()
 			sv.add_child(r)
 			var on: bool = d.stars & c[1] != 0
-			var l := res_label("☆ " + c[0], Color("#a3827c"))
+			r.add_theme_constant_override("separation", 4)
+			var si := TextureRect.new()   # 글꼴 별 대신 도트 별 (빈 별 → 얻으면 금 별)
+			si.texture = icon_tex("star_e")
+			si.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+			si.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			r.add_child(si)
+			var l := res_label(c[0], Color("#a3827c"))
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			r.add_child(l)
 			if on:
-				res_timed.append([l, star_at[c[1]], "on", "★ " + c[0]])
+				res_timed.append([l, star_at[c[1]], "on", c[0]])
+				res_timed.append([si, star_at[c[1]], "star", ""])
 				if d.get("new_bits", 0) & c[1]:
 					var nw := res_label("NEW!", Color("#ea8c2c"))
 					nw.modulate.a = 0.0
@@ -5286,6 +5316,9 @@ func update_result() -> void:
 				n.visible = el >= it[1]
 				var q := clampf((el - it[1]) / 160.0, 0.0, 1.0)
 				n.scale = Vector2.ONE * (2.0 if q < 0.4 else 1.0)   # 정수배로만 (2배 → 1배)
+			"star":
+				if el >= it[1] and n.texture != icon_tex("star"):
+					n.texture = icon_tex("star")
 			"on":
 				if el >= it[1] and it[3] != "":
 					n.text = it[3]
