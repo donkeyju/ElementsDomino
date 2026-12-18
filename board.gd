@@ -5,6 +5,8 @@
 class_name Board
 extends Node3D
 
+const DominoSkin = preload("res://domino_skin.gd")
+const DominoFX = preload("res://domino_fx.gd")
 const FLOOR := {
 	normal = [Color("#3e3541"), Color("#5c5560")], pond = [Color("#5c5560"), Color("#5c5560")],
 	elec = [Color("#3e3541"), Color("#5c5560")], lava = [Color("#3e3541"), Color("#5d3723")],
@@ -1007,28 +1009,35 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 				pt.material_override = block_mat(col)
 		parent.add_child(pivot)
 		return pivot
-	var body := box(tilt, Vector3(T, h, Wd), Vector3(-T / 2, h / 2, 0), col)
-	if ghost_alpha >= 1.0:
-		body.material_override = block_mat(col)   # 면마다 3단계 명암
-	if ghost_alpha < 1.0:
-		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# 크기 표시 점: 1칸=점 1개, 2칸=점 2개(위아래), 갈래=Y 모양 점 3개
-	var dots := []
-	if p.k == "big":
-		dots = [Vector2(0, 0.33), Vector2(0, 0.67)]
-	elif p.k == "split":
-		dots = [Vector2(-0.1, 0.7), Vector2(0.1, 0.7), Vector2(0, 0.4)]
-	else:
-		dots = [Vector2(0, 0.55)]
-	var dc := Color("#201b23")
-	dc.a = ghost_alpha
-	for side in [-1, 1]:
-		for dpt in dots:
-			var q := 0.09 if not fixed else 0.08
-			box(tilt, Vector3(0.01, q, q), Vector3(-T / 2 + side * (T / 2 + 0.003), h * dpt.y, dpt.x * Wd / 0.6), dc)
 	var skn: int = int(p.get("skin", skin_eq.get("none" if p.el == "" else p.el, 0))) if not fixed else 0
-	if skn > 0 and ghost_alpha >= 1.0:
-		add_skin3(tilt, skn, p.el, T, h, Wd)
+	if p.k == "n" and not fixed and ghost_alpha >= 1.0:
+		DominoSkin.build(tilt, p.el, skn)
+	else:
+		var body := box(tilt, Vector3(T, h, Wd), Vector3(-T / 2, h / 2, 0), col)
+		if ghost_alpha >= 1.0:
+			body.material_override = block_mat(col)   # 면마다 3단계 명암
+		if ghost_alpha < 1.0:
+			body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# 크기 표시 점: 1칸=점 1개, 2칸=점 2개(위아래), 갈래=Y 모양 점 3개
+		var dots := []
+		if p.k == "big":
+			dots = [Vector2(0, 0.33), Vector2(0, 0.67)]
+		elif p.k == "split":
+			dots = [Vector2(-0.1, 0.7), Vector2(0.1, 0.7), Vector2(0, 0.4)]
+		else:
+			dots = [Vector2(0, 0.55)]
+		var dc := Color("#201b23")
+		dc.a = ghost_alpha
+		for side in [-1, 1]:
+			for dpt in dots:
+				var q := 0.09 if not fixed else 0.08
+				box(tilt, Vector3(0.01, q, q), Vector3(-T / 2 + side * (T / 2 + 0.003), h * dpt.y, dpt.x * Wd / 0.6), dc)
+		if skn > 0 and ghost_alpha >= 1.0:
+			add_skin3(tilt, skn, p.el, T, h, Wd)
+	if skn >= 2 and ghost_alpha >= 1.0:
+		var fx := DominoFX.new()
+		pivot.add_child(fx)
+		pivot.set_meta("skin_fx", fx)
 	parent.add_child(pivot)
 	return pivot
 
@@ -1399,7 +1408,8 @@ func build_dynamic() -> void:
 		dom_nodes.append(make_domino(dyn, d.p, d.get("fixed", false)))
 	for e in m.enemies:
 		# 적: 체스 말 모양 3D (Pieces.build). 원점은 말 바닥 가운데
-		var s := Pieces.build(e.type)   # 진짜 체스 말 모양 3D (pieces.gd)
+		var element: String = e.get("imm", Rules.FOES[e.type].get("imm", ""))
+		var s := Pieces.build(e.type, element)
 		var big: bool = e.type == "boss"
 		s.set_meta("sz", 0.0)
 		dyn.add_child(s)
@@ -1450,7 +1460,7 @@ func build_dynamic() -> void:
 			b.mesh = bm
 			var bmat := StandardMaterial3D.new()
 			bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			bmat.albedo_color = ch.c
+			bmat.albedo_color = Rules.EL[element].c
 			b.material_override = bmat
 			b.visible = false
 			dyn.add_child(b)   # 몸(s)이 숨겨져도 조각은 보이게 따로 둠
@@ -1465,7 +1475,7 @@ func build_dynamic() -> void:
 		var halves := []
 		if Rules.FOES.get(e.type, {}).get("pc", "") in ["bishop", "knight"]:
 			for k in 2:
-				var hn := Pieces.build(e.type)
+				var hn := Pieces.build(e.type, element)
 				hn.visible = false
 				dyn.add_child(hn)
 				halves.append(hn)
@@ -1726,6 +1736,11 @@ func make_woodpile(parent: Node3D, p: Vector3, k: Vector2i) -> void:
 			embers.append(em)
 	wood_nodes[k] = {parts = parts, embers = embers}
 
+func play_placement(index: int) -> void:
+	var node: Node3D = dom_nodes[index]
+	if node.has_meta("skin_fx"):
+		node.set_meta("just_placed", true)
+
 # ----- 매 프레임: 연출 시계(at)에 맞춰 모양 바꾸기 -----
 #  anim이 없으면(배치 중) at=아주 큰 값 → 모든 일이 다 끝난 상태로 그림
 func update_frame(at: float, animating: bool, now: float) -> void:
@@ -1757,6 +1772,13 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 				var q: float = at - wt
 				if q >= 0 and q < 0.8:
 					tl.rotation.x = 0.2 * sin(q * 28.0) * (1.0 - q / 0.8)
+		if node.has_meta("skin_fx"):
+			var fx: DominoFX = node.get_meta("skin_fx")
+			if node.has_meta("just_placed"):
+				node.remove_meta("just_placed")
+				fx.placed_at = now
+			var beat: float = at - d.fallT if animating and d.get("fell", false) else -1.0
+			fx.draw_effect(d.p.el, node.get_node("tilt"), Rules.KIND[d.p.k].h, beat, d.get("lean", false), reach_of(d.p.k, d.dir), now)
 	for i in en_nodes.size():
 		var e: Dictionary = m.enemies[i]
 		var s: Node3D = en_nodes[i]
@@ -1867,8 +1889,8 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		var bob := 0.04 * sin(Engine.get_process_frames() * 0.12 + i)
 		fc.position = s.position + Vector3(0, Pieces.height(e.type) + 0.30 + bob, 0)
 		fc.visible = false   # 머리 위 V자 표시는 뺌 (사용자 결정 12-13). 속성은 발밑 빛 고리로
-		# 발밑 속성 빛 고리: 속성 있는 말만, 천천히 숨 쉬듯 밝아졌다 어두워짐 (무속성은 고리 없음)
-		ring.visible = not e.get("dead", false) and Sprites.elem(e) != ""
+		# 몸 전체 색은 면역, 킹의 발밑 고리는 현재 약점이다.
+		ring.visible = not e.get("dead", false) and e.type == "boss" and Sprites.elem(e) != ""
 		if ring.visible:
 			var rm: StandardMaterial3D = ring.material_override
 			var pulse := 0.5 + 0.5 * sin(Engine.get_process_frames() * 0.08 + i)

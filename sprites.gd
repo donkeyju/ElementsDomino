@@ -383,7 +383,7 @@ const EYE_COLS := [Color("#facb42"), Color("#9fe0ff")]   # 손 도트 그림의 
 static func elem(e: Dictionary) -> String:
 	if e.get("type", "") == "boss":
 		return e.get("weak", "")
-	return Rules.FOES[e.type].imm
+	return e.get("imm", Rules.FOES[e.type].imm)
 
 static func elem_color(el: String) -> Color:
 	return Color("#faf0ce") if el == "" else Rules.EL[el].c

@@ -597,6 +597,7 @@ func click_cell(x: int, y: int, dir) -> void:
 	sfx.play("place", -3.0, randf_range(0.95, 1.08))
 	buzz(12, 0.4)
 	board.build_dynamic()
+	board.play_placement(map.doms.size() - 1)
 	ui()
 
 # 자동 방향: 이 칸을 칠 도미노가 옆에 있으면 그 연쇄가 이어지는 쪽을 보게 함
@@ -1319,6 +1320,7 @@ func show_screen(n: String) -> void:
 	if levels_head:
 		levels_head.visible = n == "levels"
 	if n == "menu":
+		title_time = 0.0
 		load_showcase()
 	if n == "intro":
 		intro_player.play()
@@ -2036,106 +2038,110 @@ var guide: Control
 var guide_pages := []
 var guide_tabs := []
 
-# ----- 시작 화면 움직임: 원소 입자 + 제목 빛줄기·글자 툭 -----
-var title_fx: Control
-var title_letters := []      # 줄마다 글자 Label 목록
-var title_tip_t := 4000.0    # 다음 글자 넘어지기 시각 (clock 기준)
+# 첫 화면은 가로 480, 세로 270 기준으로 가운데를 고정하고 양옆 궁전을 더 보여 준다.
+var title_stage: Control
+var title_chain: Sprite2D
+var title_settings: Button
+var title_time := 0.0
 
-# 4) 제목 빛줄기: 5초마다 비스듬한 빛 두 줄이 왼쪽에서 오른쪽으로 지나감 (그림자는 그대로)
-const TITLE_BAND := Vector2i(14, 26)   # 제목 글자 3단 칠 경계 (글자 칸 위에서부터 점 수)
-const TITLE_SHINE := """
-shader_type canvas_item;
-varying vec2 wp;
-varying float ly;
-void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy; ly = VERTEX.y; }
-void fragment() {
-	vec4 c = texture(TEXTURE, UV) * COLOR;
-	// 글자 면을 위에서 아래로 3단(밝은 금 → 금 → 주황 금)으로 칠해 금속판 글자처럼 (도트라 부드러운 그라데이션 없이 계단)
-	if (c.a > 0.5 && c.r > 0.9 && c.g > 0.7) {
-		float yy = floor(ly);
-		if (yy < GOLD_A) { c.rgb = vec3(1.0, 0.94, 0.63); }
-		else if (yy < GOLD_B) { c.rgb = vec3(0.96, 0.77, 0.26); }
-		else { c.rgb = vec3(0.88, 0.54, 0.12); }
-	}
-	float x = floor(wp.x + wp.y * 0.7);
-	float p = mod(TIME, 5.0) * 160.0 - 40.0;
-	float d = x - p;
-	bool band = (d > 0.0 && d < 6.0) || (d > 9.0 && d < 11.0);
-	if (band && c.a > 0.5 && c.r > 0.6) {
-		c.rgb = mix(c.rgb, vec3(1.0, 0.98, 0.86), 0.8);
-	}
-	COLOR = c;
-}
-"""
-
-var title_roll_t := 2500.0   # 다음 o 굴러가기 시각
-
-func update_title_fx() -> void:
-	if title_fx == null or not menu_box.visible:
+func layout_title() -> void:
+	var area := menu_box.size
+	if area.x <= 0 or area.y <= 0:
 		return
-	title_fx.queue_redraw()
-	# Domino의 마지막 o: 구슬처럼 오른쪽으로 데굴 굴러갔다가 (잠깐 멈춤) 다시 굴러 돌아옴
-	if clock > title_roll_t and title_letters.size() > 1:
-		title_roll_t = clock + randf_range(6000.0, 8000.0)
-		var o: Label = title_letters[1][title_letters[1].size() - 1]
-		var p0 := o.position
-		o.pivot_offset = Vector2(o.size.x / 2.0, o.size.y / 2.0 + 1.0)
-		var side := o.size.x * 0.9
-		# 네모난 도트 o가 모서리로 한 바퀴(90도) 데굴: 가운데가 옆으로 한 칸, 도는 동안 살짝 들림
-		var roll := func(k: float, dir: float):
-			o.rotation = dir * k * PI / 2.0
-			o.position = p0 + Vector2((k if dir > 0 else 1.0 - k) * side, -sin(k * PI) * side * 0.2)
-		var tw := o.create_tween()
-		tw.tween_method(func(k): roll.call(k, 1.0), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_callback(func():
-			o.rotation = 0.0
-			sfx.play("domino", -16.0, 1.6))
-		tw.tween_interval(0.8)
-		tw.tween_method(func(k): roll.call(k, -1.0), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_callback(func():
-			o.rotation = 0.0
-			o.position = p0
-			sfx.play("domino", -16.0, 1.6))
-	# 가끔 제목 글자 하나가 오른쪽 글자 쪽으로 툭 기울었다가 통 돌아옴 (도미노처럼)
-	if clock > title_tip_t and title_letters.size() > 0:
-		title_tip_t = clock + randf_range(4500.0, 7500.0)
-		var line: Array = title_letters[randi() % title_letters.size()]
-		var l: Label = line[randi() % (line.size() - 1)]   # 마지막 글자(Domino의 o)는 굴러가기 전용이라 제외
-		l.pivot_offset = Vector2(l.size.x - 2, l.size.y - 8)
-		var tw := l.create_tween()
-		tw.tween_property(l, "rotation", 0.32, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_callback(func(): sfx.play("domino", -16.0, 1.4))
-		tw.tween_interval(0.35)
-		tw.tween_property(l, "rotation", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var k := minf(area.x / 480.0, area.y / 270.0)
+	title_stage.scale = Vector2.ONE * k
+	title_stage.position = ((area - title_stage.size * k) / 2).round()
+	title_settings.position.x = floorf(480 + title_stage.position.x / k - 60)
 
-# 떠오르는 불씨·물방울·전기 불꽃 (도미노 줄 시안은 사용자 요청으로 뺌)
-func draw_title_fx() -> void:
-	var t := clock / 1000.0
-	# --- 3) 떠오르는 입자: 그림 속 모닥불·용암 / 전기 기둥 / 연못에서 [x범위, 시작 y, 오를 높이, 색들] ---
-	var src := [
-		[Vector2(350, 400), 140.0, 80.0, [Color("#ff6b3d"), Color("#f5c542"), Color("#fff0a0")]],   # 모닥불
-		[Vector2(400, 470), 175.0, 70.0, [Color("#ff6b3d"), Color("#ea8c2c"), Color("#facb42")]],   # 용암
-		[Vector2(165, 315), 115.0, 45.0, [Color("#facb42"), Color("#fff0a0"), Color("#9fe0ff")]],   # 전기 기둥 사이
-		[Vector2(8, 75), 185.0, 60.0, [Color("#9fe0ff"), Color("#9fe0ff"), Color("#3aa0ff")]],      # 연못
-	]
-	for si in src.size():
-		var sx: Vector2 = src[si][0]
-		var sy: float = src[si][1]
-		var rise: float = src[si][2]
-		var cols: Array = src[si][3]
-		for k in 10:
-			var sd := si * 31 + k * 7
-			var life := 2.8 + fmod(sd * 0.37, 1.8)
-			var ph := fmod(t + sd * 0.61, life) / life        # 0 → 1
-			var x := sx.x + fmod(sd * 53.7, sx.y - sx.x) + sin((t + sd) * 1.7) * 3.0
-			var y := sy - ph * rise
-			var al := minf(1.0, sin(ph * PI) * 1.6)
-			if si == 2 and fmod(t * 9.0 + sd, 3.0) < 1.2:
-				al *= 0.15                                         # 전기는 깜빡깜빡
-			var c: Color = cols[sd % cols.size()]
-			c.a = al
-			var sz := 2.0 if (sd % 4) != 0 else 3.0
-			title_fx.draw_rect(Rect2(roundf(x), roundf(y), sz, sz), c)
+func update_title_fx(delta: float) -> void:
+	if not menu_box.is_visible_in_tree() or logo_layer != null:
+		return
+	# 20fps로 그린 5초 동작 뒤에는 가만히 두어 메뉴를 고를 시간을 준다.
+	title_time = fmod(title_time + delta, 9.0)
+	title_chain.frame = mini(99, int(title_time * 20.0))
+
+func build_home() -> void:
+	menu_box = Control.new()
+	menu_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title.add_child(menu_box)
+	var backing := ColorRect.new()
+	backing.color = Color("#18101d")
+	backing.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_box.add_child(backing)
+	title_stage = Control.new()
+	title_stage.size = Vector2(480, 270)
+	title_stage.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	menu_box.add_child(title_stage)
+	var room := Sprite2D.new()
+	room.texture = preload("res://art/title/court.png")
+	room.position = Vector2(240, 135)
+	room.scale = Vector2(2, 2)
+	title_stage.add_child(room)
+	title_chain = Sprite2D.new()
+	title_chain.texture = preload("res://art/title/cascade.png")
+	title_chain.hframes = 10
+	title_chain.vframes = 10
+	title_chain.position = Vector2(240, 125)
+	title_chain.scale = Vector2(2, 2)
+	title_stage.add_child(title_chain)
+	if "--livebg" in OS.get_cmdline_user_args():
+		backing.hide()
+		room.hide()
+		title_chain.hide()
+	else:
+		# 궁전으로 덮인 동안에는 뒤의 3D 뷰포트를 렌더링하지 않는다.
+		menu_box.visibility_changed.connect(func(): view3d.visible = not menu_box.is_visible_in_tree())
+		view3d.visible = not menu_box.is_visible_in_tree()
+	var wordmark := TextureRect.new()
+	wordmark.texture = preload("res://art/title/mate.png")
+	wordmark.position = Vector2(89, 13)
+	wordmark.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+			dev_taps += 1
+			if dev_taps >= 10:
+				unlock_dev())
+	title_stage.add_child(wordmark)
+	var sub := Label.new()
+	sub.text = "D O M I N O   M A T E"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_override("font", font_bold)
+	sub.add_theme_font_size_override("font_size", 12)
+	sub.add_theme_color_override("font_color", Color("#e5cfa1"))
+	sub.add_theme_color_override("font_outline_color", Color("#18101d"))
+	sub.add_theme_constant_override("outline_size", 3)
+	sub.position = Vector2(0, 65)
+	sub.size = Vector2(480, 18)
+	title_stage.add_child(sub)
+	var guide := menu_btn("가이드", true, open_guide, title_stage)
+	guide.icon = preload("res://art/title/book.png")
+	guide.position = Vector2(40, 215)
+	var skins := menu_btn("꾸미기", true, open_skins, title_stage)
+	skins.icon = preload("res://art/title/tiles.png")
+	skins.position = Vector2(344, 215)
+	for b in [guide, skins]:
+		b.size = Vector2(96, 44)
+		b.add_theme_font_override("font", font_bold)
+		b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_constant_override("h_separation", 7)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		for state in ["normal", "hover", "pressed"]:
+			var face: StyleBox = b.get_theme_stylebox(state)
+			face.content_margin_left = 17
+			face.content_margin_right = 17
+	var start := menu_btn("게임 시작", false, func(): go(func(): show_screen("intro"), "box"), title_stage)
+	start.add_theme_font_override("font", font_bold)
+	start.add_theme_font_size_override("font_size", 24)
+	start.position = Vector2(150, 210)
+	start.size = Vector2(180, 52)
+	title_settings = menu_btn("", true, open_settings, title_stage)
+	title_settings.icon = preload("res://art/title/gear.png")
+	title_settings.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_settings.accessibility_name = "설정"
+	title_settings.position.y = 12
+	title_settings.size = Vector2(44, 44)
+	menu_box.resized.connect(layout_title)
+	layout_title()
 
 # ----- 설정 창 (시작 화면에서 엶): 언어 · 음량 · 배경음악 · 효과음 · 진동 -----
 # 언어는 시안: 처음 켤 땐 폰 언어(한국어면 한국어, 아니면 English)로 자동, 여기서 바꿈. 번역은 아직 없음
@@ -2722,111 +2728,7 @@ func build_title() -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_bg.add_child(dim)
-	# --- 메인: 왼쪽에 세로로 버튼 3개, 오른쪽은 비워서 뒤의 판이 보이게 ---
-	menu_box = Control.new()
-	menu_box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	menu_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title.add_child(menu_box)
-	# 배경: 사용자가 준 시작화면 그림 (480x270으로 줄여 게임 화면과 점 크기를 맞춤)
-	var bg := TextureRect.new()
-	bg.texture = load("res://art/title/title_bg.png")
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu_box.add_child(bg)
-	# 시안: 그림 대신 실제 게임 판(뒤에서 천천히 도는 3D 판)을 배경으로. -- --livebg 로 확인
-	if "--livebg" in OS.get_cmdline_user_args():
-		bg.visible = false
-		var shade := TextureRect.new()   # 왼쪽 버튼 쪽만 어둡게 (도트 계단식 4단)
-		var gi := Image.create(480, 1, false, Image.FORMAT_RGBA8)
-		for x in 480:
-			var a: float = [0.86, 0.7, 0.5, 0.28, 0.0][mini(x / 48, 4)] if x < 240 else 0.0
-			gi.set_pixel(x, 0, Color(0.06, 0.04, 0.07, a))
-		shade.texture = ImageTexture.create_from_image(gi)
-		shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-		shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		shade.stretch_mode = TextureRect.STRETCH_SCALE
-		shade.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		menu_box.add_child(shade)
-	# 시작 화면 움직임: 떠오르는 속성 입자. 그림은 그대로 두고 위에 얹음
-	title_fx = Control.new()
-	title_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
-	title_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title_fx.draw.connect(draw_title_fx)
-	menu_box.add_child(title_fx)
-	# 왼쪽 반투명 띠: 왼쪽 끝은 어둡고 오른쪽으로 갈수록 투명해져서 배경 그림이 그대로 보임
-	var grad := Gradient.new()
-	grad.set_color(0, Color(0.05, 0.03, 0.07, 0.88))
-	grad.set_color(1, Color(0.05, 0.03, 0.07, 0.0))
-	grad.add_point(0.55, Color(0.05, 0.03, 0.07, 0.7))
-	var gt := GradientTexture2D.new()
-	gt.gradient = grad
-	gt.width = 64
-	gt.height = 4
-	var strip := TextureRect.new()
-	strip.texture = gt
-	strip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	strip.stretch_mode = TextureRect.STRETCH_SCALE
-	strip.anchor_bottom = 1.0
-	strip.anchor_right = 0.58
-	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu_box.add_child(strip)
-	# 띠 위: 제목 두 줄 + 큰 버튼 3개 (버튼 본체는 투명도 없음, 폰에서 누르기 쉽게 크게)
-	var mv := VBoxContainer.new()
-	mv.anchor_bottom = 1.0
-	mv.offset_left = 18
-	mv.offset_right = 18 + 168
-	mv.alignment = BoxContainer.ALIGNMENT_CENTER
-	mv.add_theme_constant_override("separation", 6)
-	menu_box.add_child(mv)
-	var shine := ShaderMaterial.new()
-	shine.shader = Shader.new()
-	shine.shader.code = TITLE_SHINE.replace("GOLD_A", "%d.0" % TITLE_BAND.x).replace("GOLD_B", "%d.0" % TITLE_BAND.y)
-	for line in ["Elements", "Domino"]:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 0)
-		row.mouse_filter = Control.MOUSE_FILTER_STOP   # 제목을 10번 누르면 개발자 버튼이 나타남 (숨은 기능)
-		row.gui_input.connect(func(ev):
-			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
-				dev_taps += 1
-				if dev_taps >= 10:
-					unlock_dev())
-		mv.add_child(row)
-		var letters := []
-		for ch in line:
-			var t := yellow(ch)
-			t.add_theme_font_override("font", font_bold)   # 제목도 갈무리11 굵게 (글꼴 통일, 12px 배수)
-			t.add_theme_font_size_override("font_size", 36)
-			# 제목: 어두운 외곽선(2점) + 아래로 떨어진 그림자(3점) → 판에 새긴 글자처럼 두께 있게
-			t.add_theme_color_override("font_outline_color", Color("#301a0b"))
-			t.add_theme_constant_override("outline_size", 2)
-			t.add_theme_color_override("font_shadow_color", Color("#5d3723"))
-			t.add_theme_constant_override("shadow_offset_x", 0)
-			t.add_theme_constant_override("shadow_offset_y", 3)
-			t.add_theme_constant_override("shadow_outline_size", 2)
-			t.add_theme_constant_override("line_spacing", -6)
-			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			t.material = shine
-			row.add_child(t)
-			letters.append(t)
-		title_letters.append(letters)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 6)
-	mv.add_child(gap)
-	# 메인 버튼: PUSH 버튼처럼 두께 있는 판 + 모서리 징. Game Start는 금판에 빛이 지나감
-	var gs := menu_btn("Game Start", false, func(): go(func(): show_screen("intro"), "box"), mv)
-	gs.custom_minimum_size = Vector2(0, 38)
-	var gshine := ShaderMaterial.new()
-	gshine.shader = Shader.new()
-	gshine.shader.code = TITLE_SHINE.replace("c.a > 0.5 && c.r > 0.9", "false && c.r > 0.9").replace("GOLD_A", "0.0").replace("GOLD_B", "0.0")   # 버튼엔 3단 칠 안 함
-	gs.material = gshine
-	menu_btn("게임 가이드", true, open_guide, mv)
-	menu_btn("도미노 꾸미기", true, open_skins, mv)
-	menu_btn("설정", true, open_settings, mv)
-	# 개발자 버튼: 왼쪽 버튼 줄이 화면 높이를 다 써서, 오른쪽 아래 구석에 작게 따로 둠
+	build_home()
 	dev_btn = mk_btn("개발자", open_dev, menu_box)
 	dev_btn.anchor_left = 1.0
 	dev_btn.anchor_right = 1.0
@@ -2834,8 +2736,8 @@ func build_title() -> void:
 	dev_btn.anchor_bottom = 1.0
 	dev_btn.offset_left = -64
 	dev_btn.offset_right = -6
-	dev_btn.offset_top = -26
-	dev_btn.offset_bottom = -6
+	dev_btn.offset_top = -76
+	dev_btn.offset_bottom = -56
 	dev_btn.visible = dev_on
 	# --- 시작 영상 (누르면 건너뛰기) ---
 	intro_box = Control.new()
@@ -3460,7 +3362,7 @@ func _process(delta: float) -> void:
 	update_curtain()
 	update_logo()
 	update_guide_clips()
-	update_title_fx()
+	update_title_fx(delta)
 	if lv_board and title_sel.visible:
 		lv_board.queue_redraw()
 	# 배경음악: 로고 화면엔 없음, 메뉴 화면은 메뉴 곡, 판 위에선 게임 곡
@@ -3570,7 +3472,7 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	side.visible = side_t > 0.01
 	dock.visible = not title.visible and dock_t > 0.01
 	update_flash()
-	if title.visible and screen == "menu":
+	if title.visible and screen == "menu" and view3d.visible:
 		menu_camera(delta)
 	# 안내 글: 화면 위 가운데에 한 줄로 잠깐 (2초) 떴다가 빠르게 사라짐
 	var ma := 1.0 if (clock - msg_t < 2000.0 and not animating and not res_panel.visible) else 0.0
@@ -4313,7 +4215,7 @@ func icon_tex(name: String) -> ImageTexture:
 	return t
 
 # 아이콘 2배 크기 (버튼용)
-# 시작 화면 큰 버튼: 금판(gold) 또는 나무판(wood) (아이콘은 사용자 요청으로 뺌)
+# 시작 화면과 대화창에 쓰는 금판·나무판 버튼
 func menu_btn(t: String, wood: bool, cb: Callable, parent: Node) -> Button:
 	var b := mk_btn(t, cb, parent)
 	b.custom_minimum_size = Vector2(0, 34)
@@ -4434,7 +4336,7 @@ func build_ui() -> void:
 	hud = VBoxContainer.new()
 	ui_root.add_child(hud)
 	side_btn = mk_btn("☰ 메뉴", toggle_side, hud)
-	side_btn.custom_minimum_size = NAV_BTN
+	side_btn.custom_minimum_size = Vector2(64, NAV_BTN.y)   # 16:9에서 첫 줄 왼쪽 폰을 가리지 않게
 	side_btn.add_theme_color_override("font_color", Color("#facb42"))
 	chip_top = VBoxContainer.new()   # (예전 판 이름 칩 자리: 이제 안 씀)
 	chip_top.visible = false

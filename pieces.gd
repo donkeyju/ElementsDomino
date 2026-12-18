@@ -1,46 +1,26 @@
-# ===== 적: 진짜 체스 말 모양 3D =====
-# 그림을 돌려 깎지 않고, 체스 말의 옆 모양(높이별 반지름)을 직접 적어서 8각으로 깎아요.
-# 한눈에 체스 말로 보이게 특징을 크게: 폰=동그란 머리, 비숍=모자와 비스듬한 홈, 룩=성벽 톱니,
-# 나이트=말 머리 옆모습, 킹=왕관과 십자가. 색은 면 방향별 3단계 명암(block_shade)으로 도트 느낌.
+# 도미노 메이트 · 기물 모양과 속성 색을 독립적으로 조합한다.
 class_name Pieces
 extends RefCounted
 
 const SEG := 8
-const STRETCH := 1.25   # 키 과장 비율
-const SIZE := 1.15      # 전체 크기 (작은 화면에서도 모양이 읽히게)
-const SHADER := preload("res://block_shade.gdshader")
-
-# 옆 모양: [반지름, 높이] 아래부터 위로 (칸 = 1.0)
-const BASE := [[0.34, 0.0], [0.34, 0.06], [0.27, 0.10], [0.25, 0.14]]
-const PAWN := [[0.25, 0.14], [0.15, 0.24], [0.09, 0.40], [0.19, 0.43], [0.19, 0.47], [0.08, 0.50],
-	[0.15, 0.54], [0.19, 0.62], [0.17, 0.71], [0.11, 0.78], [0.0, 0.81]]
-const BISHOP := [[0.25, 0.14], [0.14, 0.30], [0.10, 0.56], [0.19, 0.59], [0.19, 0.63], [0.10, 0.66],
-	[0.16, 0.74], [0.175, 0.82], [0.14, 0.92], [0.06, 0.99], [0.0, 1.0]]
-const ROOK := [[0.27, 0.14], [0.21, 0.22], [0.19, 0.56], [0.26, 0.62], [0.26, 0.78], [0.14, 0.78], [0.14, 0.74], [0.0, 0.74]]
-const KING_BODY := [[0.27, 0.14], [0.17, 0.34], [0.13, 0.70], [0.22, 0.74], [0.22, 0.78], [0.13, 0.81]]
-const KING_CROWN := [[0.13, 0.81], [0.20, 0.95], [0.21, 1.0], [0.12, 1.03], [0.0, 1.04]]
-# 나이트 머리 옆모습 (x, y): 왼쪽을 보는 말
-const HORSE := [[0.17, 0.14], [0.20, 0.40], [0.17, 0.62], [0.12, 0.80], [0.07, 0.90], [0.05, 1.02],
-	[-0.02, 0.92], [-0.12, 0.86], [-0.25, 0.73], [-0.29, 0.64], [-0.24, 0.57], [-0.11, 0.60],
-	[-0.05, 0.52], [-0.13, 0.36], [-0.17, 0.14]]
-
-const COL := {
-	slime = Color("#422a13"), flame = Color("#e5cfa1"), drop = Color("#86aecd"), spark = Color("#3e3541"),
-	ice = Color("#9fe0ff"), shell = Color("#e2a940"), iron = Color("#6c473e"), boss = Color("#5d3723"),
-}
-const GOLD := Color("#e2a940")
+const SHADER := preload("res://piece.gdshader")
 const DARK := Color("#18101d")
+const BASE = [[.36,0],[.36,.115],[.298,.17],[.298,.23],[.24,.23]]
+const PAWN = [[.136,.35],[.103,.64],[.19,.68],[.19,.755],[.11,.755],[.11,.792],[.196,.89],[.211,.99],[.177,1.084],[.096,1.165],[0,1.165]]
+const MITRE=[[.14,.38],[.105,.74],[.212,.78],[.212,.86],[.104,.89],[.225,1.035],[.215,1.13],[.085,1.345],[.065,1.36],[.065,1.427],[0,1.427]]
 
 static var _mats := {}
 static var _meshes := {}
 
-static func mat(c: Color) -> ShaderMaterial:
-	if _mats.has(c):
-		return _mats[c]
+static func mat(c: Color, bishop := false) -> ShaderMaterial:
+	var key := [bishop, c]
+	if _mats.has(key):
+		return _mats[key]
 	var sm := ShaderMaterial.new()
 	sm.shader = SHADER
+	sm.set_shader_parameter("bishop", bishop)
 	sm.set_shader_parameter("col", c)
-	_mats[c] = sm
+	_mats[key] = sm
 	return sm
 
 static func glow_mat(c: Color) -> StandardMaterial3D:
@@ -53,13 +33,15 @@ static func glow_mat(c: Color) -> StandardMaterial3D:
 	_mats[k] = m
 	return m
 
-# 말 높이 (V자 표시·체력 칸 자리)
-static func height(type: String) -> float:
-	return SIZE * STRETCH * {slime = 0.81, flame = 0.98, drop = 1.08, spark = 0.81, ice = 0.9, shell = 0.62, iron = 1.02, boss = 1.3}.get(type, 0.8)
+static func kind(type: String) -> String:
+	return "king" if type == "boss" else Rules.FOES.get(type, {}).get("pc", "pawn")
 
-# 옆 모양을 8각으로 돌려 깎은 메시 (면마다 평평한 명암 → 각진 도트 느낌)
-static func lathe(prof: Array) -> ArrayMesh:
-	var key := str(prof)
+static func height(type: String) -> float:
+	return {"pawn":1.165, "bishop":1.427, "knight":1.342, "rook":1.136, "king":1.843}[kind(type)]
+
+# 옆 모양을 돌려 깎은 메시 (면마다 평평한 명암 → 각진 도트 느낌)
+static func lathe(prof: Array, segments := SEG) -> ArrayMesh:
+	var key := str(segments) + str(prof)
 	if _meshes.has(key):
 		return _meshes[key]
 	var st := SurfaceTool.new()
@@ -69,9 +51,9 @@ static func lathe(prof: Array) -> ArrayMesh:
 		var y0: float = prof[i][1]
 		var r1: float = prof[i + 1][0]
 		var y1: float = prof[i + 1][1]
-		for s in SEG:
-			var a0 := TAU * (s + 0.5) / SEG
-			var a1 := TAU * (s + 1.5) / SEG
+		for s in segments:
+			var a0 := TAU * (s + 0.5) / segments
+			var a1 := TAU * (s + 1.5) / segments
 			var p00 := Vector3(sin(a0) * r0, y0, cos(a0) * r0)
 			var p01 := Vector3(sin(a1) * r0, y0, cos(a1) * r0)
 			var p10 := Vector3(sin(a0) * r1, y1, cos(a0) * r1)
@@ -82,9 +64,9 @@ static func lathe(prof: Array) -> ArrayMesh:
 	# 바닥 뚜껑
 	var rb: float = prof[0][0]
 	if rb > 0:
-		for s in SEG:
-			var a0 := TAU * (s + 0.5) / SEG
-			var a1 := TAU * (s + 1.5) / SEG
+		for s in segments:
+			var a0 := TAU * (s + 0.5) / segments
+			var a1 := TAU * (s + 1.5) / segments
 			_tri(st, Vector3.ZERO + Vector3(0, prof[0][1], 0), Vector3(sin(a1) * rb, prof[0][1], cos(a1) * rb), Vector3(sin(a0) * rb, prof[0][1], cos(a0) * rb), Vector3(0, prof[0][1] - 1, 0))
 	var am := st.commit()
 	_meshes[key] = am
@@ -138,14 +120,13 @@ static func extrude(poly: Array, half: float) -> ArrayMesh:
 	_meshes[key] = am
 	return am
 
-static func _part(root: Node3D, mesh: Mesh, c: Color, pos := Vector3.ZERO, rot := Vector3.ZERO, glow := false) -> MeshInstance3D:
+static func _part(root: Node3D, mesh: Mesh, c: Color, pos := Vector3.ZERO, rot := Vector3.ZERO, glow := false, bishop := false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.position = pos
 	mi.rotation = rot
-	mi.material_override = glow_mat(c) if glow else mat(c)
-	mi.set_meta("col", c)
-	mi.set_meta("glow", glow)
+	mi.material_override = glow_mat(c) if glow else mat(c, bishop)
+	mi.set_meta("base_material", mi.material_override)
 	root.add_child(mi)
 	return mi
 
@@ -155,85 +136,44 @@ static func _box(root: Node3D, sz: Vector3, c: Color, pos: Vector3, rot := Vecto
 	return _part(root, bm, c, pos, rot, glow)
 
 # 적 한 마리의 3D 말 (원점 = 바닥 가운데)
-static func build(type: String) -> Node3D:
-	var root := Node3D.new()
-	var c: Color = COL.get(type, Color.GRAY)
-	match type:
-		"slime", "spark", "flame":
-			_part(root, lathe(BASE + PAWN), c)
-			if type == "slime":
-				# 그을린 나무 틈으로 비치는 용암 금
-				_box(root, Vector3(0.03, 0.12, 0.03), Color("#ff6b3d"), Vector3(0.08, 0.30, 0.13), Vector3(0, 0, 0.4), true)
-				_box(root, Vector3(0.03, 0.08, 0.03), Color("#e2a940"), Vector3(-0.1, 0.62, 0.11), Vector3(0, 0, -0.5), true)
-			elif type == "spark":
-				# 목둘레가 번쩍이는 전기 띠
-				_part(root, lathe([[0.205, 0.425], [0.205, 0.485]]), Color("#facb42"), Vector3.ZERO, Vector3.ZERO, true)
-				_box(root, Vector3(0.04, 0.14, 0.04), Color("#9fe0ff"), Vector3(0.12, 0.7, 0.12), Vector3(0, 0, 0.5), true)
-				_box(root, Vector3(0.04, 0.14, 0.04), Color("#9fe0ff"), Vector3(-0.12, 0.66, 0.1), Vector3(0, 0, -0.5), true)
-			else:
-				# 촛불: 심지 + 2단 불꽃, 몸에 흘러내린 촛농
-				_box(root, Vector3(0.03, 0.05, 0.03), DARK, Vector3(0, 0.83, 0))
-				_box(root, Vector3(0.11, 0.12, 0.11), Color("#ff6b3d"), Vector3(0, 0.91, 0), Vector3(0, 0.78, 0), true)
-				_box(root, Vector3(0.06, 0.08, 0.06), Color("#facb42"), Vector3(0, 0.93, 0), Vector3(0, 0.78, 0), true)
-				for k in 3:
-					var an := k * TAU / 3 + 0.3
-					_box(root, Vector3(0.05, 0.14, 0.05), Color("#faf0ce"), Vector3(sin(an) * 0.15, 0.66, cos(an) * 0.15))
-		"drop":
-			_part(root, lathe(BASE + BISHOP), c)
-			_part(root, lathe([[0.0, 1.0], [0.05, 1.01], [0.055, 1.05], [0.0, 1.09]]), Color("#faf0ce"))
-			# 모자의 비스듬한 홈 (비숍의 상징)
-			_box(root, Vector3(0.05, 0.035, 0.33), DARK, Vector3(0.03, 0.84, 0), Vector3(0.6, 0, 0))
-			# 속에 비친 물
-			_part(root, lathe([[0.0, 0.16], [0.12, 0.2], [0.09, 0.4], [0.0, 0.42]]), Color("#3c8cd9"))
-		"ice":
-			_part(root, lathe(BASE.slice(0, 3) + ROOK), c)
-			# 성벽 톱니 4개 (룩의 상징)
-			for k in 4:
-				var an := k * TAU / 4 + TAU / 8
-				_box(root, Vector3(0.15, 0.16, 0.15), Color("#faf0ce"), Vector3(sin(an) * 0.18, 0.86, cos(an) * 0.18), Vector3(0, an, 0))
-			# 얼음 결정
-			for k in 3:
-				var an := k * TAU / 3
-				_box(root, Vector3(0.07, 0.24, 0.07), Color("#faf0ce"), Vector3(sin(an) * 0.27, 0.12, cos(an) * 0.27), Vector3(0.4 * cos(an), 0, -0.4 * sin(an)))
-		"shell":
-			# 장기알 4개가 쌓인 탑 (8각 납작 알, 맨 위에 붉은 글자 자리)
-			for k in 4:
-				var y0 := k * 0.15
-				_part(root, lathe([[0.30, y0], [0.32, y0 + 0.03], [0.32, y0 + 0.10], [0.29, y0 + 0.13], [0.0, y0 + 0.13]]), c if k % 2 == 0 else c.darkened(0.12))
-			_box(root, Vector3(0.20, 0.02, 0.04), Color("#5d3723"), Vector3(0, 0.59, 0), Vector3(0, 0.6, 0))
-			_box(root, Vector3(0.04, 0.02, 0.20), Color("#5d3723"), Vector3(0, 0.59, 0), Vector3(0, 0.6, 0))
-		"iron":
-			_part(root, lathe(BASE + [[0.25, 0.14], [0.22, 0.20], [0.0, 0.20]]), c)
-			_part(root, extrude(HORSE, 0.12), c)
-			# 갈기 (뒷머리 톱니)
-			for k in 4:
-				_box(root, Vector3(0.07, 0.07, 0.18), c.darkened(0.3), Vector3(0.16 - k * 0.025, 0.46 + k * 0.12, 0), Vector3(0, 0, -0.3))
-			# 빛나는 눈
-			for zs in [1, -1]:
-				_box(root, Vector3(0.05, 0.03, 0.01), Color("#facb42"), Vector3(-0.1, 0.78, zs * 0.125), Vector3.ZERO, true)
-		"boss":
-			_part(root, lathe(BASE + KING_BODY), c)
-			_part(root, lathe(KING_CROWN), GOLD)
-			# 십자가 (킹의 상징)
-			_box(root, Vector3(0.09, 0.26, 0.09), GOLD, Vector3(0, 1.16, 0))
-			_box(root, Vector3(0.22, 0.08, 0.09), GOLD, Vector3(0, 1.20, 0))
-			# 왕관 보석: 불·물·전기
-			var gems := [Color("#de442c"), Color("#3aa0ff"), Color("#a3827c")]
-			for k in 3:
-				var an := k * TAU / 3
-				_box(root, Vector3(0.07, 0.07, 0.04), gems[k], Vector3(sin(an) * 0.205, 0.95, cos(an) * 0.205), Vector3(0, an, 0), true)
-		_:
-			_part(root, lathe(BASE + PAWN), c)
-	# 위에서 내려다봐도 체스 말 실루엣이 잘 보이게 키를 조금 과장
-	root.scale = Vector3(SIZE, SIZE * STRETCH, SIZE)
-	return root
+static func box(r,c,x,y,z,w,h,d,angle=0.0):
+	_box(r,Vector3(w,h,d),c,Vector3(x,y,z),Vector3(0,0,angle))
+static func build(type: String, element: String = "default") -> Node3D:
+	var el: String = Rules.FOES.get(type, {}).get("imm", "") if element == "default" else element
+	var c: Color = Rules.EL[el].c
+	var r := Node3D.new()
+	match kind(type):
+		"bishop":
+			_part(r,lathe(BASE+MITRE),c,Vector3.ZERO,Vector3.ZERO,false,true)
+		"rook":
+			_part(r,lathe(BASE+[[.189,.35],[.173,.75],[.307,.836],[.307,.993],[.164,.993],[.164,.94],[0,.94]]),c)
+			for x in [-.204,0,.204]:
+				for z in [-.19,.19]:
+					box(r,c,x,1.055,z,.133,.162,.157)
+		"knight":
+			_part(r,lathe(BASE+[[.23,.31],[0,.31]]),c)
+			var horse=[[.246,.30],[.20,.885],[.105,1.124],[.022,1.182],[-.004,1.342],[-.104,1.202],[-.182,1.161],[-.197,1.075],[-.399,.886],[-.36,.746],[-.265,.73],[-.072,.835],[-.083,.673],[-.222,.436],[-.23,.30]]
+			_part(r,extrude(horse,.123),c)
+			for i in 4:
+				box(r,c.darkened(.33),.102+i*.044,1.091-i*.145,0,.118,.159,.285,.31)
+			for z in [-.128,.128]:
+				box(r,DARK,-.13,1.062,z,.067,.051,.018,.18)
+		"king":
+			var g=Color("#ffbf39")
+			_part(r,lathe(BASE+[[.164,.495],[.129,.826],[.264,.88],[.264,.963],[.17,.993],[.266,1.205],[0,1.205]]),c)
+			_part(r,lathe([[.30,.166],[.30,.223],[.28,.223]]),g)
+			_part(r,lathe([[.207,1.082],[.32,1.26],[.32,1.314],[0,1.314]]),g)
+			var ink=Color("#392338")
+			_part(r,lathe([[.221,1.064],[.243,1.133],[.17,1.133]]),ink)
+			box(r,ink,0,1.552,0,.109,.582,.087)
+			box(r,ink,0,1.623,0,.425,.10,.086)
+			box(r,ink,0,1.213,.285,.128,.128,.076,.785)
+			box(r,c,0,1.213,.329,.075,.075,.019,.785)
+		"pawn": _part(r,lathe(BASE+PAWN),c)
+	return r
 
 # 맞았을 때 하얗게 / 원래 색으로
 static func set_flash(root: Node3D, on: bool) -> void:
 	for ch in root.get_children():
-		if ch is MeshInstance3D and ch.has_meta("col"):
-			var mi := ch as MeshInstance3D
-			if on:
-				mi.material_override = glow_mat(Color.WHITE)
-			else:
-				mi.material_override = glow_mat(mi.get_meta("col")) if mi.get_meta("glow") else mat(mi.get_meta("col"))
+		if ch is MeshInstance3D and ch.has_meta("base_material"):
+			ch.material_override = glow_mat(Color.WHITE) if on else ch.get_meta("base_material")

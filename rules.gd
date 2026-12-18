@@ -1582,6 +1582,14 @@ static func parse_level(L: Dictionary, hand: Array) -> Dictionary:
 					if ch >= "0" and ch <= "7":
 						doms.append({x = x, y = y, dir = int(ch), p = FIXP.duplicate(), fixed = true})
 			cells.append(c)
+	# 선택 사항. 기존 맵 기호의 체력과 이동은 유지하고 지정한 칸의 속성만 바꾼다.
+	# elements = {"2,1":"fire", "3,1":"water", "4,1":"elec", "5,1":""}
+	var elements: Dictionary = L.get("elements", {})
+	for enemy in ens:
+		var cell_key := "%d,%d" % [enemy.x, enemy.y]
+		if elements.has(cell_key) and EL.has(elements[cell_key]):
+			enemy.imm = elements[cell_key]
+			enemy.weak = {"":"", "fire":"water", "water":"elec", "elec":"fire"}[enemy.imm]
 	# 말 밑의 지형 (예: 전선 위에 선 말) "x,y,wire x,y,wire"
 	for part in String(L.get("under", "")).split(" ", false):
 		var u: PackedStringArray = part.split(",")
