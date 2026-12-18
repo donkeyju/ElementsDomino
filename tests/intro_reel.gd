@@ -86,9 +86,9 @@ func cine() -> void:
 		pit = 24.0
 		cyaw += 0.012   # 마지막 한 방: 둘레를 천천히 돎
 	else:
-		cyaw = lerpf(cyaw, 0.45, 0.004)
+		cyaw = lerpf(cyaw, 0.2, 0.002)   # 아주 천천히만 돎 (어지럽지 않게)
 	if fc != null:
-		cf = cf.lerp(fc, 0.09)
+		cf = cf.lerp(fc, 0.06)
 	main.cam_man = {focus = cf, size = size, yaw = cyaw, pitch = pit}
 
 func _process(_d: float) -> void:
@@ -102,7 +102,7 @@ func _process(_d: float) -> void:
 	cine()
 	if t == 34:
 		main.try_push()
-		main.anim.step = 560.0 / 1.7   # 연쇄를 실제로 빠르게 (영상 배속 대신 → 끊김 없음)
+		# 빠르기는 게임 그대로 (사용자: 빨리감기 빼기)
 	if t > 20 and main.phase == "result" and not has_meta("r"):
 		set_meta("r", t)
 		var left := 0
