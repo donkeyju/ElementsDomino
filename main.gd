@@ -179,6 +179,9 @@ func _ready() -> void:
 	if "--demo" in OS.get_cmdline_user_args():
 		new_run()
 		add_child(load("res://tests/demo.gd").new())
+	elif "--reel" in OS.get_cmdline_user_args():   # 인트로 영상 장면 찍기 (tests/intro_reel.gd)
+		new_run()
+		add_child(load("res://tests/intro_reel.gd").new())
 	elif "--shot" in OS.get_cmdline_user_args():
 		# 시험용 화면 찍기: 처음 화면을 건너뛰고 도전 모드로 바로 시작 (--side 를 붙이면 메뉴를 연 채로)
 		new_run()
@@ -2826,6 +2829,7 @@ func build_title() -> void:
 	intro_player = VideoStreamPlayer.new()
 	intro_player.stream = load("res://intro/intro.ogv")
 	intro_player.expand = true
+	intro_player.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST   # 영상은 480x270 도트 그대로, 키울 때 뭉개지지 않게
 	intro_player.set_anchors_preset(Control.PRESET_FULL_RECT)
 	intro_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	intro_player.finished.connect(intro_done)
