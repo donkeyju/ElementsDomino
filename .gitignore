@@ -5,3 +5,4 @@ export/
 *.apk
 *.aab
 build/
+__pycache__/
