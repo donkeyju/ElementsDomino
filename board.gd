@@ -245,6 +245,28 @@ func box(parent: Node3D, sz: Vector3, p: Vector3, c: Color, unshaded := false) -
 	parent.add_child(mi)
 	return mi
 
+# 도미노 도트 질감 (시안): 상아색 면 + 모서리 + 주사위 눈 + 속성 띠 (domino_pix.gdshader)
+var PIX_DOMINO := true
+var _pmats := {}
+func pix_mat(sz: Vector3, p: Dictionary, fixed: bool) -> ShaderMaterial:
+	var id: int = int(p.get("id", 0))
+	var a := 0 if p.k == "split" else 1 + absi(id * 7 + 3) % 6
+	var b := 0 if p.k == "split" else 1 + absi(id * 13 + 1) % 6
+	var key := "%s|%s|%s|%d|%d|%s" % [sz, p.k, p.el, a, b, fixed]
+	if _pmats.has(key):
+		return _pmats[key]
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://domino_pix.gdshader")
+	sm.set_shader_parameter("size", sz)
+	sm.set_shader_parameter("body", FIXED_COL if fixed else Color("#faf0ce"))
+	var el: String = "" if fixed else p.el
+	sm.set_shader_parameter("has_el", el != "")
+	sm.set_shader_parameter("accent", Rules.EL[el].c if el != "" else Color("#201b23"))
+	sm.set_shader_parameter("pips_a", a)
+	sm.set_shader_parameter("pips_b", b)
+	_pmats[key] = sm
+	return sm
+
 # 도미노 몸 재질: 면 방향별 3단계 명암 (block_shade.gdshader)
 var _bmats := {}
 func block_mat(c: Color) -> ShaderMaterial:
@@ -1004,12 +1026,19 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 				pt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
 			for pt in parts:
-				pt.material_override = block_mat(col)
+				if PIX_DOMINO:
+					var bm2: BoxMesh = pt.mesh
+					pt.material_override = pix_mat(bm2.size, {k = "split", el = p.el, id = -1}, fixed)
+				else:
+					pt.material_override = block_mat(col)
 		parent.add_child(pivot)
 		return pivot
 	var body := box(tilt, Vector3(T, h, Wd), Vector3(-T / 2, h / 2, 0), col)
 	if ghost_alpha >= 1.0:
-		body.material_override = block_mat(col)   # 면마다 3단계 명암
+		if PIX_DOMINO:
+			body.material_override = pix_mat(Vector3(T, h, Wd), p, fixed)
+		else:
+			body.material_override = block_mat(col)   # 면마다 3단계 명암
 	if ghost_alpha < 1.0:
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# 크기 표시 점: 1칸=점 1개, 2칸=점 2개(위아래), 갈래=Y 모양 점 3개
@@ -1022,6 +1051,8 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 		dots = [Vector2(0, 0.55)]
 	var dc := Color("#201b23")
 	dc.a = ghost_alpha
+	if PIX_DOMINO and ghost_alpha >= 1.0:
+		dots = []   # 도트 질감에 주사위 눈이 그려져 있음
 	for side in [-1, 1]:
 		for dpt in dots:
 			var q := 0.09 if not fixed else 0.08
