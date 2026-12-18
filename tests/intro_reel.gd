@@ -54,6 +54,43 @@ func _ready() -> void:
 	main.title.visible = false
 	main.begin_map("")
 
+# 영화처럼 찍는 카메라: 처음엔 위에서 판 전체 → 밀기 칸으로 내려앉고,
+# 연쇄 중엔 낮은 각도로 바짝 붙어 따라가며 천천히 돌고, 전멸 때는 마지막 말 둘레를 돎
+var cf := Vector3.ZERO
+var cyaw := -0.5
+func cine() -> void:
+	var W: float = main.map.W
+	var H: float = main.map.H
+	var start := Vector3(1.5, 0.3, 1.5)
+	if t < 34:
+		var q := smoothstep(4.0, 34.0, float(t))
+		cf = Vector3(W / 2.0, 0.3, H / 2.0).lerp(start, q)
+		main.cam_man = {focus = cf, size = lerpf(11.0, 3.2, q), yaw = lerpf(0.0, -0.5, q), pitch = lerpf(70.0, 30.0, q)}
+		return
+	if main.anim == null:
+		return
+	var at: float = main.anim.at
+	var fc = main.chain_focus(at)
+	var size := 3.0
+	var pit := 28.0
+	if main.anim.last_kill != null and at > main.anim.last_kill + 0.8:
+		# 마지막: 뒤로 쭉 빠지며 쑥대밭이 된 판 전체를 보여 줌
+		var q := smoothstep(main.anim.last_kill + 0.8, main.anim.last_kill + 2.0, at)
+		fc = main.anim.last_kill_pos.lerp(Vector3(W / 2.0, 0.3, H / 2.0), q)
+		size = lerpf(2.6, 10.5, q)
+		pit = lerpf(24.0, 46.0, q)
+		cf = fc
+	elif main.anim.last_kill != null and at > main.anim.last_kill - 0.05:
+		fc = main.anim.last_kill_pos
+		size = 2.6
+		pit = 24.0
+		cyaw += 0.012   # 마지막 한 방: 둘레를 천천히 돎
+	else:
+		cyaw = lerpf(cyaw, 0.45, 0.004)
+	if fc != null:
+		cf = cf.lerp(fc, 0.09)
+	main.cam_man = {focus = cf, size = size, yaw = cyaw, pitch = pit}
+
 func _process(_d: float) -> void:
 	t += 1
 	# 영상엔 판만: 아래 줄·메뉴·일시정지·시점 버튼 숨김
@@ -62,8 +99,10 @@ func _process(_d: float) -> void:
 			n.visible = false
 	if "--shots" in OS.get_cmdline_user_args() and t % 15 == 0:
 		main.get_viewport().get_texture().get_image().save_png("/tmp/reel/s%03d.png" % t)
-	if t == 20:
+	cine()
+	if t == 34:
 		main.try_push()
+		main.anim.step = 560.0 / 1.7   # 연쇄를 실제로 빠르게 (영상 배속 대신 → 끊김 없음)
 	if t > 20 and main.phase == "result" and not has_meta("r"):
 		set_meta("r", t)
 		var left := 0
