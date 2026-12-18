@@ -6,11 +6,11 @@ class_name Board
 extends Node3D
 
 const FLOOR := {
-	normal = [Color("#3a4157"), Color("#434b63")], pond = [Color("#34506a"), Color("#3b5874")],
-	elec = [Color("#45465a"), Color("#4e4f63")], lava = [Color("#4b3833"), Color("#54403a")],
-	boss = [Color("#3d3550"), Color("#463c5a")],
+	normal = [Color("#3e3541"), Color("#5c5560")], pond = [Color("#5c5560"), Color("#5c5560")],
+	elec = [Color("#3e3541"), Color("#5c5560")], lava = [Color("#3e3541"), Color("#5d3723")],
+	boss = [Color("#3e3541"), Color("#3e3541")],
 }
-const FIXED_COL := Color("#a59d8c")
+const FIXED_COL := Color("#a49b98")
 const SHATTER_DELAY := 0.12   # (예전 값, 안 씀)
 const TIP_T := 1.0       # 말이 쓰러져 다음 칸에 닿기까지 (박자)
 const BREAK_T := 1.25    # 맞은 뒤 산산조각 나는 때 (박자): 쓰러져 누운 모습을 잠깐 보여 준 뒤
@@ -85,9 +85,9 @@ func _ready() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#141620")
+	e.background_color = Color("#18101d")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#aab0d0")
+	e.ambient_light_color = Color("#86aecd")
 	e.ambient_light_energy = 0.45
 	env.environment = e
 	add_child(env)
@@ -185,7 +185,7 @@ func stone_tex(base: Color, v: int, moss: bool, seed_: int) -> ImageTexture:
 		for i in 6:
 			var px := clampi(mx + rng.randi_range(-2, 2), 0, n - 1)
 			var py := clampi(my + rng.randi_range(-1, 1), 0, n - 1)
-			img.set_pixel(px, py, img.get_pixel(px, py).lerp(Color("#5d6b34"), 0.6))
+			img.set_pixel(px, py, img.get_pixel(px, py).lerp(Color("#5c5560"), 0.6))
 	var t := ImageTexture.create_from_image(img)
 	_stone[key] = t
 	return t
@@ -205,7 +205,7 @@ func stone_mat(base: Color, v: int, moss: bool, seed_: int, uv := 1.0) -> Standa
 
 # 테마 바닥색을 돌 색 쪽으로 섞음 (밝은 칸 / 어두운 칸 = 체스판)
 func stone_base(fl: Array, dark: bool) -> Color:
-	var st := Color("#6e6468") if not dark else Color("#524a52")
+	var st := Color("#6d6271") if not dark else Color("#5c5560")
 	return st.lerp(fl[1] if not dark else fl[0], 0.22)
 
 # 판 위에 깔리는 돌판 한 장 (윗면 그림)
@@ -301,7 +301,7 @@ func outline_mat(base: Material) -> Material:
 	var mt: StandardMaterial3D = (base as StandardMaterial3D).duplicate()
 	var o := StandardMaterial3D.new()
 	o.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	o.albedo_color = Color("#0d0e14")
+	o.albedo_color = Color("#170d0e")
 	o.cull_mode = BaseMaterial3D.CULL_FRONT
 	o.grow = true
 	o.grow_amount = 0.035 * shrink
@@ -380,7 +380,7 @@ func build_terrain(map: Dictionary) -> void:
 			var p := Vector3(x + 0.5, 0, y + 0.5)
 			var t: String = c.t
 			if t == "hole":
-				box(terrain, Vector3(1, 0.1, 1), p + Vector3(0, -0.45, 0), Color("#07080c"))
+				box(terrain, Vector3(1, 0.1, 1), p + Vector3(0, -0.45, 0), Color("#070409"))
 				if deco_v2:
 					hole_v2(p, x, y, fl)
 				continue
@@ -410,9 +410,9 @@ func build_terrain(map: Dictionary) -> void:
 				wall.position = p
 				wall.rotation.y = deg_to_rad(45 if mt == 0 else -45)
 				terrain.add_child(wall)
-				box(wall, Vector3(1.25, 0.08, 0.3), Vector3(0, 0.04, 0), Color("#3b4a5c"))
-				box(wall, Vector3(1.2, 0.72, 0.1), Vector3(0, 0.4, 0), Color("#a8e6ff"))
-				box(wall, Vector3(1.2, 0.06, 0.12), Vector3(0, 0.78, 0), Color("#e8fbff"))
+				box(wall, Vector3(1.25, 0.08, 0.3), Vector3(0, 0.04, 0), Color("#3e3541"))
+				box(wall, Vector3(1.2, 0.72, 0.1), Vector3(0, 0.4, 0), Color("#9fe0ff"))
+				box(wall, Vector3(1.2, 0.06, 0.12), Vector3(0, 0.78, 0), Color("#faf0ce"))
 			elif t == "door":
 				make_door(p, x, y)
 			elif t == "sw":
@@ -450,45 +450,45 @@ func prop_v2(t: String, p: Vector3, x: int, y: int) -> void:
 		"rock":
 			# 바위: 어두운 점판암 덩어리 3단 + 작은 돌 + 가끔 이끼 (판 돌과 같은 계열 색)
 			var r0 := deg_to_rad(float(hsh % 5 - 2) * 7.0)
-			sbox(terrain, Vector3(0.84, 0.26, 0.8), p + Vector3(0, 0.13, 0), Color("#4d505c"), r0)
-			sbox(terrain, Vector3(0.64, 0.3, 0.6), p + Vector3(-0.04, 0.4, 0.02), Color("#5f6370"), r0 + 0.2)
-			sbox(terrain, Vector3(0.34, 0.2, 0.34), p + Vector3(0.06, 0.64, -0.04), Color("#727786"), r0 - 0.15)
-			sbox(terrain, Vector3(0.18, 0.12, 0.18), p + Vector3(0.3, 0.06, 0.3), Color("#5f6370"), 0.4)
+			sbox(terrain, Vector3(0.84, 0.26, 0.8), p + Vector3(0, 0.13, 0), Color("#5c5560"), r0)
+			sbox(terrain, Vector3(0.64, 0.3, 0.6), p + Vector3(-0.04, 0.4, 0.02), Color("#6d6271"), r0 + 0.2)
+			sbox(terrain, Vector3(0.34, 0.2, 0.34), p + Vector3(0.06, 0.64, -0.04), Color("#817783"), r0 - 0.15)
+			sbox(terrain, Vector3(0.18, 0.12, 0.18), p + Vector3(0.3, 0.06, 0.3), Color("#6d6271"), 0.4)
 			if hsh % 3 == 0:
-				box(terrain, Vector3(0.3, 0.03, 0.22), p + Vector3(-0.1, 0.56, 0.1), Color("#566b3e"))
+				box(terrain, Vector3(0.3, 0.03, 0.22), p + Vector3(-0.1, 0.56, 0.1), Color("#5c5560"))
 		"sw":
 			# 버튼: 돌 받침판 + 금 징 4개 + 가운데 룬 판 (눌리면 내려가며 초록 빛)
-			sbox(terrain, Vector3(0.86, 0.06, 0.86), p + Vector3(0, 0.03, 0), Color("#4a4b56"))
-			box(terrain, Vector3(0.62, 0.02, 0.62), p + Vector3(0, 0.061, 0), Color("#1f1d26"))
+			sbox(terrain, Vector3(0.86, 0.06, 0.86), p + Vector3(0, 0.03, 0), Color("#5c5560"))
+			box(terrain, Vector3(0.62, 0.02, 0.62), p + Vector3(0, 0.061, 0), Color("#201b23"))
 			for cx in [-0.34, 0.34]:
 				for cz in [-0.34, 0.34]:
-					sbox(terrain, Vector3(0.08, 0.05, 0.08), p + Vector3(cx, 0.085, cz), Color("#c9a24a"))
-			var bt := box(terrain, Vector3(0.46, 0.1, 0.46), p + Vector3(0, 0.05, 0), Color("#9b7bff"))
+					sbox(terrain, Vector3(0.08, 0.05, 0.08), p + Vector3(cx, 0.085, cz), Color("#e2a940"))
+			var bt := box(terrain, Vector3(0.46, 0.1, 0.46), p + Vector3(0, 0.05, 0), Color("#a49b98"))
 			sw_nodes.append([bt, bt.position.y])
-			glow_box(terrain, Vector3(0.24, 0.012, 0.06), p + Vector3(0, 0.108, 0), Color("#e4d8ff"))
-			glow_box(terrain, Vector3(0.06, 0.012, 0.24), p + Vector3(0, 0.108, 0), Color("#e4d8ff"))
+			glow_box(terrain, Vector3(0.24, 0.012, 0.06), p + Vector3(0, 0.108, 0), Color("#faf0ce"))
+			glow_box(terrain, Vector3(0.06, 0.012, 0.24), p + Vector3(0, 0.108, 0), Color("#faf0ce"))
 		"door":
 			# 문: 쇠창살 내리닫이 문 + 가운데 보라 자물쇠 보석 (버튼과 같은 색) / 모서리엔 낮은 돌 받침
 			var wl := func(i): return i < 0 or i >= W or m.cells[y * W + i].t in ["rock", "door", "hole"]
 			var horiz: bool = wl.call(x - 1) or wl.call(x + 1)
 			for cx in [-0.42, 0.42]:
 				for cz in [-0.42, 0.42]:
-					sbox(terrain, Vector3(0.16, 0.18, 0.16), p + Vector3(cx, 0.09, cz), Color("#5f6370"))
+					sbox(terrain, Vector3(0.16, 0.18, 0.16), p + Vector3(cx, 0.09, cz), Color("#6d6271"))
 			var dn := Node3D.new()
 			dn.position = p
 			terrain.add_child(dn)
 			var g := Node3D.new()
 			g.rotation.y = 0.0 if horiz else PI / 2
 			dn.add_child(g)
-			var iron := Color("#3a3d48")
+			var iron := Color("#3e3541")
 			for i in 5:
 				sbox(g, Vector3(0.08, 0.92, 0.08), Vector3(-0.36 + i * 0.18, 0.46, 0), iron)
 				sbox(g, Vector3(0.05, 0.1, 0.05), Vector3(-0.36 + i * 0.18, -0.02, 0), iron)   # 창살 끝 뾰족
 			for hy in [0.2, 0.7]:
-				sbox(g, Vector3(0.9, 0.08, 0.12), Vector3(0, hy, 0), Color("#4a4e5c"))
-			sbox(g, Vector3(0.96, 0.1, 0.18), Vector3(0, 0.95, 0), Color("#5a4a8c"))
-			sbox(g, Vector3(0.26, 0.26, 0.16), Vector3(0, 0.45, 0), Color("#2a2533"))
-			glow_box(g, Vector3(0.12, 0.12, 0.2), Vector3(0, 0.45, 0), Color("#b39dff"))
+				sbox(g, Vector3(0.9, 0.08, 0.12), Vector3(0, hy, 0), Color("#5c5560"))
+			sbox(g, Vector3(0.96, 0.1, 0.18), Vector3(0, 0.95, 0), Color("#5c5560"))
+			sbox(g, Vector3(0.26, 0.26, 0.16), Vector3(0, 0.45, 0), Color("#2b252f"))
+			glow_box(g, Vector3(0.12, 0.12, 0.2), Vector3(0, 0.45, 0), Color("#86aecd"))
 			door_nodes.append(dn)
 		"wire":
 			# 전선: 검은 피복 굵은 줄 + 위에 구리 심 / 칸 가운데 이음 상자(노란 번개 판)
@@ -496,14 +496,14 @@ func prop_v2(t: String, p: Vector3, x: int, y: int) -> void:
 			for dv in Rules.DIRS:
 				if isw.call(x + dv.x, y + dv.y):
 					var hz: bool = dv.x != 0
-					sbox(terrain, Vector3(0.5 if hz else 0.18, 0.09, 0.5 if not hz else 0.18), p + Vector3(dv.x * 0.25, 0.045, dv.y * 0.25), Color("#2b2a31"))
-					box(terrain, Vector3(0.5 if hz else 0.06, 0.012, 0.5 if not hz else 0.06), p + Vector3(dv.x * 0.25, 0.096, dv.y * 0.25), Color("#e0953f"))
+					sbox(terrain, Vector3(0.5 if hz else 0.18, 0.09, 0.5 if not hz else 0.18), p + Vector3(dv.x * 0.25, 0.045, dv.y * 0.25), Color("#2b252f"))
+					box(terrain, Vector3(0.5 if hz else 0.06, 0.012, 0.5 if not hz else 0.06), p + Vector3(dv.x * 0.25, 0.096, dv.y * 0.25), Color("#ea8c2c"))
 					# 피복 고정쇠 (칸 경계 쪽)
-					sbox(terrain, Vector3(0.05 if hz else 0.24, 0.11, 0.24 if hz else 0.05), p + Vector3(dv.x * 0.4, 0.055, dv.y * 0.4), Color("#5b5f6c"))
-			sbox(terrain, Vector3(0.3, 0.16, 0.3), p + Vector3(0, 0.08, 0), Color("#6e5a22"))
-			sbox(terrain, Vector3(0.22, 0.02, 0.22), p + Vector3(0, 0.17, 0), Color("#e0b43a"))
-			box(terrain, Vector3(0.05, 0.012, 0.14), p + Vector3(0.01, 0.185, 0), Color("#2a1a00"))
-			box(terrain, Vector3(0.12, 0.012, 0.04), p + Vector3(0, 0.185, 0.0), Color("#2a1a00"))
+					sbox(terrain, Vector3(0.05 if hz else 0.24, 0.11, 0.24 if hz else 0.05), p + Vector3(dv.x * 0.4, 0.055, dv.y * 0.4), Color("#5c5560"))
+			sbox(terrain, Vector3(0.3, 0.16, 0.3), p + Vector3(0, 0.08, 0), Color("#6c473e"))
+			sbox(terrain, Vector3(0.22, 0.02, 0.22), p + Vector3(0, 0.17, 0), Color("#e2a940"))
+			box(terrain, Vector3(0.05, 0.012, 0.14), p + Vector3(0.01, 0.185, 0), Color("#301a0b"))
+			box(terrain, Vector3(0.12, 0.012, 0.04), p + Vector3(0, 0.185, 0.0), Color("#301a0b"))
 		"puddle":
 			# 물웅덩이: 칸 모양에 맞춘 울퉁불퉁 물 + 밝은 반짝 점
 			var wc := Color(0.2, 0.5, 0.78, 0.85)
@@ -511,15 +511,15 @@ func prop_v2(t: String, p: Vector3, x: int, y: int) -> void:
 			disc(terrain, 0.32, 0.012, p + Vector3(-0.08, 0.006, -0.06) + o1, wc).mesh.radial_segments = 7
 			disc(terrain, 0.26, 0.012, p + Vector3(0.14, 0.007, 0.1) - o1, wc).mesh.radial_segments = 6
 			disc(terrain, 0.36, 0.006, p + Vector3(0.02, 0.003, 0.02), Color(0.12, 0.3, 0.48, 0.6)).mesh.radial_segments = 8
-			box(terrain, Vector3(0.14, 0.014, 0.04), p + Vector3(-0.14, 0.014, -0.16) + o1, Color("#cfeaff"), true)
-			box(terrain, Vector3(0.06, 0.014, 0.04), p + Vector3(0.18, 0.014, 0.08) - o1, Color("#cfeaff"), true)
+			box(terrain, Vector3(0.14, 0.014, 0.04), p + Vector3(-0.14, 0.014, -0.16) + o1, Color("#9fe0ff"), true)
+			box(terrain, Vector3(0.06, 0.014, 0.04), p + Vector3(0.18, 0.014, 0.08) - o1, Color("#9fe0ff"), true)
 		"wood":
 			# 장작더미: 원래 통나무 3개 + 양끝 말뚝 두 개
 			make_woodpile(terrain, p, Vector2i(x, y))
 			# 장작더미: 통나무 3개 + 바닥에 흩어진 잔가지·나뭇조각 (불이 번지는 칸임을 더 알기 쉽게)
 			box(terrain, Vector3(0.9, 0.006, 0.9), p + Vector3(0, 0.003, 0), Color(0.16, 0.1, 0.05, 0.55))
 			for k in 3:
-				var tw := sbox(terrain, Vector3(0.34, 0.035, 0.05), p + Vector3(-0.28 + k * 0.28, 0.02, 0.4 - (k % 2) * 0.82), Color("#7a5230"), 0.5 - k * 0.45)
+				var tw := sbox(terrain, Vector3(0.34, 0.035, 0.05), p + Vector3(-0.28 + k * 0.28, 0.02, 0.4 - (k % 2) * 0.82), Color("#6c473e"), 0.5 - k * 0.45)
 				tw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func hole_v2(p: Vector3, x: int, y: int, fl: Array) -> void:
@@ -528,14 +528,14 @@ func hole_v2(p: Vector3, x: int, y: int, fl: Array) -> void:
 	for sg in [-1, 1]:
 		box(terrain, Vector3(1, 0.36, 0.04), p + Vector3(0, -0.2, sg * 0.48), c)
 		box(terrain, Vector3(0.04, 0.36, 1), p + Vector3(sg * 0.48, -0.2, 0), c)
-	box(terrain, Vector3(0.9, 0.02, 0.9), p + Vector3(0, -0.39, 0), Color("#020204"))
+	box(terrain, Vector3(0.9, 0.02, 0.9), p + Vector3(0, -0.39, 0), Color("#070409"))
 
 func lava_v2(p: Vector3, x: int, y: int) -> void:
 	# 용암: 한 칸 낮게 깔린 밝은 용암 + 떠다니는 검은 굳은 판 + 판 사이 빛줄기 + 불똥
-	box(terrain, Vector3(1, 0.1, 1), p + Vector3(0, -0.15, 0), Color("#d4501a"), true)
+	box(terrain, Vector3(1, 0.1, 1), p + Vector3(0, -0.15, 0), Color("#de442c"), true)
 	var hsh := absi((x * 73856093) ^ (y * 19349663))
 	# 굳은 현무암 조각: 육각 기둥 모양, 칸마다 자리·크기 다르게
-	var crust := Color("#3a2620")
+	var crust := Color("#422a13")
 	var spots := [Vector3(-0.24, 0, -0.22), Vector3(0.22, 0, 0.2), Vector3(0.26, 0, -0.24), Vector3(-0.2, 0, 0.26)]
 	for i in spots.size():
 		if (hsh >> (i * 2)) % 3 == 0:
@@ -553,12 +553,12 @@ func lava_v2(p: Vector3, x: int, y: int) -> void:
 		hx.rotation.y = float(i) * 0.5
 		hx.material_override = block_mat(crust)
 		terrain.add_child(hx)
-	var s := box(terrain, Vector3(0.3, 0.02, 0.06), p + Vector3(0, -0.085, 0), Color("#ffd23f"), true)
+	var s := box(terrain, Vector3(0.3, 0.02, 0.06), p + Vector3(0, -0.085, 0), Color("#facb42"), true)
 	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	liquid_strips.append([s, x + 0.5, (x * 0.37 + y * 0.21), true])
 	for j in 2:
 		var fb := box(terrain, Vector3(0.07, 0.07, 0.07), Vector3.ZERO, Color.WHITE, true)
-		fb.material_override = _fx_mat(Color("#ffc23d"))
+		fb.material_override = _fx_mat(Color("#f5c542"))
 		fb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		lava_bits.append([fb, fposmod(x * 0.61 + y * 0.37 + j * 0.5, 1.0), p + Vector3(-0.25 + j * 0.5, -0.05, 0.15 - j * 0.3)])
 	# 바닥과 닿는 가장자리: 붉게 달아오른 테두리
@@ -567,7 +567,7 @@ func lava_v2(p: Vector3, x: int, y: int) -> void:
 		var nx: int = x + dv.x
 		var ny: int = y + dv.y
 		if nx >= 0 and ny >= 0 and nx < W and ny < m.H and m.cells[ny * W + nx].t != "lava":
-			glow_box(terrain, Vector3(1.0 if dv.y != 0 else 0.06, 0.03, 1.0 if dv.x != 0 else 0.06), p + Vector3(dv.x * 0.47, -0.09, dv.y * 0.47), Color("#ff9a3c"))
+			glow_box(terrain, Vector3(1.0 if dv.y != 0 else 0.06, 0.03, 1.0 if dv.x != 0 else 0.06), p + Vector3(dv.x * 0.47, -0.09, dv.y * 0.47), Color("#ea8c2c"))
 #  물·용암 웅덩이 (사용자 요청 12-15: 연못·용암·나무 디자인 다시)
 #  칸을 한 단 파낸 웅덩이. 이웃도 같은 액체면 벽 없이 이어지고, 아닌 쪽에만 돌 테두리 벽
 #  표면은 24x24 도트 그림 3장을 번갈아 보여 일렁임 (물: 물결 줄 / 용암: 굳은 판 사이로 빛나는 금)
@@ -586,9 +586,9 @@ func liquid_cell(p: Vector3, x: int, y: int, t: String) -> void:
 		if not same.call(x + sides[i].x, y + sides[i].y):
 			mask |= 1 << i
 	# 바닥(깊은 곳)
-	box(terrain, Vector3(1, 0.1, 1), p + Vector3(0, -0.36, 0), Color("#120a08") if lv else Color("#0e1c2b"))
+	box(terrain, Vector3(1, 0.1, 1), p + Vector3(0, -0.36, 0), Color("#170d0e") if lv else Color("#201b23"))
 	# 테두리 벽: 물은 젖은 어두운 돌, 용암은 그을린 돌 (윗면은 판 바닥 높이)
-	var rim := Color("#3a2a28") if lv else Color("#3b4250")
+	var rim := Color("#422a13") if lv else Color("#3e3541")
 	for i in 4:
 		if mask & (1 << i):
 			var d: Vector2i = sides[i]
@@ -605,7 +605,7 @@ func liquid_cell(p: Vector3, x: int, y: int, t: String) -> void:
 	if lv:
 		for j in 2:
 			var fb := box(terrain, Vector3(0.07, 0.07, 0.07), Vector3.ZERO, Color.WHITE, true)
-			fb.material_override = _fx_mat(Color("#ffc23d"))
+			fb.material_override = _fx_mat(Color("#f5c542"))
 			fb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			lava_bits.append([fb, fposmod(x * 0.61 + y * 0.37 + j * 0.5, 1.0), p + Vector3(-0.25 + j * 0.5, -0.06, 0.15 - j * 0.3)])
 	if t == "lily":
@@ -613,17 +613,17 @@ func liquid_cell(p: Vector3, x: int, y: int, t: String) -> void:
 
 # ----- 버튼과 문 (12-15 다시) -----
 # 둘을 잇는 표시 = 푸른 룬 빛. 버튼이 눌리면 룬이 금빛으로 바뀌고 문이 바닥으로 가라앉음
-const RUNE_OFF := Color("#6fb6ff")
-const RUNE_ON := Color("#ffd866")
+const RUNE_OFF := Color("#86aecd")
+const RUNE_ON := Color("#facb42")
 
 # 문: 쇠띠 두른 두꺼운 나무 덩어리. 위에서 보면 쇠 뚜껑에 큰 열쇠 구멍(버튼과 같은 무늬) → 둘이 짝인 게 한눈에
 func make_door(p: Vector3, _x: int, _y: int) -> void:
 	var dn := Node3D.new()
 	dn.position = p
 	terrain.add_child(dn)
-	var wood := Color("#4f3423")
-	var plank := Color("#3a2618")
-	var iron := Color("#2b2d36")
+	var wood := Color("#5d3723")
+	var plank := Color("#422a13")
+	var iron := Color("#2b252f")
 	var body := box(dn, Vector3(0.88, 0.86, 0.88), Vector3(0, 0.43, 0), wood)
 	body.material_override = block_mat(wood)
 	# 널빤지 틈 (네 면)
@@ -637,12 +637,12 @@ func make_door(p: Vector3, _x: int, _y: int) -> void:
 		bd.material_override = block_mat(iron)
 		for k in [-0.33, 0.33]:
 			for sd in [-1, 1]:
-				box(dn, Vector3(0.05, 0.05, 0.02), Vector3(k, by, sd * 0.465), Color("#7a7e8c"))
-				box(dn, Vector3(0.02, 0.05, 0.05), Vector3(sd * 0.465, by, k), Color("#7a7e8c"))
+				box(dn, Vector3(0.05, 0.05, 0.02), Vector3(k, by, sd * 0.465), Color("#817783"))
+				box(dn, Vector3(0.02, 0.05, 0.05), Vector3(sd * 0.465, by, k), Color("#817783"))
 	# 쇠 뚜껑 + 열쇠 구멍
 	var cap := box(dn, Vector3(0.92, 0.06, 0.92), Vector3(0, 0.89, 0), iron)
 	cap.material_override = block_mat(iron)
-	box(dn, Vector3(0.56, 0.02, 0.56), Vector3(0, 0.925, 0), Color("#1c1d24"))
+	box(dn, Vector3(0.56, 0.02, 0.56), Vector3(0, 0.925, 0), Color("#201b23"))
 	keyhole(dn, Vector3(0, 0.94, 0), 1.4)
 	# 앞뒤 자물쇠판 + 작은 룬
 	for sd in [-1, 1]:
@@ -661,9 +661,9 @@ func make_rock(p: Vector3, x: int, y: int) -> void:
 	rk.position = p
 	rk.rotation.y = float(h % 7 - 3) * 0.12
 	terrain.add_child(rk)
-	var c1 := Color("#6b6873")
-	var c2 := Color("#7d7985")
-	var c3 := Color("#5a5761")
+	var c1 := Color("#6d6271")
+	var c2 := Color("#817783")
+	var c3 := Color("#5c5560")
 	var f := 1.0 if h % 2 == 0 else -1.0
 	var parts := [
 		[Vector3(0.78, 0.34, 0.7), Vector3(0, 0.17, 0.02), c1, 0.0],
@@ -675,12 +675,12 @@ func make_rock(p: Vector3, x: int, y: int) -> void:
 		b.rotation.y = pr[3]
 		b.material_override = block_mat(pr[2])
 	# 금 간 줄 (앞면)
-	var crack := Color("#2e2c33")
+	var crack := Color("#2b252f")
 	box(rk, Vector3(0.025, 0.2, 0.01), Vector3(0.12 * f, 0.18, 0.375), crack)
 	box(rk, Vector3(0.1, 0.025, 0.01), Vector3(0.07 * f, 0.1, 0.375), crack)
 	# 아래쪽 이끼
-	box(rk, Vector3(0.3, 0.06, 0.02), Vector3(-0.18 * f, 0.03, 0.38), Color("#4d5a34"))
-	box(rk, Vector3(0.02, 0.06, 0.24), Vector3(0.4 * f, 0.03, 0.12), Color("#4d5a34"))
+	box(rk, Vector3(0.3, 0.06, 0.02), Vector3(-0.18 * f, 0.03, 0.38), Color("#5c5560"))
+	box(rk, Vector3(0.02, 0.06, 0.24), Vector3(0.4 * f, 0.03, 0.12), Color("#5c5560"))
 
 # 전선 (12-15 다시): 바닥에 판 홈 + 검은 피복 굵은 줄 + 위에 구리 심, 칸 경계엔 쇠 고정쇠,
 # 칸 가운데엔 낮은 놋쇠 이음판(번개 무늬). 말·도미노가 올라서도 되게 낮게(0.06 이하)
@@ -694,18 +694,18 @@ func make_wire(p: Vector3, x: int, y: int) -> void:
 		n += 1
 		var hz: bool = dv.x != 0
 		var a := Vector3(0.5 if hz else 0.2, 0.004, 0.5 if not hz else 0.2)
-		box(terrain, a, p + Vector3(dv.x * 0.25, 0.002, dv.y * 0.25), Color("#1b1a20"))   # 바닥 홈
-		var cb := box(terrain, Vector3(0.5 if hz else 0.12, 0.04, 0.5 if not hz else 0.12), p + Vector3(dv.x * 0.25, 0.02, dv.y * 0.25), Color("#2b2a31"))
-		cb.material_override = block_mat(Color("#2b2a31"))
-		box(terrain, Vector3(0.5 if hz else 0.04, 0.008, 0.5 if not hz else 0.04), p + Vector3(dv.x * 0.25, 0.044, dv.y * 0.25), Color("#d08a3a"))
-		var cl := box(terrain, Vector3(0.05 if hz else 0.18, 0.055, 0.18 if hz else 0.05), p + Vector3(dv.x * 0.42, 0.027, dv.y * 0.42), Color("#5b5f6c"))
-		cl.material_override = block_mat(Color("#5b5f6c"))
+		box(terrain, a, p + Vector3(dv.x * 0.25, 0.002, dv.y * 0.25), Color("#201b23"))   # 바닥 홈
+		var cb := box(terrain, Vector3(0.5 if hz else 0.12, 0.04, 0.5 if not hz else 0.12), p + Vector3(dv.x * 0.25, 0.02, dv.y * 0.25), Color("#2b252f"))
+		cb.material_override = block_mat(Color("#2b252f"))
+		box(terrain, Vector3(0.5 if hz else 0.04, 0.008, 0.5 if not hz else 0.04), p + Vector3(dv.x * 0.25, 0.044, dv.y * 0.25), Color("#ea8c2c"))
+		var cl := box(terrain, Vector3(0.05 if hz else 0.18, 0.055, 0.18 if hz else 0.05), p + Vector3(dv.x * 0.42, 0.027, dv.y * 0.42), Color("#5c5560"))
+		cl.material_override = block_mat(Color("#5c5560"))
 	# 이음판: 이어진 줄이 없거나 꺾이는 곳·끝에도 늘 있음
-	var pl := box(terrain, Vector3(0.3, 0.05, 0.3), p + Vector3(0, 0.025, 0), Color("#7a6228"))
-	pl.material_override = block_mat(Color("#7a6228"))
-	box(terrain, Vector3(0.22, 0.008, 0.22), p + Vector3(0, 0.053, 0), Color("#2a2418"))
+	var pl := box(terrain, Vector3(0.3, 0.05, 0.3), p + Vector3(0, 0.025, 0), Color("#a2642f"))
+	pl.material_override = block_mat(Color("#a2642f"))
+	box(terrain, Vector3(0.22, 0.008, 0.22), p + Vector3(0, 0.053, 0), Color("#2b252f"))
 	# 번개 무늬 (위에서 보는 ㄱ자 두 개)
-	var bolt := Color("#ffd23f")
+	var bolt := Color("#facb42")
 	box(terrain, Vector3(0.05, 0.006, 0.09), p + Vector3(0.03, 0.06, -0.045), bolt, true)
 	box(terrain, Vector3(0.1, 0.006, 0.04), p + Vector3(0.0, 0.06, 0.0), bolt, true)
 	box(terrain, Vector3(0.05, 0.006, 0.09), p + Vector3(-0.03, 0.06, 0.045), bolt, true)
@@ -718,22 +718,22 @@ func keyhole(parent: Node3D, at: Vector3, sc: float) -> void:
 
 # 버튼: 어두운 돌 받침(네모) + 청동 테 + 둥근 누름돌, 누름돌 위에 열쇠 구멍
 func make_switch(p: Vector3) -> void:
-	var base := box(terrain, Vector3(0.78, 0.04, 0.78), p + Vector3(0, 0.02, 0), Color("#2a2a34"))
-	base.material_override = block_mat(Color("#2a2a34"))
-	var ring := disc(terrain, 0.3, 0.05, p + Vector3(0, 0.045, 0), Color("#8a6428"))
-	ring.material_override = block_mat(Color("#8a6428"))
+	var base := box(terrain, Vector3(0.78, 0.04, 0.78), p + Vector3(0, 0.02, 0), Color("#2b252f"))
+	base.material_override = block_mat(Color("#2b252f"))
+	var ring := disc(terrain, 0.3, 0.05, p + Vector3(0, 0.045, 0), Color("#a2642f"))
+	ring.material_override = block_mat(Color("#a2642f"))
 	var cap := Node3D.new()
 	cap.position = p + Vector3(0, 0.075, 0)
 	terrain.add_child(cap)
-	var top := disc(cap, 0.23, 0.1, Vector3.ZERO, Color("#6c6d78"))
-	top.material_override = block_mat(Color("#6c6d78"))
+	var top := disc(cap, 0.23, 0.1, Vector3.ZERO, Color("#6d6271"))
+	top.material_override = block_mat(Color("#6d6271"))
 	keyhole(cap, Vector3(0, 0.055, 0), 1.05)
 	sw_nodes.append([cap, cap.position.y])
 
 # 시작 칸(밀기 칸): 바닥보다 살짝 솟은 어두운 돌판 + 금 테두리·모서리 징 + 가운데 금빛 문양(네 방향 화살촉)
 func start_plate(p: Vector3) -> void:
-	var rim := box(terrain, Vector3(0.9, 0.03, 0.9), p + Vector3(0, 0.015, 0), Color("#7a5a1e"))
-	rim.material_override = block_mat(Color("#7a5a1e"))
+	var rim := box(terrain, Vector3(0.9, 0.03, 0.9), p + Vector3(0, 0.015, 0), Color("#6c473e"))
+	rim.material_override = block_mat(Color("#6c473e"))
 	var top := floor_plane(terrain, Vector2(0.9, 0.9), p + Vector3(0, 0.032, 0), start_mat(0))
 	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	start_surf.append(top)
@@ -753,12 +753,12 @@ func start_mat(frame: int) -> StandardMaterial3D:
 func start_tex(frame: int) -> ImageTexture:
 	var n := 22
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var g_hi := Color("#ffe07a")
-	var g := Color("#e0a93a")
-	var g_lo := Color("#9a6a1c")
-	var slate := Color("#2a2a36")
-	var slate2 := Color("#33333f")
-	var glow: Array = [Color("#c8902c"), Color("#e8b440"), Color("#ffd866"), Color("#e8b440")]
+	var g_hi := Color("#fff0a0")
+	var g := Color("#e2a940")
+	var g_lo := Color("#a2642f")
+	var slate := Color("#2b252f")
+	var slate2 := Color("#3e3541")
+	var glow: Array = [Color("#ea8c2c"), Color("#e2a940"), Color("#facb42"), Color("#e2a940")]
 	var gc: Color = glow[frame]
 	img.fill(slate)
 	for y in n:
@@ -769,7 +769,7 @@ func start_tex(frame: int) -> ImageTexture:
 			elif d == 1:
 				img.set_pixel(x, y, g_hi if (x == 1 or y == 1) else g)
 			elif d == 2:
-				img.set_pixel(x, y, Color("#18181f"))   # 테두리 안쪽 그늘
+				img.set_pixel(x, y, Color("#201b23"))   # 테두리 안쪽 그늘
 			elif (x * 7 + y * 3) % 11 == 0:
 				img.set_pixel(x, y, slate2)              # 돌 결
 	# 모서리 징
@@ -786,7 +786,7 @@ func start_tex(frame: int) -> ImageTexture:
 			if md <= 2.0:
 				img.set_pixel(x, y, g_hi if md <= 1.0 else gc)
 			elif md <= 3.0:
-				img.set_pixel(x, y, Color("#18181f"))
+				img.set_pixel(x, y, Color("#201b23"))
 			# 화살촉: 중심에서 5~7칸 떨어진 곳에 바깥을 향한 ㅅ자
 			var a := maxf(dx, dy)
 			var b := minf(dx, dy)
@@ -833,11 +833,11 @@ static func _edge_d(x: int, y: int, mask: int, n: int) -> int:
 func water_tex(mask: int, frame: int, v: int) -> ImageTexture:
 	var n := 24
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var deep := Color("#245f92")
-	var mid := Color("#2f78b4")
-	var lite := Color("#5aa6dc")
-	var foam := Color("#c4ecff")
-	var dark := Color("#183f66")
+	var deep := Color("#5c5560")
+	var mid := Color("#3c8cd9")
+	var lite := Color("#3aa0ff")
+	var foam := Color("#9fe0ff")
+	var dark := Color("#3e3541")
 	img.fill(mid)
 	# 물결 줄: 줄마다 길이·자리 다르게, 장면마다 2점씩 옆으로 흘러감
 	var rows := [[4, 4, 3], [12, 3, 15], [19, 4, 8]]
@@ -864,11 +864,11 @@ func water_tex(mask: int, frame: int, v: int) -> ImageTexture:
 func lava_tex(mask: int, frame: int, v: int) -> ImageTexture:
 	var n := 24
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var crust := Color("#2e1c18")
-	var crust2 := Color("#43271f")
-	var molten := Color("#d2460e")
-	var hot := Color("#ff8a1c")
-	var white := Color("#ffd35a")
+	var crust := Color("#301a0b")
+	var crust2 := Color("#422a13")
+	var molten := Color("#de442c")
+	var hot := Color("#ea8c2c")
+	var white := Color("#facb42")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4021 + v * 97
 	var seeds := []
@@ -925,15 +925,15 @@ func lily_tex(rot: int) -> ImageTexture:
 			var ang := atan2(y - c0.y, x - c0.x)
 			if ang > -0.35 and ang < 0.25 and d > 1.5:
 				continue   # 갈라진 틈
-			var c := Color("#4f8a3c")
+			var c := Color("#817783")
 			if d > 8.4:
-				c = Color("#1f3a1c")
+				c = Color("#2b252f")
 			elif d > 7.2:
-				c = Color("#3a6a2e")
+				c = Color("#5c5560")
 			elif (x - y) % 7 == 0 and d > 2:
-				c = Color("#3d7030")   # 잎맥
+				c = Color("#5c5560")   # 잎맥
 			elif x < c0.x - 3 and y < c0.y - 3 and d > 4 and d < 6:
-				c = Color("#6fae52")   # 빛 받는 곳
+				c = Color("#a49b98")   # 빛 받는 곳
 			img.set_pixel(x, y, c)
 	for i in rot:
 		img.rotate_90(CLOCKWISE)
@@ -957,18 +957,18 @@ func puddle_tex(v: int) -> ImageTexture:
 	for y in n:
 		for x in n:
 			if inside.call(x, y, 0.0):
-				var c := Color("#2b5677")
+				var c := Color("#5c5560")
 				if not inside.call(x, y - 1, 0.0) or not inside.call(x - 1, y, 0.0):
-					c = Color("#1a3550")   # 위·왼쪽 가장자리 그늘
+					c = Color("#2b252f")   # 위·왼쪽 가장자리 그늘
 				img.set_pixel(x, y, c)
 			elif inside.call(x, y, 1.3):
-				img.set_pixel(x, y, Color("#342a2d"))   # 젖어서 어두운 돌 테두리
+				img.set_pixel(x, y, Color("#2b252f"))   # 젖어서 어두운 돌 테두리
 	# 반짝임: 짧은 가로줄 두 개
 	var b0: Vector2 = blobs[0][0]
 	for k in 4:
-		img.set_pixel(int(b0.x) - 2 + k, int(b0.y) - 2, Color("#9fd3f2") if k > 0 else Color("#e6f6ff"))
+		img.set_pixel(int(b0.x) - 2 + k, int(b0.y) - 2, Color("#9fe0ff") if k > 0 else Color("#faf0ce"))
 	for k in 2:
-		img.set_pixel(int(b0.x) + 2 + k, int(b0.y) + 2, Color("#5f9cc6"))
+		img.set_pixel(int(b0.x) + 2 + k, int(b0.y) + 2, Color("#3c8cd9"))
 	return ImageTexture.create_from_image(img)
 
 # ----- 도미노 하나 만들기 -----
@@ -1020,7 +1020,7 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 		dots = [Vector2(-0.1, 0.7), Vector2(0.1, 0.7), Vector2(0, 0.4)]
 	else:
 		dots = [Vector2(0, 0.55)]
-	var dc := Color("#1b1d26")
+	var dc := Color("#201b23")
 	dc.a = ghost_alpha
 	for side in [-1, 1]:
 		for dpt in dots:
@@ -1176,7 +1176,7 @@ func add_skin4(tilt: Node3D, tier: int, el: String, T: float, h: float, Wd: floa
 	if tier < 2:
 		return
 	# 최종: 둘레에 움직이는 속성 조각 (불똥이 피어오름 / 물방울이 감돎 / 번개 불꽃이 튐 / 금빛 반짝임)
-	var cols: Array = {fire = SK_FIRE, water = SK_WATER, elec = [Color("#2a2a9a"), Color("#5a6aff"), Color("#a8c8ff"), Color("#ffffff")]}.get(el, [Color("#8a6a2a"), Color("#c9963a"), Color("#f2d27a"), Color("#fff4c4")])
+	var cols: Array = {fire = SK_FIRE, water = SK_WATER, elec = [Color("#3e3541"), Color("#3c8cd9"), Color("#9fe0ff"), Color("#faf0ce")]}.get(el, [Color("#a2642f"), Color("#e2a940"), Color("#e5cfa1"), Color("#faf0ce")])
 	for k in 8:
 		var pb := glow_box(tilt, Vector3(0.06, 0.06, 0.06), Vector3.ZERO, cols[2 + k % 2])
 		var ph := float(k) / 8.0
@@ -1205,9 +1205,9 @@ func debris(pos: Vector3, body: Color, el: String, tier: int) -> void:
 	var parts := []   # [색, 크기, 개수, 속도, 위로, 빛남]
 	parts.append([body, 0.07, 3 + tier * 2, 1.2, 1.4, false])
 	if tier >= 1:
-		parts.append([Color("#f2d27a"), 0.045, 4 + tier * 2, 1.8, 1.8, true])
+		parts.append([Color("#e5cfa1"), 0.045, 4 + tier * 2, 1.8, 1.8, true])
 	if tier >= 2:
-		var ec: Array = {fire = [Color("#ff9a2a"), Color("#fff0a0")], water = [Color("#6cc8ff"), Color("#e8f8ff")], elec = [Color("#a8c8ff"), Color("#ffffff")]}.get(el, [Color("#fff0a0"), Color("#ffffff")])
+		var ec: Array = {fire = [Color("#ea8c2c"), Color("#fff0a0")], water = [Color("#86aecd"), Color("#faf0ce")], elec = [Color("#9fe0ff"), Color("#faf0ce")]}.get(el, [Color("#fff0a0"), Color("#faf0ce")])
 		parts.append([ec[0], 0.06, 10, 2.4, 2.2, true])
 		parts.append([ec[1], 0.04, 6, 3.0, 2.6, true])
 		# 번쩍 고리: 납작한 빛 판이 커지며 사라짐
@@ -1236,9 +1236,9 @@ func debris(pos: Vector3, body: Color, el: String, tier: int) -> void:
 
 # ----- 시안 2: 속성 장식 꾸밈. 단계 1 = 머리 장식, 2 = 양옆 날개, 3 = 둘레에 움직이는 효과 -----
 #  불 = 불꽃 볏·불꽃 날개·피어오르는 불똥 / 물 = 물방울 볏·물결 지느러미·감도는 물방울 / 전기 = 번개 볏·번개 가지·튀는 불꽃
-const SK_FIRE := [Color("#d8381c"), Color("#ff7a1f"), Color("#ffc23d"), Color("#fff3a8")]
-const SK_WATER := [Color("#1f5fa8"), Color("#3a8fe0"), Color("#7cc8ff"), Color("#e0f6ff")]
-const SK_ELEC := [Color("#c99a12"), Color("#ffd23f"), Color("#fff08a"), Color("#ffffff")]
+const SK_FIRE := [Color("#de442c"), Color("#ff6b3d"), Color("#f5c542"), Color("#fff0a0")]
+const SK_WATER := [Color("#3c8cd9"), Color("#3c8cd9"), Color("#86aecd"), Color("#faf0ce")]
+const SK_ELEC := [Color("#ea8c2c"), Color("#facb42"), Color("#fff0a0"), Color("#faf0ce")]
 
 # 도트 그림(글자 줄)을 y-z 판에 작은 빛 상자로 세움. 글자 0~3 = 색 단계, . = 빈칸. 맨 아래 줄이 at 높이
 func pix_art(parent: Node3D, rows: Array, cols: Array, at: Vector3, px: float, flip := false) -> Node3D:
@@ -1323,7 +1323,7 @@ func add_skin2(tilt: Node3D, tier: int, el: String, T: float, h: float, Wd: floa
 
 # ----- 시안: 도미노 꾸밈(스킨). 몸 색(속성)은 그대로, 단계가 오를수록 테두리·무늬·빛이 더해짐 -----
 #  1 청동 테두리  2 은 테두리 + 모서리 징  3 금 테두리 + 안쪽 속성 빛줄  4 전설: 금 + 빛줄 + 위 보석 + 둘레 빛
-const SKIN_TRIM := [Color.WHITE, Color("#b0723a"), Color("#c9ced8"), Color("#ffd23f"), Color("#ffe58a")]
+const SKIN_TRIM := [Color.WHITE, Color("#ba7124"), Color("#a8dbc6"), Color("#facb42"), Color("#fff0a0")]
 func add_skin(tilt: Node3D, tier: int, T: float, h: float, Wd: float, col: Color) -> void:
 	var tc: Color = SKIN_TRIM[tier]
 	var bw := 0.07   # 테두리 굵기
@@ -1351,7 +1351,7 @@ func add_skin(tilt: Node3D, tier: int, T: float, h: float, Wd: float, col: Color
 	sbox(tilt, Vector3(T + 0.01, 0.02, Wd + 0.01), Vector3(-T / 2, h + 0.005, 0), tc)
 	if tier >= 4:
 		# 위 보석 + 몸 둘레 은은한 빛 (반투명 껍질)
-		sbox(tilt, Vector3(0.14, 0.1, 0.2), Vector3(-T / 2, h + 0.06, 0), Color("#ffe58a"))
+		sbox(tilt, Vector3(0.14, 0.1, 0.2), Vector3(-T / 2, h + 0.06, 0), Color("#fff0a0"))
 		glow_box(tilt, Vector3(0.1, 0.1, 0.12), Vector3(-T / 2, h + 0.09, 0), col.lightened(0.4))
 		var aura := box(tilt, Vector3(T + 0.08, h + 0.08, Wd + 0.08), Vector3(-T / 2, h / 2, 0), Color(col.lightened(0.5), 0.12), true)
 		aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1481,7 +1481,7 @@ func build_dynamic() -> void:
 		sp.radial_segments = 12
 		sp.rings = 6
 		mi.mesh = sp
-		mi.material_override = mat(Color("#7fd0f5"))
+		mi.material_override = mat(Color("#9fe0ff"))
 		dyn.add_child(mi)
 		ball_nodes.append(mi)
 		add_outline(mi)
@@ -1565,7 +1565,7 @@ func _fx_mat(c: Color) -> StandardMaterial3D:
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return mt
 
-const FIRE_COLS := [Color("#fff3a8"), Color("#ffc23d"), Color("#ff7a1f"), Color("#d8381c"), Color("#5a2418")]
+const FIRE_COLS := [Color("#fff0a0"), Color("#f5c542"), Color("#ff6b3d"), Color("#de442c"), Color("#422a13")]
 
 func _update_el_fx(at: float, animating: bool, now: float) -> void:
 	for tn in trail_nodes:
@@ -1643,7 +1643,7 @@ func _update_el_fx(at: float, animating: bool, now: float) -> void:
 					var jz := cos(step * 39.425 + j * 11.13 + bolt * 2.3 + sd) * 0.26
 					b.position = Vector3(jx + (bolt - 0.5) * 0.36, hgt, jz)
 					b.scale = Vector3(1.4, 2.2, 1.4)
-					(b.material_override as StandardMaterial3D).albedo_color = Color("#fffbe0") if j % 2 == 0 else Color("#ffd23f")
+					(b.material_override as StandardMaterial3D).albedo_color = Color("#faf0ce") if j % 2 == 0 else Color("#facb42")
 	# 탄 장작: 불이 닿은 뒤 0.8박자에 걸쳐 숯으로 바뀌고 잉걸불이 깜빡임
 	for k in wood_nodes:
 		var wn: Dictionary = wood_nodes[k]
@@ -1656,13 +1656,13 @@ func _update_el_fx(at: float, animating: bool, now: float) -> void:
 		for pr in wn.parts:
 			var mi: MeshInstance3D = pr[0]
 			var c0: Color = pr[1]
-			var cb: Color = c0.lerp(Color("#2a201b") if pr[2] else Color("#5a2a14"), roundf(b * 8.0) / 8.0)
+			var cb: Color = c0.lerp(Color("#201b23") if pr[2] else Color("#5d3723"), roundf(b * 8.0) / 8.0)
 			mi.material_override = block_mat(cb) if pr[2] else mat(cb)
 		for e in wn.embers:
 			e.visible = b > 0.5
 			if e.visible:
 				var fl := 0.5 + 0.5 * sin(now * 9.0 + e.position.x * 31.0)
-				(e.material_override as StandardMaterial3D).albedo_color = Color("#ff5a1f").lerp(Color("#ffc23d"), fl)
+				(e.material_override as StandardMaterial3D).albedo_color = Color("#ff6b3d").lerp(Color("#f5c542"), fl)
 	# 용암 칸: 늘 불똥이 튀어 오름
 	for lb in lava_bits:
 		var ph := fposmod(now * 0.9 + lb[1], 1.0)
@@ -1681,9 +1681,9 @@ func make_woodpile(parent: Node3D, p: Vector3, k: Vector2i) -> void:
 	parent.add_child(pile)
 	var parts := []
 	var embers := []
-	var barks := [Color("#5a3a20"), Color("#6a4428"), Color("#4c301a")]
-	var ring := Color("#c49255")
-	var ring2 := Color("#9a6a3a")
+	var barks := [Color("#5d3723"), Color("#6c473e"), Color("#422a13")]
+	var ring := Color("#e2a940")
+	var ring2 := Color("#a2642f")
 	var r := 0.13
 	var logs := [[-0.27, 0], [0.0, 0], [0.27, 0], [-0.135, 1], [0.135, 1]]
 	var len_ := 0.62
@@ -1721,7 +1721,7 @@ func make_woodpile(parent: Node3D, p: Vector3, k: Vector2i) -> void:
 			var core := box(pile, Vector3(0.016, 0.1, 0.1), Vector3(hx + sx * 0.002, yy, L[0]), ring2)
 			parts.append([core, ring2, false])
 			var em := box(pile, Vector3(0.02, 0.05, 0.05), Vector3(hx + sx * 0.006, yy + 0.02, L[0] - 0.02), Color.WHITE, true)
-			em.material_override = _fx_mat(Color("#ff5a1f"))
+			em.material_override = _fx_mat(Color("#ff6b3d"))
 			em.visible = false
 			embers.append(em)
 	wood_nodes[k] = {parts = parts, embers = embers}

@@ -25,11 +25,11 @@ const HORSE := [[0.17, 0.14], [0.20, 0.40], [0.17, 0.62], [0.12, 0.80], [0.07, 0
 	[-0.05, 0.52], [-0.13, 0.36], [-0.17, 0.14]]
 
 const COL := {
-	slime = Color("#3e2c26"), flame = Color("#e8d6a8"), drop = Color("#86c0ea"), spark = Color("#4c3c7c"),
-	ice = Color("#b4def4"), shell = Color("#c8925a"), iron = Color("#7a5644"), boss = Color("#4a3426"),
+	slime = Color("#422a13"), flame = Color("#e5cfa1"), drop = Color("#86aecd"), spark = Color("#3e3541"),
+	ice = Color("#9fe0ff"), shell = Color("#e2a940"), iron = Color("#6c473e"), boss = Color("#5d3723"),
 }
-const GOLD := Color("#e6ae3a")
-const DARK := Color("#1c1416")
+const GOLD := Color("#e2a940")
+const DARK := Color("#18101d")
 
 static var _mats := {}
 static var _meshes := {}
@@ -163,45 +163,45 @@ static func build(type: String) -> Node3D:
 			_part(root, lathe(BASE + PAWN), c)
 			if type == "slime":
 				# 그을린 나무 틈으로 비치는 용암 금
-				_box(root, Vector3(0.03, 0.12, 0.03), Color("#ff7a1a"), Vector3(0.08, 0.30, 0.13), Vector3(0, 0, 0.4), true)
-				_box(root, Vector3(0.03, 0.08, 0.03), Color("#ffb020"), Vector3(-0.1, 0.62, 0.11), Vector3(0, 0, -0.5), true)
+				_box(root, Vector3(0.03, 0.12, 0.03), Color("#ff6b3d"), Vector3(0.08, 0.30, 0.13), Vector3(0, 0, 0.4), true)
+				_box(root, Vector3(0.03, 0.08, 0.03), Color("#e2a940"), Vector3(-0.1, 0.62, 0.11), Vector3(0, 0, -0.5), true)
 			elif type == "spark":
 				# 목둘레가 번쩍이는 전기 띠
-				_part(root, lathe([[0.205, 0.425], [0.205, 0.485]]), Color("#ffe14d"), Vector3.ZERO, Vector3.ZERO, true)
-				_box(root, Vector3(0.04, 0.14, 0.04), Color("#9ae8ff"), Vector3(0.12, 0.7, 0.12), Vector3(0, 0, 0.5), true)
-				_box(root, Vector3(0.04, 0.14, 0.04), Color("#9ae8ff"), Vector3(-0.12, 0.66, 0.1), Vector3(0, 0, -0.5), true)
+				_part(root, lathe([[0.205, 0.425], [0.205, 0.485]]), Color("#facb42"), Vector3.ZERO, Vector3.ZERO, true)
+				_box(root, Vector3(0.04, 0.14, 0.04), Color("#9fe0ff"), Vector3(0.12, 0.7, 0.12), Vector3(0, 0, 0.5), true)
+				_box(root, Vector3(0.04, 0.14, 0.04), Color("#9fe0ff"), Vector3(-0.12, 0.66, 0.1), Vector3(0, 0, -0.5), true)
 			else:
 				# 촛불: 심지 + 2단 불꽃, 몸에 흘러내린 촛농
 				_box(root, Vector3(0.03, 0.05, 0.03), DARK, Vector3(0, 0.83, 0))
-				_box(root, Vector3(0.11, 0.12, 0.11), Color("#ff6a1a"), Vector3(0, 0.91, 0), Vector3(0, 0.78, 0), true)
-				_box(root, Vector3(0.06, 0.08, 0.06), Color("#ffe066"), Vector3(0, 0.93, 0), Vector3(0, 0.78, 0), true)
+				_box(root, Vector3(0.11, 0.12, 0.11), Color("#ff6b3d"), Vector3(0, 0.91, 0), Vector3(0, 0.78, 0), true)
+				_box(root, Vector3(0.06, 0.08, 0.06), Color("#facb42"), Vector3(0, 0.93, 0), Vector3(0, 0.78, 0), true)
 				for k in 3:
 					var an := k * TAU / 3 + 0.3
-					_box(root, Vector3(0.05, 0.14, 0.05), Color("#fff4d8"), Vector3(sin(an) * 0.15, 0.66, cos(an) * 0.15))
+					_box(root, Vector3(0.05, 0.14, 0.05), Color("#faf0ce"), Vector3(sin(an) * 0.15, 0.66, cos(an) * 0.15))
 		"drop":
 			_part(root, lathe(BASE + BISHOP), c)
-			_part(root, lathe([[0.0, 1.0], [0.05, 1.01], [0.055, 1.05], [0.0, 1.09]]), Color("#e8f6ff"))
+			_part(root, lathe([[0.0, 1.0], [0.05, 1.01], [0.055, 1.05], [0.0, 1.09]]), Color("#faf0ce"))
 			# 모자의 비스듬한 홈 (비숍의 상징)
 			_box(root, Vector3(0.05, 0.035, 0.33), DARK, Vector3(0.03, 0.84, 0), Vector3(0.6, 0, 0))
 			# 속에 비친 물
-			_part(root, lathe([[0.0, 0.16], [0.12, 0.2], [0.09, 0.4], [0.0, 0.42]]), Color("#2a7ad8"))
+			_part(root, lathe([[0.0, 0.16], [0.12, 0.2], [0.09, 0.4], [0.0, 0.42]]), Color("#3c8cd9"))
 		"ice":
 			_part(root, lathe(BASE.slice(0, 3) + ROOK), c)
 			# 성벽 톱니 4개 (룩의 상징)
 			for k in 4:
 				var an := k * TAU / 4 + TAU / 8
-				_box(root, Vector3(0.15, 0.16, 0.15), Color("#e4f6ff"), Vector3(sin(an) * 0.18, 0.86, cos(an) * 0.18), Vector3(0, an, 0))
+				_box(root, Vector3(0.15, 0.16, 0.15), Color("#faf0ce"), Vector3(sin(an) * 0.18, 0.86, cos(an) * 0.18), Vector3(0, an, 0))
 			# 얼음 결정
 			for k in 3:
 				var an := k * TAU / 3
-				_box(root, Vector3(0.07, 0.24, 0.07), Color("#e4f6ff"), Vector3(sin(an) * 0.27, 0.12, cos(an) * 0.27), Vector3(0.4 * cos(an), 0, -0.4 * sin(an)))
+				_box(root, Vector3(0.07, 0.24, 0.07), Color("#faf0ce"), Vector3(sin(an) * 0.27, 0.12, cos(an) * 0.27), Vector3(0.4 * cos(an), 0, -0.4 * sin(an)))
 		"shell":
 			# 장기알 4개가 쌓인 탑 (8각 납작 알, 맨 위에 붉은 글자 자리)
 			for k in 4:
 				var y0 := k * 0.15
 				_part(root, lathe([[0.30, y0], [0.32, y0 + 0.03], [0.32, y0 + 0.10], [0.29, y0 + 0.13], [0.0, y0 + 0.13]]), c if k % 2 == 0 else c.darkened(0.12))
-			_box(root, Vector3(0.20, 0.02, 0.04), Color("#a01e1a"), Vector3(0, 0.59, 0), Vector3(0, 0.6, 0))
-			_box(root, Vector3(0.04, 0.02, 0.20), Color("#a01e1a"), Vector3(0, 0.59, 0), Vector3(0, 0.6, 0))
+			_box(root, Vector3(0.20, 0.02, 0.04), Color("#5d3723"), Vector3(0, 0.59, 0), Vector3(0, 0.6, 0))
+			_box(root, Vector3(0.04, 0.02, 0.20), Color("#5d3723"), Vector3(0, 0.59, 0), Vector3(0, 0.6, 0))
 		"iron":
 			_part(root, lathe(BASE + [[0.25, 0.14], [0.22, 0.20], [0.0, 0.20]]), c)
 			_part(root, extrude(HORSE, 0.12), c)
@@ -210,7 +210,7 @@ static func build(type: String) -> Node3D:
 				_box(root, Vector3(0.07, 0.07, 0.18), c.darkened(0.3), Vector3(0.16 - k * 0.025, 0.46 + k * 0.12, 0), Vector3(0, 0, -0.3))
 			# 빛나는 눈
 			for zs in [1, -1]:
-				_box(root, Vector3(0.05, 0.03, 0.01), Color("#ffcc33"), Vector3(-0.1, 0.78, zs * 0.125), Vector3.ZERO, true)
+				_box(root, Vector3(0.05, 0.03, 0.01), Color("#facb42"), Vector3(-0.1, 0.78, zs * 0.125), Vector3.ZERO, true)
 		"boss":
 			_part(root, lathe(BASE + KING_BODY), c)
 			_part(root, lathe(KING_CROWN), GOLD)
@@ -218,7 +218,7 @@ static func build(type: String) -> Node3D:
 			_box(root, Vector3(0.09, 0.26, 0.09), GOLD, Vector3(0, 1.16, 0))
 			_box(root, Vector3(0.22, 0.08, 0.09), GOLD, Vector3(0, 1.20, 0))
 			# 왕관 보석: 불·물·전기
-			var gems := [Color("#ff4a20"), Color("#2a96ff"), Color("#b060ff")]
+			var gems := [Color("#de442c"), Color("#3aa0ff"), Color("#a3827c")]
 			for k in 3:
 				var an := k * TAU / 3
 				_box(root, Vector3(0.07, 0.07, 0.04), gems[k], Vector3(sin(an) * 0.205, 0.95, cos(an) * 0.205), Vector3(0, an, 0), true)

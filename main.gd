@@ -960,8 +960,8 @@ func build_pause() -> void:
 	ic.draw.connect(func():
 		var c := (ic.size / 2).floor()
 		for dx in [-5, 1]:
-			ic.draw_rect(Rect2(c + Vector2(dx - 1, -6), Vector2(6, 12)), Color("#2a1a00"))
-			ic.draw_rect(Rect2(c + Vector2(dx, -5), Vector2(4, 10)), Color("#f6f1e7")))
+			ic.draw_rect(Rect2(c + Vector2(dx - 1, -6), Vector2(6, 12)), Color("#301a0b"))
+			ic.draw_rect(Rect2(c + Vector2(dx, -5), Vector2(4, 10)), Color("#faf0ce")))
 	pause_btn.add_child(ic)
 	pause_btn.anchor_left = 1.0
 	pause_btn.anchor_right = 1.0
@@ -981,7 +981,7 @@ func build_pause() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	cc.add_child(v)
-	var t := shadow_label("일시정지", Color("#ffd23f"))
+	var t := shadow_label("일시정지", Color("#facb42"))
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	mk_btn("▶ 계속", func(): set_paused(false), v).custom_minimum_size = Vector2(120, 24)
@@ -1100,15 +1100,15 @@ func run_over(won: bool) -> void:
 	rec.alignment = BoxContainer.ALIGNMENT_CENTER
 	rec.add_theme_constant_override("separation", 6)
 	v.add_child(rec)
-	var rl := shadow_label("STAGE %d" % reach, Color("#ffd23f"))
+	var rl := shadow_label("STAGE %d" % reach, Color("#facb42"))
 	rl.add_theme_font_size_override("font_size", 24)
 	rec.add_child(rl)
 	if news.has("stage"):
-		var nb := res_label("최고 기록!", Color("#ff8a2a"))
+		var nb := res_label("최고 기록!", Color("#ea8c2c"))
 		rec.add_child(nb)
 	var lp := floori((reach - 1) / 9.0)
 	var sl := (reach - 1) % 9 + 1
-	var sub := res_label("%d바퀴, 보스 %d번 처치" % [lp + 1, run.bosses], Color("#9c8b74"))
+	var sub := res_label("%d바퀴, 보스 %d번 처치" % [lp + 1, run.bosses], Color("#a3827c"))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(sub)
 	# 진행 막대: 이번 바퀴의 1~8판 + 보스, 지난 판 금색, 멈춘 판 빨강
@@ -1121,13 +1121,13 @@ func run_over(won: bool) -> void:
 		for i in n:
 			var on := i + 1 < sl
 			var cur := i + 1 == sl
-			var col := Color("#ffd23f") if on else (Color("#e8323c") if cur else Color("#3a3640"))
+			var col := Color("#facb42") if on else (Color("#e8323c") if cur else Color("#3e3541"))
 			var r := Rect2(x0 + i * (w + 2), 2, w if i < 8 else w + 6, 8)
-			bar.draw_rect(r.grow(1), Color("#17131a"))
+			bar.draw_rect(r.grow(1), Color("#18101d"))
 			bar.draw_rect(r, col))
 	v.add_child(bar)
 	var line := ColorRect.new()
-	line.color = Color("#6e4a2c")
+	line.color = Color("#6c473e")
 	line.custom_minimum_size = Vector2(0, 1)
 	v.add_child(line)
 	var rows := [
@@ -1145,7 +1145,7 @@ func run_over(won: bool) -> void:
 		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r.add_child(a)
 		if rw[3]:
-			var nw := res_label("최고 기록!", Color("#ff8a2a"))
+			var nw := res_label("최고 기록!", Color("#ea8c2c"))
 			nw.modulate.a = 0.0
 			r.add_child(nw)
 			var tw0 := nw.create_tween()
@@ -1170,7 +1170,7 @@ func run_over(won: bool) -> void:
 	bag.add_theme_constant_override("separation", 2)
 	bag.modulate.a = 0.0
 	v.add_child(bag)
-	var bl := res_label("가방 ", Color("#9c8b74"))
+	var bl := res_label("가방 ", Color("#a3827c"))
 	bag.add_child(bl)
 	for i in mini(hand.size(), 14):
 		var ic := TextureRect.new()
@@ -1179,7 +1179,7 @@ func run_over(won: bool) -> void:
 	bag.create_tween().tween_interval(t).finished.connect(func(): bag.modulate.a = 1.0)
 	t += 0.3
 	# 최고 기록 한 줄
-	var bst := res_label("최고: STAGE %d, 연쇄 %d, 보스 %d번" % [best.stage, best.chain, best.clears], Color("#9c8b74"))
+	var bst := res_label("최고: STAGE %d, 연쇄 %d, 보스 %d번" % [best.stage, best.chain, best.clears], Color("#a3827c"))
 	bst.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bst.modulate.a = 0.0
 	v.add_child(bst)
@@ -1198,7 +1198,7 @@ func run_over(won: bool) -> void:
 	for st in ["normal", "hover", "pressed"]:
 		b1.add_theme_stylebox_override(st, pix_box(GOLD))
 	for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
-		b1.add_theme_color_override(fc, Color("#2a1a00"))
+		b1.add_theme_color_override(fc, Color("#301a0b"))
 	var to_menu := func(): show_screen("menu")
 	var b2 := mk_btn("처음 화면", func():
 		final_box.queue_free()
@@ -1343,7 +1343,7 @@ func refresh_modes() -> void:
 		mode_rec.challenge[0].texture = icon_tex("flag")
 		var has_rec: bool = best.stage > 0
 		mode_rec.challenge[1].text = "최고 STAGE %d" % best.stage if has_rec else "기록 없음"
-		mode_rec.challenge[1].add_theme_color_override("font_color", Color("#ffd23f") if has_rec else Color("#9c8b74"))
+		mode_rec.challenge[1].add_theme_color_override("font_color", Color("#facb42") if has_rec else Color("#a3827c"))
 
 # 메인 화면 뒤에 보이는 판: 마지막 스테이지 맵에 정답 도미노를 세워 둔 모습
 func load_showcase() -> void:
@@ -1488,7 +1488,7 @@ func refresh_levels() -> void:
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(ic)
 		else:
-			var num := shadow_label(str(k + 1), (Color("#2a1a00") if m != 0 else Color("#f6f1e7")) if ok else Color("#5a5560"))
+			var num := shadow_label(str(k + 1), (Color("#301a0b") if m != 0 else Color("#faf0ce")) if ok else Color("#5c5560"))
 			num.add_theme_font_size_override("font_size", 24)
 			if m != 0:
 				num.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
@@ -1546,10 +1546,10 @@ func lv_place_token() -> void:
 func lv_draw() -> void:
 	var c := 22.0
 	var sz := lv_board.size
-	var tc: Color = THEME_COL.get(cur_theme, Color("#efe6d2"))
+	var tc: Color = THEME_COL.get(cur_theme, Color("#faf0ce"))
 	for y in ceili(sz.y / c):
 		for x in ceili(sz.x / c):
-			var col := Color("#2e2934") if (x + y) % 2 == 0 else Color("#26222b")
+			var col := Color("#2b252f") if (x + y) % 2 == 0 else Color("#2b252f")
 			col = col.lerp(tc, 0.16 if (x + y) % 2 == 0 else 0.10)
 			lv_board.draw_rect(Rect2(Vector2(x, y) * c, Vector2(c, c)).intersection(Rect2(Vector2.ZERO, sz)), col)
 	for k in range(1, lv_pos.size()):
@@ -1561,8 +1561,8 @@ func lv_draw() -> void:
 			var p := a.lerp(b, j / float(steps))
 			if p.distance_to(a) < LV_T / 2.0 + 3 or p.distance_to(b) < LV_T / 2.0 + 3:
 				continue
-			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color("#8a6f4a").lerp(tc, 0.35))
-			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 1)), Color("#c4a676").lerp(tc, 0.35))
+			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color("#a2642f").lerp(tc, 0.35))
+			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 1)), Color("#a49b98").lerp(tc, 0.35))
 	# 다음에 할 판: 칸 둘레에 금빛 테두리가 천천히 깜빡 (예전 내 말 표시 대신)
 	if lv_cur >= 0 and lv_cur < lv_pos.size():
 		var a2 := 0.35 + 0.35 * sin(clock / 300.0)
@@ -1609,7 +1609,7 @@ func lv_input(ev: InputEvent) -> void:
 		lv_drag.moved = true
 
 # 테마 고르기: 테마마다 카드 한 장 (모은 별, 잠김 표시)
-const THEME_COL := {tutorial = Color("#9fe0a0"), normal = Color("#efe6d2"), pond = Color("#3aa0ff"), elec = Color("#ffd23f"), lava = Color("#ff6b3d"), mix = Color("#c86bff")}
+const THEME_COL := {tutorial = Color("#a8dbc6"), normal = Color("#faf0ce"), pond = Color("#3aa0ff"), elec = Color("#facb42"), lava = Color("#ff6b3d"), mix = Color("#a3827c")}
 
 func refresh_themes() -> void:
 	for c in themes_row.get_children():
@@ -1624,7 +1624,7 @@ func refresh_themes() -> void:
 		for i in ls:
 			got += star_n(stars.get(i, 0))
 		var open := theme_open(th)
-		var col: Color = TCOL[th] if open else Color("#5a5d68")
+		var col: Color = TCOL[th] if open else Color("#5c5560")
 		var pc := PanelContainer.new()
 		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pc.add_theme_stylebox_override("panel", pix_box(WSLAB if open else WSLAB_D))
@@ -1648,7 +1648,7 @@ func refresh_themes() -> void:
 		v.add_child(ic)
 		# 튜토리얼은 이름이 길어 큰 글씨(24)에 안 들어감 → 위에 "튜토리얼", 크게 "기초"
 		var big: String = "기초" if th == "tutorial" else Rules.TNAME[th]
-		var lines := [["튜토리얼" if th == "tutorial" else "테마 %d" % k, Color("#9c8b74")], [big, col], [TDESC[th], INK if open else Color("#6e6874")]]
+		var lines := [["튜토리얼" if th == "tutorial" else "테마 %d" % k, Color("#a3827c")], [big, col], [TDESC[th], INK if open else Color("#6d6271")]]
 		if open:
 			lines.append(["★ %d/%d" % [got, ls.size() * 3], HEAD_GOLD])
 		for j in lines.size():
@@ -1660,7 +1660,7 @@ func refresh_themes() -> void:
 			if j == 1:
 				l.add_theme_font_override("font", font_big)
 				l.add_theme_font_size_override("font_size", 24)   # 글씨는 12·24(1점·2점)만
-				l.add_theme_color_override("font_shadow_color", Color("#1c1009"))
+				l.add_theme_color_override("font_shadow_color", Color("#170d0e"))
 				l.add_theme_constant_override("shadow_offset_x", 2)
 				l.add_theme_constant_override("shadow_offset_y", 2)
 			v.add_child(l)
@@ -2098,10 +2098,10 @@ func draw_title_fx() -> void:
 	var t := clock / 1000.0
 	# --- 3) 떠오르는 입자: 그림 속 모닥불·용암 / 전기 기둥 / 연못에서 [x범위, 시작 y, 오를 높이, 색들] ---
 	var src := [
-		[Vector2(350, 400), 140.0, 80.0, [Color("#ff7a2f"), Color("#ffb347"), Color("#ffe07a")]],   # 모닥불
-		[Vector2(400, 470), 175.0, 70.0, [Color("#ff5a1f"), Color("#ff9a3c"), Color("#ffd06a")]],   # 용암
-		[Vector2(165, 315), 115.0, 45.0, [Color("#ffe14d"), Color("#fff6a8"), Color("#9fe0ff")]],   # 전기 기둥 사이
-		[Vector2(8, 75), 185.0, 60.0, [Color("#7fd0f5"), Color("#bfeaff"), Color("#4fb6ff")]],      # 연못
+		[Vector2(350, 400), 140.0, 80.0, [Color("#ff6b3d"), Color("#f5c542"), Color("#fff0a0")]],   # 모닥불
+		[Vector2(400, 470), 175.0, 70.0, [Color("#ff6b3d"), Color("#ea8c2c"), Color("#facb42")]],   # 용암
+		[Vector2(165, 315), 115.0, 45.0, [Color("#facb42"), Color("#fff0a0"), Color("#9fe0ff")]],   # 전기 기둥 사이
+		[Vector2(8, 75), 185.0, 60.0, [Color("#9fe0ff"), Color("#9fe0ff"), Color("#3aa0ff")]],      # 연못
 	]
 	for si in src.size():
 		var sx: Vector2 = src[si][0]
@@ -2146,7 +2146,7 @@ func build_settings() -> void:
 	pc.add_child(v)
 	var head := HBoxContainer.new()
 	v.add_child(head)
-	var t := shadow_label("설정", Color("#ffd23f"))
+	var t := shadow_label("설정", Color("#facb42"))
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
 	icon_btn("close", func(): settings.visible = false, head)
@@ -2193,7 +2193,7 @@ func set_row(parent: Node, label: String) -> HBoxContainer:
 	var l := Label.new()
 	l.text = label
 	l.custom_minimum_size = Vector2(100, 0)
-	l.add_theme_color_override("font_color", Color("#e4cfa3"))
+	l.add_theme_color_override("font_color", Color("#e5cfa1"))
 	r.add_child(l)
 	return r
 
@@ -2212,7 +2212,7 @@ func refresh_settings() -> void:
 		for st in ["normal", "hover", "pressed"]:
 			b.add_theme_stylebox_override(st, pix_box(GOLD if on else WOOD))
 		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
-			b.add_theme_color_override(fc, Color("#2a1a00") if on else Color("#f6f1e7"))
+			b.add_theme_color_override(fc, Color("#301a0b") if on else Color("#faf0ce"))
 	for k in [["music", sfx.music_on], ["sound", not sfx.mute], ["vib", vib_on]]:
 		set_pill(set_btns[k[0]], k[1])
 
@@ -2285,7 +2285,7 @@ func refresh_skins() -> void:
 	pc.add_child(v)
 	var head := HBoxContainer.new()
 	v.add_child(head)
-	var t := shadow_label("도미노 꾸미기", Color("#ffd23f"))
+	var t := shadow_label("도미노 꾸미기", Color("#facb42"))
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
 	icon_btn("close", func(): skins_box.visible = false, head)
@@ -2304,7 +2304,7 @@ func refresh_skins() -> void:
 		for st in ["normal", "hover", "pressed"]:
 			b.add_theme_stylebox_override(st, pix_box(GOLD if on else WOOD))
 		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
-			b.add_theme_color_override(fc, Color("#2a1a00") if on else Color("#f6f1e7"))
+			b.add_theme_color_override(fc, Color("#301a0b") if on else Color("#faf0ce"))
 	# 단계 카드 3장
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -2319,8 +2319,8 @@ func refresh_skins() -> void:
 		card.custom_minimum_size = Vector2(130, 150)
 		# 고른 단계는 금색 테두리로만 표시 (바탕은 모두 같은 돌판)
 		var st_sel := StyleBoxFlat.new()
-		st_sel.bg_color = Color("#2c2732")
-		st_sel.border_color = Color("#ffd23f")
+		st_sel.bg_color = Color("#2b252f")
+		st_sel.border_color = Color("#facb42")
 		st_sel.set_border_width_all(2)
 		for stn in ["normal", "hover", "pressed"]:
 			card.add_theme_stylebox_override(stn, st_sel if eq else pix_box(PAPER2, Vector2(4, 4)))
@@ -2335,7 +2335,7 @@ func refresh_skins() -> void:
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(cv)
 		# 잠긴 단계는 이름도 가림 (신비감)
-		var nm := res_label(SKIN_NAMES[k][tier] if open else "? ? ?", Color("#ffd23f") if open else Color("#7d808c"))
+		var nm := res_label(SKIN_NAMES[k][tier] if open else "? ? ?", Color("#facb42") if open else Color("#817783"))
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cv.add_child(nm)
 		# 미리보기: 게임 속 도미노를 그대로 만들어 작은 3D 화면에서 천천히 돌려 보여 줌 (점 크기도 게임과 같음)
@@ -2368,8 +2368,8 @@ func refresh_skins() -> void:
 			var q := Label.new()
 			q.text = "?"
 			q.add_theme_font_size_override("font_size", 24)
-			q.add_theme_color_override("font_color", Color("#ffd23f"))
-			q.add_theme_color_override("font_outline_color", Color("#1a1410"))
+			q.add_theme_color_override("font_color", Color("#facb42"))
+			q.add_theme_color_override("font_outline_color", Color("#18101d"))
 			q.add_theme_constant_override("outline_size", 6)
 			q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -2379,7 +2379,7 @@ func refresh_skins() -> void:
 			var qt := q.create_tween().set_loops()
 			qt.tween_property(q, "modulate:a", 0.55, 1.1).set_trans(Tween.TRANS_SINE)
 			qt.tween_property(q, "modulate:a", 1.0, 1.1).set_trans(Tween.TRANS_SINE)
-		var st := res_label("장착 중" if eq else ("잠김" if not open else "누르면 장착"), Color("#ffd23f") if eq else (Color("#ff6b5a") if not open else INK))
+		var st := res_label("장착 중" if eq else ("잠김" if not open else "누르면 장착"), Color("#facb42") if eq else (Color("#ff6b3d") if not open else INK))
 		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cv.add_child(st)
 		card.pressed.connect(func():
@@ -2404,7 +2404,7 @@ func guide_tab(i: int) -> void:
 		for st in ["normal", "hover", "pressed"]:
 			guide_tabs[k].add_theme_stylebox_override(st, pix_box(GOLD if k == i else WOOD))
 		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
-			guide_tabs[k].add_theme_color_override(fc, Color("#2a1a00") if k == i else Color("#f6f1e7"))
+			guide_tabs[k].add_theme_color_override(fc, Color("#301a0b") if k == i else Color("#faf0ce"))
 
 func build_guide() -> void:
 	guide = dim_layer()
@@ -2439,24 +2439,24 @@ func build_guide() -> void:
 		["fire", "불 = 번짐", Rules.EL.fire.c, "장작 타고 번짐, 옆 말도 태움"],
 		["water", "물 = 밀기", Rules.EL.water.c, "맞은 말 1칸 밀림, 지나간 칸 젖음"],
 		["elec", "전기 = 한 번에", Rules.EL.elec.c, "전선·젖은 길 전체에 번개"],
-		["plain", "무속성 = 전달", Color("#f6f1e7"), "앞 도미노 속성 그대로 전달, 장면: 불 → 무속성 → 얼음돌이(불 약점) 처치"],
+		["plain", "무속성 = 전달", Color("#faf0ce"), "앞 도미노 속성 그대로 전달, 장면: 불 → 무속성 → 얼음돌이(불 약점) 처치"],
 	])
 	p2.add_child(guide_text("[color=#f5c542]속성 섞임[/color]"))
 	clip_view(p2, [
-		["steam", "불 + 물 = 증기", Color("#c8c2b6"), "불과 물이 만나면 속성 사라짐, 장면: 불 면역 불씨도 보통 피해로 처치"],
+		["steam", "불 + 물 = 증기", Color("#e5cfa1"), "불과 물이 만나면 속성 사라짐, 장면: 불 면역 불씨도 보통 피해로 처치"],
 		["shock", "물 → 전기 = 감전", Rules.EL.elec.c, "물 연쇄가 전기 도미노 치면 젖은 길 전체 + 바로 옆 말 감전"],
 	])
 	p2.add_child(guide_text("[color=#f5c542]약점과 면역[/color]"))
 	clip_view(p2, [
-		["weak", "약점 2, 면역 0", Color("#ff6b6b"), "약점 속성에 맞으면 피해 2, 면역 속성은 피해 0\n장면 위: 얼음돌이(불 약점) 한 번에 처치\n장면 아래: 불씨(불 면역) 버팀\n말마다 약점·면역은 '적' 탭"],
+		["weak", "약점 2, 면역 0", Color("#ff6b3d"), "약점 속성에 맞으면 피해 2, 면역 속성은 피해 0\n장면 위: 얼음돌이(불 약점) 한 번에 처치\n장면 아래: 불씨(불 면역) 버팀\n말마다 약점·면역은 '적' 탭"],
 	])
 	# 적: 쓰러지는 모양 장면 + 적 카드
 	var p3 := guide_scroll(v)
 	clip_view(p3, [
-		["pawn", "폰", Color("#f6f1e7"), "맞은 쪽 앞 1칸"],
-		["bishop", "비숍", Color("#f6f1e7"), "쪼개져 앞 대각선 2칸"],
-		["knight", "나이트", Color("#f6f1e7"), "쪼개져 L자 2칸, 벽·구멍 못 넘음"],
-		["rook", "룩", Color("#f6f1e7"), "미끄러져 처음 닿은 것"],
+		["pawn", "폰", Color("#faf0ce"), "맞은 쪽 앞 1칸"],
+		["bishop", "비숍", Color("#faf0ce"), "쪼개져 앞 대각선 2칸"],
+		["knight", "나이트", Color("#faf0ce"), "쪼개져 L자 2칸, 벽·구멍 못 넘음"],
+		["rook", "룩", Color("#faf0ce"), "미끄러져 처음 닿은 것"],
 	])
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -2512,10 +2512,10 @@ func guide_relic(parent: Node, k: String) -> void:
 	r.add_child(v)
 	var n := Label.new()
 	n.text = Rules.RELICS[k].n
-	n.add_theme_color_override("font_color", Color("#ffd23f"))
+	n.add_theme_color_override("font_color", Color("#facb42"))
 	v.add_child(n)
 	var l := small_wide(Rules.RELICS[k].d)
-	l.add_theme_color_override("font_color", Color("#c8c2b6"))
+	l.add_theme_color_override("font_color", Color("#e5cfa1"))
 	v.add_child(l)
 
 # 가이드 장면: art/guide/<이름>.png (240x120 칸 8열, 초당 15장, tests/clip.gd 로 찍음)
@@ -2549,7 +2549,7 @@ func clip_view(parent: Node, items: Array) -> void:
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size = Vector2(176, 0)
 	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	desc.add_theme_color_override("font_color", Color("#e4cfa3"))
+	desc.add_theme_color_override("font_color", Color("#e5cfa1"))
 	var entry := [tr, "", 0.0]
 	guide_clips.append(entry)
 	var btns := []
@@ -2563,7 +2563,7 @@ func clip_view(parent: Node, items: Array) -> void:
 			for st in ["normal", "hover", "pressed"]:
 				btns[k].add_theme_stylebox_override(st, pix_box(GOLD if k == i else WOOD))
 			for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
-				btns[k].add_theme_color_override(fc, Color("#2a1a00") if k == i else Color("#f6f1e7"))
+				btns[k].add_theme_color_override(fc, Color("#301a0b") if k == i else Color("#faf0ce"))
 	for i in items.size():
 		var b := mk_btn(items[i][1], func(): pick.call(i), left)
 		b.custom_minimum_size = Vector2(176, 22)
@@ -2599,7 +2599,7 @@ func small_wide(t: String) -> Label:
 	l.text = t
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.add_theme_color_override("font_color", Color("#e4cfa3"))
+	l.add_theme_color_override("font_color", Color("#e5cfa1"))
 	return l
 
 # 속성 한 줄: 도미노 그림 + 이름(속성 색) + 설명
@@ -2618,7 +2618,7 @@ func guide_el(parent: Node, el: String, name_: String, desc: String) -> void:
 	r.add_child(v)
 	var n := Label.new()
 	n.text = name_
-	n.add_theme_color_override("font_color", Rules.EL[el].c if el != "" else Color("#f6f1e7"))
+	n.add_theme_color_override("font_color", Rules.EL[el].c if el != "" else Color("#faf0ce"))
 	v.add_child(n)
 	v.add_child(small_wide(desc))
 
@@ -2648,7 +2648,7 @@ func guide_foe(parent: Node, k: String) -> void:
 	r.add_child(v)
 	var n := Label.new()
 	n.text = "%s  ♥%s" % [f.n, str(f.hp) if f.hp > 0 else "?"]
-	n.add_theme_color_override("font_color", Color("#f6f1e7"))
+	n.add_theme_color_override("font_color", Color("#faf0ce"))
 	v.add_child(n)
 	var info := []
 	if k == "boss":
@@ -2662,7 +2662,7 @@ func guide_foe(parent: Node, k: String) -> void:
 			info.append("약점·면역 없음")
 	var l := Label.new()
 	l.text = ", ".join(info)
-	l.add_theme_color_override("font_color", Color("#c8c2b6"))
+	l.add_theme_color_override("font_color", Color("#e5cfa1"))
 	v.add_child(l)
 	if k != "boss":
 		# 쓰러지는 모양 그림 (회색 = 말, 노랑 = 칠 칸, 아래에서 맞았을 때)
@@ -2673,15 +2673,15 @@ func guide_foe(parent: Node, k: String) -> void:
 			var c := 5.0
 			var o := Vector2(c + 1, 2 * (c + 1)) + Vector2(1, 1)
 			gl.draw_rect(Rect2(Vector2.ZERO, Vector2(3 * (c + 1) + 1, 3 * (c + 1) + 1)), Color(0.08, 0.09, 0.12, 0.9))
-			gl.draw_rect(Rect2(o, Vector2(c, c)), Color("#9c8b74"))
+			gl.draw_rect(Rect2(o, Vector2(c, c)), Color("#a3827c"))
 			for q in GLYPH[pcn]:
-				gl.draw_rect(Rect2(o + Vector2(q) * (c + 1), Vector2(c, c)), Color("#ffd23f")))
+				gl.draw_rect(Rect2(o + Vector2(q) * (c + 1), Vector2(c, c)), Color("#facb42")))
 		r.add_child(gl)
 		r.move_child(gl, 1)
 		var l2 := Label.new()
 		l2.text = PC_NAME[f.pc]
 		l2.custom_minimum_size = Vector2(150, 0)
-		l2.add_theme_color_override("font_color", Color("#ffd23f"))
+		l2.add_theme_color_override("font_color", Color("#facb42"))
 		v.add_child(l2)
 
 func build_title() -> void:
@@ -2786,9 +2786,9 @@ func build_title() -> void:
 			t.add_theme_font_override("font", font_bold)   # 제목도 갈무리11 굵게 (글꼴 통일, 12px 배수)
 			t.add_theme_font_size_override("font_size", 36)
 			# 제목: 어두운 외곽선(2점) + 아래로 떨어진 그림자(3점) → 판에 새긴 글자처럼 두께 있게
-			t.add_theme_color_override("font_outline_color", Color("#2a1604"))
+			t.add_theme_color_override("font_outline_color", Color("#301a0b"))
 			t.add_theme_constant_override("outline_size", 2)
-			t.add_theme_color_override("font_shadow_color", Color("#7a3410"))
+			t.add_theme_color_override("font_shadow_color", Color("#5d3723"))
 			t.add_theme_constant_override("shadow_offset_x", 0)
 			t.add_theme_constant_override("shadow_offset_y", 3)
 			t.add_theme_constant_override("shadow_outline_size", 2)
@@ -2858,13 +2858,13 @@ func build_title() -> void:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	mcc.add_child(hb)
-	mode_card(hb, "스테이지 모드", Color("#ffd23f"), ["정해진 퍼즐", "별 3개 모으기"], [
+	mode_card(hb, "스테이지 모드", Color("#facb42"), ["정해진 퍼즐", "별 3개 모으기"], [
 		"테마별 정해진 퍼즐",
 		"튜토리얼 뒤 테마마다 판 10개",
 		"별 3개: 전멸, 목표 개수 이하, 처음 도전에 바로",
 		"다시 하기는 공짜",
 	], func(): go(func(): show_screen("themes")), "stage")
-	mode_card(hb, "도전 모드", Color("#ff8a4a"), ["무작위 8판 + 보스", "체력 5, 캡슐 뽑기"], [
+	mode_card(hb, "도전 모드", Color("#ea8c2c"), ["무작위 8판 + 보스", "체력 5, 캡슐 뽑기"], [
 		"무작위 맵 8판 + 보스",
 		"체력 5, 남은 적만큼 감소",
 		"코인으로 캡슐 뽑아 가방 키우기",
@@ -2895,7 +2895,7 @@ func build_title() -> void:
 	themes_row.add_theme_constant_override("separation", 6)
 	themes_box.add_child(themes_row)
 	themes_hint = Label.new()
-	themes_hint.add_theme_color_override("font_color", Color("#9c8b74"))
+	themes_hint.add_theme_color_override("font_color", Color("#a3827c"))
 	themes_hint.anchor_top = 1.0
 	themes_hint.anchor_bottom = 1.0
 	themes_hint.offset_left = 10
@@ -2931,10 +2931,10 @@ func build_title() -> void:
 	lv_board.add_child(lv_token)
 	var foot := HBoxContainer.new()
 	title_sel.add_child(foot)
-	title_info = shadow_label("", Color("#e4cfa3"))
+	title_info = shadow_label("", Color("#e5cfa1"))
 	title_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(title_info)
-	lv_dots = shadow_label("", Color("#ffd23f"))
+	lv_dots = shadow_label("", Color("#facb42"))
 	foot.add_child(lv_dots)
 	# 하얗게 밝아지는 막 (맨 위)
 	flash_rect = ColorRect.new()
@@ -2997,7 +2997,7 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 		var l := Label.new()
 		l.text = ln
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.add_theme_color_override("font_color", Color("#e4cfa3"))
+		l.add_theme_color_override("font_color", Color("#e5cfa1"))
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(l)
 	if rec != "":
@@ -3016,7 +3016,7 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rh.add_child(ic)
-		var rl := res_label("", Color("#ffd23f"))
+		var rl := res_label("", Color("#facb42"))
 		rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rh.add_child(rl)
 		mode_rec[rec] = [ic, rl]
@@ -3055,7 +3055,7 @@ func shadow_label(t: String, col: Color) -> Label:
 	l.text = t
 	l.add_theme_font_override("font", font_bold)
 	l.add_theme_color_override("font_color", col)
-	l.add_theme_color_override("font_shadow_color", Color("#1c1009"))
+	l.add_theme_color_override("font_shadow_color", Color("#170d0e"))
 	l.add_theme_constant_override("shadow_offset_x", 1)
 	l.add_theme_constant_override("shadow_offset_y", 1)
 	return l
@@ -3084,15 +3084,15 @@ func roll_cap() -> Dictionary:
 	if r < 0.12:
 		var left := Rules.RELICS.keys().filter(func(k): return not relics.has(k))
 		if left.size() > 0:
-			return {relic = Rules.pick(left), rar = "부적", cc = Color("#c86bff")}
+			return {relic = Rules.pick(left), rar = "부적", cc = Color("#a3827c")}
 	if r < 0.2:
-		return {heal = 3, rar = "회복", cc = Color("#ff8fb1")}
+		return {heal = 3, rar = "회복", cc = Color("#e2a940")}
 	if r < 0.45:
 		return {items = [["big", r_el()], ["n", ""], ["n", ""]], rar = "2칸 꾸러미", cc = Color("#3aa0ff")}
 	if r < 0.6:
-		return {items = [["split", r_el()], ["n", ""], ["n", ""]], rar = "갈래 꾸러미", cc = Color("#ffd23f")}
+		return {items = [["split", r_el()], ["n", ""], ["n", ""]], rar = "갈래 꾸러미", cc = Color("#facb42")}
 	# 1칸 꾸러미: 일반 4개 + 속성 하나 섞일 수 있음
-	return {items = [["n", ""], ["n", ""], ["n", ""], ["n", ""], ["n", r_el3()]], rar = "1칸 꾸러미", cc = Color("#bfc4d0")}
+	return {items = [["n", ""], ["n", ""], ["n", ""], ["n", ""], ["n", r_el3()]], rar = "1칸 꾸러미", cc = Color("#a8dbc6")}
 
 func gacha(mode: String) -> void:
 	if mode == "shop":
@@ -3114,7 +3114,7 @@ func gacha(mode: String) -> void:
 				break
 			o = roll_cap()
 		if o.has("relic") and opts.any(func(q): return q.get("relic", "") == o.relic):
-			o = {items = [["n", r_el()], ["n", r_el()], ["n", r_el()], ["n", r_el()]], rar = "1칸 꾸러미", cc = Color("#bfc4d0")}
+			o = {items = [["n", r_el()], ["n", r_el()], ["n", r_el()], ["n", r_el()]], rar = "1칸 꾸러미", cc = Color("#a8dbc6")}
 		opts.append(o)
 	clear_modal("판 보상 캡슐" if mode == "free" else "블럭 더 뽑기")
 	add_text("캡슐 등장! 하나 고르면 다음 스테이지로" if mode == "free" else "%d코인 사용, 하나 고르면 가방에 추가" % COST)
@@ -3295,7 +3295,7 @@ func build_capsule_card(b: Button, o: Dictionary, t: String, i: int) -> void:
 			grid.add_child(res_label(ln.substr(sp + 1), INK))
 		else:
 			grid.columns = 1
-			var one := res_label(ln, INK if grid.get_child_count() == 0 else Color("#9c8b74"))   # 부적: 이름 아래 효과는 흐린 글씨
+			var one := res_label(ln, INK if grid.get_child_count() == 0 else Color("#a3827c"))   # 부적: 이름 아래 효과는 흐린 글씨
 			one.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			grid.add_child(one)
 	stg.add_child(body)
@@ -3354,7 +3354,7 @@ func cap_half(c: Color, top: bool) -> ImageTexture:
 	var h := 12
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	var ol := Color("#140c08")
+	var ol := Color("#170d0e")
 	for y in h:
 		for x in w:
 			var fx := (x + 0.5 - w / 2.0) / (w / 2.0)
@@ -3369,15 +3369,15 @@ func cap_half(c: Color, top: bool) -> ImageTexture:
 				if fx < -0.2 and fy > 0.35 and fy < 0.75 and fx > -0.65:
 					col = c.lightened(0.45)   # 빛 반사
 				if fx < -0.45 and fy > 0.45 and fy < 0.6:
-					col = Color("#ffffff")
+					col = Color("#faf0ce")
 				if y >= h - 2:
-					col = Color("#f5c542") if y == h - 2 else Color("#c9921f")   # 금띠 윗쪽
+					col = Color("#f5c542") if y == h - 2 else Color("#ea8c2c")   # 금띠 윗쪽
 			else:
-				col = Color("#4a4452") if fx < 0.2 else Color("#34303b")
+				col = Color("#3e3541") if fx < 0.2 else Color("#3e3541")
 				if fx < -0.4 and fy > 0.25 and fy < 0.6:
-					col = Color("#5e5868")
+					col = Color("#5c5560")
 				if y <= 1:
-					col = Color("#c9921f") if y == 0 else Color("#8a6214")   # 금띠 아래쪽
+					col = Color("#ea8c2c") if y == 0 else Color("#a2642f")   # 금띠 아래쪽
 			img.set_pixel(x, y, ol if edge and r > 0.8 else col)
 	if not top:
 		img.set_pixel(w / 2, 0, Color("#fff0a0"))   # 가운데 징
@@ -3642,7 +3642,7 @@ func cam_zoom(f: float) -> void:
 # =====================================================================
 # 2D로 겹쳐 그리는 것 (화살표, 글씨, 체력, 효과)
 # =====================================================================
-func text_at(p: Vector2, t: String, col: Color, fsize := 16, outline := Color("#14161f")) -> void:
+func text_at(p: Vector2, t: String, col: Color, fsize := 16, outline := Color("#18101d")) -> void:
 	var w := 400.0
 	var pos := Vector2(round(p.x - w / 2), round(p.y))
 	# 글씨는 모두 갈무리11 굵게(화면 글꼴과 같게). 점 크기는 1점(12px)·2점(24px) 두 가지만 (12-16 사용자: 점 크기 통일)
@@ -3676,9 +3676,9 @@ func piece_glyph(p: Vector2, pc: String, c := 3.0) -> void:
 	var cells: Array = GLYPH.get(pc, GLYPH.pawn)
 	var o := p.round() + Vector2(c + 1, 2 * (c + 1))   # 말 자리 (그림 아래 가운데)
 	overlay.draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(3 * (c + 1) + 1, 3 * (c + 1) + 1)), Color(0.08, 0.09, 0.12, 0.85))
-	overlay.draw_rect(Rect2(o, Vector2(c, c)), Color("#9c8b74"))
+	overlay.draw_rect(Rect2(o, Vector2(c, c)), Color("#a3827c"))
 	for q in cells:
-		overlay.draw_rect(Rect2(o + Vector2(q) * (c + 1), Vector2(c, c)), Color("#ffd23f"))
+		overlay.draw_rect(Rect2(o + Vector2(q) * (c + 1), Vector2(c, c)), Color("#facb42"))
 
 func cpos(x: float, y: float, z := 0.0) -> Vector2:
 	return board.to_screen(Vector3(x + 0.5, z, y + 0.5))
@@ -3754,18 +3754,18 @@ func _draw_overlay() -> void:
 			if sd.size() > 0:
 				var o := Rules.simulate(map, sd, false, relics)
 				for l in o.lines:
-					var col: Color = Color("#ff4d4d") if (l.k == "rock" or l.k == "out") else (Rules.EL[l.el].c if l.el != "" else Color.WHITE)
+					var col: Color = Color("#de442c") if (l.k == "rock" or l.k == "out") else (Rules.EL[l.el].c if l.el != "" else Color.WHITE)
 					arrow(cpos(l.x1, l.y1), cpos(l.x2, l.y2), col, 1.0, true)
 				# 옆면을 맞아 안 넘어지는 도미노: 빨간 X
 				for w in o.wobbles:
 					var wd: Dictionary = map.doms[w.d]
 					var c0 := cpos(wd.x, wd.y, 0.7).round()
-					overlay.draw_line(c0 + Vector2(-5, -5), c0 + Vector2(5, 5), Color("#ff4d4d"), 2.0)
-					overlay.draw_line(c0 + Vector2(-5, 5), c0 + Vector2(5, -5), Color("#ff4d4d"), 2.0)
-					text_at(c0 + Vector2(0, -8), "옆면", Color("#ff4d4d"))
+					overlay.draw_line(c0 + Vector2(-5, -5), c0 + Vector2(5, 5), Color("#de442c"), 2.0)
+					overlay.draw_line(c0 + Vector2(-5, 5), c0 + Vector2(5, -5), Color("#de442c"), 2.0)
+					text_at(c0 + Vector2(0, -8), "옆면", Color("#de442c"))
 				for h in o.hits:
 					var e: Dictionary = map.enemies[h.e]
-					text_at(cpos(e.x, e.y, 1.15), "면역" if h.dmg == 0 else "-%d" % h.dmg, Color("#9aa3b5") if h.dmg == 0 else Color("#ff4d4d"))
+					text_at(cpos(e.x, e.y, 1.15), "면역" if h.dmg == 0 else "-%d" % h.dmg, Color("#a49b98") if h.dmg == 0 else Color("#de442c"))
 		if show_sol and board.sol_only.is_empty():   # 힌트일 땐 줄 번호 안 씀 (정답 전체가 드러나지 않게)
 			for t in map.sol:
 				for s in t:
@@ -3787,13 +3787,13 @@ func _draw_overlay() -> void:
 		var pw := 6.0 if n <= 4 else 4.0
 		for i in n:
 			var r := Rect2(roundf(top.x - n * (pw + 2) / 2.0) + i * (pw + 2), top.y - 5, pw, 4)
-			overlay.draw_rect(r.grow(1), Color("#14161f"))
-			overlay.draw_rect(r, Color("#ff4d6d") if i < hp_show else Color("#3a3d4a"))
+			overlay.draw_rect(r.grow(1), Color("#18101d"))
+			overlay.draw_rect(r, Color("#ff6b3d") if i < hp_show else Color("#3e3541"))
 		# 쓰러지는 모양 표: 평소엔 숨기고, 이 적을 꾹 누르고 있을 때만 크게
 		if not big and inspect_e == e:
 			var pcn: String = Rules.FOES.get(e.type, {}).get("pc", "pawn")
 			piece_glyph(Vector2(top.x - 12, top.y - 36), pcn, 5.0)
-			text_at(Vector2(top.x, top.y - 52), PC_NAME[pcn], Color("#ffd23f"))
+			text_at(Vector2(top.x, top.y - 52), PC_NAME[pcn], Color("#facb42"))
 	if animating:
 		# 물에 밀린 적: 지나간 자리에 물줄기와 물방울
 		for e in map.enemies:
@@ -3819,15 +3819,15 @@ func _draw_overlay() -> void:
 			if at < f.t or at > f.t + 1.6:
 				continue
 			var r: float = at - f.t
-			var c := Color("#e6f2ff")
+			var c := Color("#faf0ce")
 			if f.txt == "철썩!" or f.txt == "첨벙!" or f.txt == "퐁당!":
-				c = Color("#7fd0ff")
+				c = Color("#9fe0ff")
 			elif f.txt == "감전!" or f.txt == "찌릿!":
-				c = Color("#ffd23f")
+				c = Color("#facb42")
 			elif f.txt == "쾅!":
-				c = Color("#ff4d6d")
+				c = Color("#ff6b3d")
 			elif f.txt == "화르륵!" or f.txt == "지글!":
-				c = Color("#ff8a3d")
+				c = Color("#ea8c2c")
 			if f.txt == "쾅!":
 				# 쾅: 크게 튀어나왔다가 줄어드는 글자 + 퍼지는 충격파 고리 + 흩어지는 별
 				var cp := cpos(f.x, f.y, 0.5)
@@ -3853,7 +3853,7 @@ func _draw_overlay() -> void:
 			if r < 0 or r > 1.2:
 				continue
 			var sz := 24 if c.n >= 4 else 12
-			var col := Color("#ff4d6d") if c.n >= 8 else (Color("#ffd23f") if c.n >= 4 else Color.WHITE)
+			var col := Color("#ff6b3d") if c.n >= 8 else (Color("#facb42") if c.n >= 4 else Color.WHITE)
 			if r < 0.06:
 				col = Color.WHITE   # 처음엔 하얗게 번쩍
 			col.a = minf(1.0, (1.2 - r) * 2.5)
@@ -3867,9 +3867,9 @@ func _draw_overlay() -> void:
 	if animating and anim.banner > 0:
 		var q: float = (now - anim.banner) / 1000.0
 		# 전멸!: 2점 크기 고정. 처음엔 하얗게 번쩍이며 위아래로 쿵쿵 (크기 대신)
-		var bc := Color.WHITE if q < 0.1 else Color("#ffd23f")
+		var bc := Color.WHITE if q < 0.1 else Color("#facb42")
 		var by := (-4.0 if q < 0.06 else (2.0 if q < 0.12 else 0.0))
-		text_at(Vector2(vp.x / 2, vp.y * 0.2 + by), "전멸!", bc, 24, Color("#5a1a08"))
+		text_at(Vector2(vp.x / 2, vp.y * 0.2 + by), "전멸!", bc, 24, Color("#422a13"))
 	# 날아가는 코인
 	var tg := coin_chip.get_global_rect().get_center()
 	var keep := []
@@ -3887,8 +3887,8 @@ func _draw_overlay() -> void:
 			p = c.from.lerp(c.from + Vector2(c.jx, -50), q / 0.3)
 		else:
 			p = (c.from + Vector2(c.jx, -50)).lerp(tg, (q - 0.3) / 0.7)
-		overlay.draw_circle(p.round(), 4, Color("#a86f00"))
-		overlay.draw_circle(p.round(), 3, Color("#ffd23f"))
+		overlay.draw_circle(p.round(), 4, Color("#ba7124"))
+		overlay.draw_circle(p.round(), 3, Color("#facb42"))
 	coins_fly = keep
 
 # =====================================================================
@@ -4116,28 +4116,28 @@ func flat(bg: Color, border := Color(0, 0, 0, 0.55), bw := 1, pad := Vector2(6, 
 
 # ===== 양피지·나무 느낌의 도트 테두리 =====
 # 8x8 그림 하나로 테두리(모서리 1점 깎음, 어두운 외곽선, 위·왼쪽 밝은 줄, 아래·오른쪽 그림자)를 만들고 늘려 씀
-const INK := Color("#e4cfa3")
-const HEAD_GOLD := Color("#ffd23f")   # 제목 금색 (모든 제목·강조는 이 색 하나)       # 돌판 위 글씨 색 (양피지 색 글씨)
+const INK := Color("#e5cfa1")
+const HEAD_GOLD := Color("#facb42")   # 제목 금색 (모든 제목·강조는 이 색 하나)       # 돌판 위 글씨 색 (양피지 색 글씨)
 # UI 재질 통일: 예전 양피지 칸 → 나무 테두리 느낌의 어두운 돌판 (시작화면 그림 톤)
-const PAPER := [Color("#2a2530"), Color("#1c1009"), Color("#3e3644"), Color("#1f1b24")]
-const PAPER2 := [Color("#3a3440"), Color("#1c1009"), Color("#4c4552"), Color("#2c2732")]
-const WSLAB := [Color("#2a2530"), Color("#1c1009"), Color("#6e4a2c"), Color("#3e2817")]   # 나무 테두리 돌판
-const WSLAB_H := [Color("#342e3b"), Color("#1c1009"), Color("#8a5c35"), Color("#4a301b")]
-const WSLAB_D := [Color("#1f1b23"), Color("#140c08"), Color("#3e2817"), Color("#2a1a0f")]
-const WOOD := [Color("#a66a37"), Color("#2f1b0e"), Color("#d08f53"), Color("#7a4a24")]
-const WOOD_H := [Color("#b97a43"), Color("#2f1b0e"), Color("#e0a066"), Color("#88542a")]
-const WOOD_P := [Color("#8a5629"), Color("#2f1b0e"), Color("#6e4320"), Color("#a66a37")]
-const WOOD_D := [Color("#6b4a33"), Color("#2f1b0e"), Color("#7f5a3f"), Color("#5a3d29")]
-const DARKWOOD := [Color("#5a3920"), Color("#1c1009"), Color("#734a2a"), Color("#462c17")]
-const TRAY := [Color("#3a2414"), Color("#1c1009"), Color("#2a190d"), Color("#4a2e17")]
-const STONE := [Color("#4e4954"), Color("#17131a"), Color("#68626e"), Color("#3a3640")]
-const STONE_H := [Color("#5e5864"), Color("#17131a"), Color("#7a7480"), Color("#48434e")]
-const STONE_P := [Color("#3a3640"), Color("#17131a"), Color("#2e2a33"), Color("#4e4954")]
-const STONE_D := [Color("#2c2830"), Color("#17131a"), Color("#353139"), Color("#24212a")]
-const SLAB := [Color("#2a2530"), Color("#120e14"), Color("#37313d"), Color("#211d26")]
-const GOLD := [Color("#f5c542"), Color("#5a3a08"), Color("#fff0a0"), Color("#c9921f")]
-const GOLD_H := [Color("#ffd75e"), Color("#5a3a08"), Color("#fff6c0"), Color("#d9a22f")]
-const GOLD_P := [Color("#d9a22f"), Color("#5a3a08"), Color("#b58318"), Color("#f5c542")]
+const PAPER := [Color("#2b252f"), Color("#170d0e"), Color("#3e3541"), Color("#201b23")]
+const PAPER2 := [Color("#3e3541"), Color("#170d0e"), Color("#3e3541"), Color("#2b252f")]
+const WSLAB := [Color("#2b252f"), Color("#170d0e"), Color("#6c473e"), Color("#422a13")]   # 나무 테두리 돌판
+const WSLAB_H := [Color("#3e3541"), Color("#170d0e"), Color("#a2642f"), Color("#422a13")]
+const WSLAB_D := [Color("#201b23"), Color("#170d0e"), Color("#422a13"), Color("#301a0b")]
+const WOOD := [Color("#a2642f"), Color("#301a0b"), Color("#ea8c2c"), Color("#6c473e")]
+const WOOD_H := [Color("#ba7124"), Color("#301a0b"), Color("#e2a940"), Color("#a2642f")]
+const WOOD_P := [Color("#a2642f"), Color("#301a0b"), Color("#6c473e"), Color("#a2642f")]
+const WOOD_D := [Color("#6c473e"), Color("#301a0b"), Color("#6c473e"), Color("#5d3723")]
+const DARKWOOD := [Color("#5d3723"), Color("#170d0e"), Color("#6c473e"), Color("#422a13")]
+const TRAY := [Color("#422a13"), Color("#170d0e"), Color("#301a0b"), Color("#422a13")]
+const STONE := [Color("#5c5560"), Color("#18101d"), Color("#6d6271"), Color("#3e3541")]
+const STONE_H := [Color("#5c5560"), Color("#18101d"), Color("#817783"), Color("#3e3541")]
+const STONE_P := [Color("#3e3541"), Color("#18101d"), Color("#2b252f"), Color("#5c5560")]
+const STONE_D := [Color("#2b252f"), Color("#18101d"), Color("#3e3541"), Color("#2b252f")]
+const SLAB := [Color("#2b252f"), Color("#170d0e"), Color("#3e3541"), Color("#201b23")]
+const GOLD := [Color("#f5c542"), Color("#5d3723"), Color("#fff0a0"), Color("#ea8c2c")]
+const GOLD_H := [Color("#facb42"), Color("#5d3723"), Color("#faf0ce"), Color("#e2a940")]
+const GOLD_P := [Color("#e2a940"), Color("#5d3723"), Color("#ba7124"), Color("#f5c542")]
 # PUSH 전용 두꺼운 금판 버튼: 위 밝은 줄, 금색 면, 아래 어두운 옆면(두께), 네 모서리 징.
 # lip = 옆면 두께 (평소 4, 누르면 1 → 면이 아래로 쑥 들어감)
 func push_box(lip: int, hot := false, wood := false) -> StyleBoxTexture:
@@ -4147,27 +4147,27 @@ func push_box(lip: int, hot := false, wood := false) -> StyleBoxTexture:
 	if tex == null:
 		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 		img.fill(Color(0, 0, 0, 0))
-		var O := Color("#2a1604")
+		var O := Color("#301a0b")
 		var top := 4 - lip   # 눌리면 면이 내려감
-		var face_hi := Color("#fff6c0") if hot else Color("#fff0a0")
-		var face := Color("#ffd75e") if hot else Color("#f5c542")
-		var face_lo := Color("#ecb535") if hot else Color("#e2a92a")
-		var side_hi := Color("#b5781c")
-		var side := Color("#7a4a0e")
-		var rim_lo := Color("#c08a1c")
-		var rim_r := Color("#d39a22")
-		var stud := Color("#8a5a12")
-		var stud_hi := Color("#fff6c0")
+		var face_hi := Color("#faf0ce") if hot else Color("#fff0a0")
+		var face := Color("#facb42") if hot else Color("#f5c542")
+		var face_lo := Color("#e2a940") if hot else Color("#e2a940")
+		var side_hi := Color("#ba7124")
+		var side := Color("#6c473e")
+		var rim_lo := Color("#ba7124")
+		var rim_r := Color("#ea8c2c")
+		var stud := Color("#a2642f")
+		var stud_hi := Color("#faf0ce")
 		if wood:   # 나무판: 금판과 같은 모양, 색만 나무
-			face_hi = Color("#e8b07a") if hot else Color("#d9a066")
-			face = Color("#c4824a") if hot else Color("#b5702f")
-			face_lo = Color("#a8652a") if hot else Color("#9c5d26")
-			side_hi = Color("#7a4318")
-			side = Color("#4a2810")
-			rim_lo = Color("#874c1c")
-			rim_r = Color("#8f5221")
-			stud = Color("#3b1a0a")
-			stud_hi = Color("#f0c890")
+			face_hi = Color("#e2a940") if hot else Color("#e2a940")
+			face = Color("#ba7124") if hot else Color("#ba7124")
+			face_lo = Color("#a2642f") if hot else Color("#a2642f")
+			side_hi = Color("#6c473e")
+			side = Color("#422a13")
+			rim_lo = Color("#6c473e")
+			rim_r = Color("#a2642f")
+			stud = Color("#301a0b")
+			stud_hi = Color("#e5cfa1")
 		for y in n:
 			for x in n:
 				var edge := x == 0 or x == n - 1 or y == top or y == n - 1
@@ -4297,11 +4297,11 @@ func menu_btn(t: String, wood: bool, cb: Callable, parent: Node) -> Button:
 	b.add_theme_stylebox_override("normal", push_box(4, false, wood))
 	b.add_theme_stylebox_override("hover", push_box(4, true, wood))
 	b.add_theme_stylebox_override("pressed", push_box(1, true, wood))
-	var fc := Color("#fff3dc") if wood else Color("#2a1a00")
+	var fc := Color("#faf0ce") if wood else Color("#301a0b")
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(k, fc)
 	if wood:
-		b.add_theme_color_override("font_shadow_color", Color("#3b1a0a"))
+		b.add_theme_color_override("font_shadow_color", Color("#301a0b"))
 		b.add_theme_constant_override("shadow_offset_x", 1)
 		b.add_theme_constant_override("shadow_offset_y", 1)
 	return b
@@ -4338,12 +4338,12 @@ func hp_bar(big := false) -> Control:
 	c.draw.connect(func():
 		for i in max_hp:
 			var r := Rect2(i * cw, 0, cw + 1, ch)
-			c.draw_rect(r, Color("#2f1b0e"))
+			c.draw_rect(r, Color("#301a0b"))
 			var on := i < hp
 			var iw := cw - 1
-			c.draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(iw, ch - 2)), Color("#e8323c") if on else Color("#6b4a33"))
-			c.draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(iw, 2 if not big else 3)), Color("#ff8a8a") if on else Color("#7f5a3f"))
-			c.draw_rect(Rect2(r.position + Vector2(1, ch - (3 if not big else 4)), Vector2(iw, 2 if not big else 3)), Color("#a8202a") if on else Color("#5a3d29")))
+			c.draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(iw, ch - 2)), Color("#e8323c") if on else Color("#6c473e"))
+			c.draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(iw, 2 if not big else 3)), Color("#ea8c2c") if on else Color("#6c473e"))
+			c.draw_rect(Rect2(r.position + Vector2(1, ch - (3 if not big else 4)), Vector2(iw, 2 if not big else 3)), Color("#e8323c") if on else Color("#5d3723")))
 	return c
 
 func pixel_font(path: String) -> FontFile:
@@ -4366,18 +4366,18 @@ func make_theme() -> Theme:
 	th.set_stylebox("pressed", "Button", pix_box(WOOD_P))
 	th.set_stylebox("disabled", "Button", pix_box(WOOD_D))
 	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	th.set_color("font_color", "Button", Color("#fff3da"))
-	th.set_color("font_hover_color", "Button", Color("#ffffff"))
-	th.set_color("font_pressed_color", "Button", Color("#ffe39a"))
-	th.set_color("font_disabled_color", "Button", Color("#a88f78"))
-	th.set_color("font_outline_color", "Button", Color("#2f1b0e"))
+	th.set_color("font_color", "Button", Color("#faf0ce"))
+	th.set_color("font_hover_color", "Button", Color("#faf0ce"))
+	th.set_color("font_pressed_color", "Button", Color("#fff0a0"))
+	th.set_color("font_disabled_color", "Button", Color("#a3827c"))
+	th.set_color("font_outline_color", "Button", Color("#301a0b"))
 	th.set_constant("outline_size", "Button", 0)
 	th.set_constant("h_separation", "Button", 4)
 	th.set_stylebox("panel", "PanelContainer", pix_box(WSLAB, Vector2(4, 1)))
-	th.set_color("font_color", "Label", Color("#f6f1e7"))
-	th.set_color("font_outline_color", "Label", Color("#14161f"))
+	th.set_color("font_color", "Label", Color("#faf0ce"))
+	th.set_color("font_outline_color", "Label", Color("#18101d"))
 	th.set_stylebox("normal", "RichTextLabel", StyleBoxEmpty.new())
-	th.set_color("default_color", "RichTextLabel", Color("#f6f1e7"))
+	th.set_color("default_color", "RichTextLabel", Color("#faf0ce"))
 	th.set_stylebox("normal", "OptionButton", pix_box(PAPER2))
 	# 스크롤 막대: 기본 회색 대신 어두운 홈 + 나무 손잡이 (화면 통일 12-18)
 	for sb in ["VScrollBar", "HScrollBar"]:
@@ -4404,7 +4404,7 @@ func build_ui() -> void:
 	ui_root.add_child(overlay)
 	msg = Label.new()
 	msg.add_theme_stylebox_override("normal", pix_box(WSLAB, Vector2(8, 3)))
-	msg.add_theme_color_override("font_color", Color("#f6f1e7"))
+	msg.add_theme_color_override("font_color", Color("#faf0ce"))
 	msg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(msg)
 	# 위 왼쪽: 메뉴 버튼 하나만 (설명·전체 화면은 메뉴 안)
@@ -4412,7 +4412,7 @@ func build_ui() -> void:
 	ui_root.add_child(hud)
 	side_btn = mk_btn("☰ 메뉴", toggle_side, hud)
 	side_btn.custom_minimum_size = NAV_BTN
-	side_btn.add_theme_color_override("font_color", Color("#ffd23f"))
+	side_btn.add_theme_color_override("font_color", Color("#facb42"))
 	chip_top = VBoxContainer.new()   # (예전 판 이름 칩 자리: 이제 안 씀)
 	chip_top.visible = false
 	hud.add_child(chip_top)
@@ -4484,7 +4484,7 @@ func build_ui() -> void:
 	push_btn.add_theme_stylebox_override("pressed", push_box(1, true))
 	push_btn.add_theme_stylebox_override("disabled", push_box(4))
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
-		push_btn.add_theme_color_override(k, Color("#3b2008"))
+		push_btn.add_theme_color_override(k, Color("#301a0b"))
 	# 글씨는 금판에 새긴 느낌: 아래쪽에 밝은 1점 그림자
 	push_btn.add_theme_color_override("font_shadow_color", Color("#fff0a0"))
 	push_btn.add_theme_constant_override("shadow_offset_x", 0)
@@ -4552,11 +4552,11 @@ func card(parent: Node, title: String) -> VBoxContainer:
 	h.add_child(dot)
 	var l := Label.new()
 	l.text = title
-	l.add_theme_color_override("font_color", Color("#ffd23f"))
+	l.add_theme_color_override("font_color", Color("#facb42"))
 	l.add_theme_font_override("font", font_bold)
 	h.add_child(l)
 	var line := ColorRect.new()
-	line.color = Color("#6e4a2c")
+	line.color = Color("#6c473e")
 	line.custom_minimum_size = Vector2(0, 1)
 	v.add_child(line)
 	return v
@@ -4601,7 +4601,7 @@ func switch_tex(on: bool) -> ImageTexture:
 	var h := 14
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	var O := Color("#1c1009")
+	var O := Color("#170d0e")
 	# 홈 (가운데 낮은 줄): 위 2줄·아래 2줄 비움
 	for y in range(2, h - 2):
 		for x in w:
@@ -4609,14 +4609,14 @@ func switch_tex(on: bool) -> ImageTexture:
 				continue
 			var c := O
 			if x > 0 and x < w - 1 and y > 2 and y < h - 3:
-				c = (Color("#7a4a0e") if y == 3 else Color("#b5781c")) if on else (Color("#120e14") if y == 3 else Color("#2c2732"))
+				c = (Color("#6c473e") if y == 3 else Color("#ba7124")) if on else (Color("#170d0e") if y == 3 else Color("#2b252f"))
 			img.set_pixel(x, y, c)
 	# 손잡이 (두께 있는 작은 판): 켜짐은 금, 꺼짐은 돌
 	var kx := w - 13 if on else 0
-	var face: Color = Color("#f5c542") if on else Color("#7a7480")
-	var hi: Color = Color("#fff0a0") if on else Color("#a8a2ae")
-	var lo: Color = Color("#c9921f") if on else Color("#4e4954")
-	var side: Color = Color("#7a4a0e") if on else Color("#2c2830")
+	var face: Color = Color("#f5c542") if on else Color("#817783")
+	var hi: Color = Color("#fff0a0") if on else Color("#a49b98")
+	var lo: Color = Color("#ea8c2c") if on else Color("#5c5560")
+	var side: Color = Color("#6c473e") if on else Color("#2b252f")
 	for y in h:
 		for x in 13:
 			if (x == 0 or x == 12) and (y == 0 or y == h - 1):
@@ -4666,18 +4666,18 @@ func grip_tex(hot: bool) -> ImageTexture:
 		for x in w:
 			if (x == 0 or x == w - 1) and (y == 0 or y == h - 1):
 				continue
-			var c := Color("#ffd75e") if hot else Color("#f5c542")
+			var c := Color("#facb42") if hot else Color("#f5c542")
 			if x == 0 or x == w - 1 or y == 0 or y == h - 1:
-				c = Color("#2a1604")
+				c = Color("#301a0b")
 			elif y >= h - 3:
-				c = Color("#7a4a0e")
+				c = Color("#6c473e")
 			elif y == 1 or x == 1:
-				c = Color("#fff6c0") if hot else Color("#fff0a0")
+				c = Color("#faf0ce") if hot else Color("#fff0a0")
 			elif x == w - 2:
-				c = Color("#c9921f")
+				c = Color("#ea8c2c")
 			img.set_pixel(x, y, c)
 	for y in range(4, h - 4):
-		img.set_pixel(4, y, Color("#c9921f"))
+		img.set_pixel(4, y, Color("#ea8c2c"))
 	var t := ImageTexture.create_from_image(img)
 	_tex[key] = t
 	return t
@@ -4693,7 +4693,7 @@ func build_side() -> void:
 	var tl := Label.new()
 	tl.text = "☰ 메뉴"
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tl.add_theme_color_override("font_color", Color("#ffe39a"))
+	tl.add_theme_color_override("font_color", Color("#fff0a0"))
 	head.add_child(tl)
 	mk_btn("?", func(): help.visible = true, head).custom_minimum_size = Vector2(24, 0)
 	# 전체 화면 (웹·폰 브라우저에서 주소창을 숨김)
@@ -4759,7 +4759,7 @@ func build_side() -> void:
 	cost.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(ccol)
 	var bar := ColorRect.new()
-	bar.color = Color("#c4a676")
+	bar.color = Color("#a49b98")
 	bar.custom_minimum_size = Vector2(1, 0)
 	row.add_child(bar)
 	relic_row = HBoxContainer.new()
@@ -4772,7 +4772,7 @@ func build_side() -> void:
 	bag_sub = Label.new()
 	bag_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bag_sub.custom_minimum_size = Vector2(120, 0)
-	bag_sub.add_theme_color_override("font_color", Color("#b8a07c"))
+	bag_sub.add_theme_color_override("font_color", Color("#a49b98"))
 	rcol.add_child(bag_sub)
 	tool_btns.shop_card = c1
 	tool_btns.relic_card = c1
@@ -4857,7 +4857,7 @@ func build_side() -> void:
 	var dt := wide_btn("개발자 도구 ▼", func(): dev.visible = not dev.visible, sv)
 	dev_side_btn = dt
 	dt.visible = dev_taps >= 10
-	dt.add_theme_color_override("font_color", Color("#9c8b74"))
+	dt.add_theme_color_override("font_color", Color("#a3827c"))
 	sv.add_child(dev)
 	var dv := HBoxContainer.new()
 	dev.add_child(dv)
@@ -4920,8 +4920,8 @@ func icon_btn(kind: String, cb: Callable, parent: Node) -> Button:
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ic.draw.connect(func():
 		var c := (ic.size / 2).floor()
-		var col := Color("#f6f1e7")
-		var sh := Color("#2a1a00")
+		var col := Color("#faf0ce")
+		var sh := Color("#301a0b")
 		var rects := []
 		if kind == "full":
 			var x0 := c.x - 6
@@ -4954,7 +4954,7 @@ func icon_btn(kind: String, cb: Callable, parent: Node) -> Button:
 func yellow(t: String) -> Label:
 	var l := Label.new()
 	l.text = t
-	l.add_theme_color_override("font_color", Color("#ffd23f"))
+	l.add_theme_color_override("font_color", Color("#facb42"))
 	return l
 
 func small(t: String) -> Label:
@@ -4962,7 +4962,7 @@ func small(t: String) -> Label:
 	l.text = t
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(SIDE_W - 30, 0)
-	l.add_theme_color_override("font_color", Color("#b8a07c"))
+	l.add_theme_color_override("font_color", Color("#a49b98"))
 	return l
 
 # 도미노 한 종류를 보여주는 네모 칸: 가운데 도미노 그림, 오른쪽 아래 개수 딱지 (아래 손패와 오른쪽 가방에서 같이 씀)
@@ -4986,12 +4986,12 @@ func piece_tile(p: Dictionary, n: int, on: bool) -> Button:
 	var bl := Label.new()
 	bl.text = str(n)
 	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bs := flat(Color("#b5341f") if on else Color("#4a2e17"), Color("#2f1b0e"), 1, Vector2(2, 0))
+	var bs := flat(Color("#de442c") if on else Color("#422a13"), Color("#301a0b"), 1, Vector2(2, 0))
 	bs.border_width_bottom = 1
 	bs.content_margin_top = -1
 	bs.content_margin_bottom = -1
 	bl.add_theme_stylebox_override("normal", bs)
-	bl.add_theme_color_override("font_color", Color("#fff3da"))
+	bl.add_theme_color_override("font_color", Color("#faf0ce"))
 	bl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	bl.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	bl.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -5060,7 +5060,7 @@ func clear_modal(title: String) -> void:
 		c.queue_free()
 	var l := Label.new()
 	l.text = title
-	l.add_theme_color_override("font_color", Color("#ffd23f"))
+	l.add_theme_color_override("font_color", Color("#facb42"))
 	l.add_theme_font_override("font", font_bold)
 	modal_box.add_child(l)
 
@@ -5070,13 +5070,13 @@ func add_text(t: String, dim := false) -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(400, 0)
 	if dim:
-		l.add_theme_color_override("font_color", Color("#9c8b74"))
+		l.add_theme_color_override("font_color", Color("#a3827c"))
 	modal_box.add_child(l)
 
 func show_modal(title: String, body: String, btns: Array) -> void:
 	for c in modal_box.get_children():
 		c.queue_free()
-	var t := shadow_label(title, Color("#ffd23f"))
+	var t := shadow_label(title, Color("#facb42"))
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	modal_box.add_child(t)
 	var l := Label.new()
@@ -5084,7 +5084,7 @@ func show_modal(title: String, body: String, btns: Array) -> void:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(240, 0)
-	l.add_theme_color_override("font_color", Color("#e4cfa3"))
+	l.add_theme_color_override("font_color", Color("#e5cfa1"))
 	modal_box.add_child(l)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -5125,7 +5125,7 @@ func result_card(d: Dictionary, btns: Array) -> void:
 	# 숨기기: 내가 어떻게 뒀는지 판을 다시 보기 (오른쪽 끝 탭으로 다시 펼침)
 	var top := HBoxContainer.new()
 	v.add_child(top)
-	var sub_l := res_label(d.get("sub", ""), Color("#9c8b74"))
+	var sub_l := res_label(d.get("sub", ""), Color("#a3827c"))
 	sub_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub_l.clip_text = true
 	top.add_child(sub_l)
@@ -5135,9 +5135,9 @@ func result_card(d: Dictionary, btns: Array) -> void:
 	var tp := PanelContainer.new()
 	tp.add_theme_stylebox_override("panel", pix_box(TRAY, Vector2(6, 1)))
 	v.add_child(tp)
-	var tl := res_label(d.title, Color("#ff6b5a") if fail else Color("#ffd23f"), 24)
+	var tl := res_label(d.title, Color("#ff6b3d") if fail else Color("#facb42"), 24)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tl.add_theme_color_override("font_shadow_color", Color("#1c1009"))
+	tl.add_theme_color_override("font_shadow_color", Color("#170d0e"))
 	tl.add_theme_constant_override("shadow_offset_x", 2)
 	tl.add_theme_constant_override("shadow_offset_y", 2)
 	tp.add_child(tl)
@@ -5151,7 +5151,7 @@ func result_card(d: Dictionary, btns: Array) -> void:
 			var cell := ColorRect.new()
 			cell.custom_minimum_size = Vector2(18 if k < 9 else 24, 6)
 			var cur: int = d.progress
-			cell.color = Color("#c9921f") if k < cur else (Color("#ff6b5a") if fail and k == cur else (Color("#ffd23f") if k == cur else Color("#3a3640")))
+			cell.color = Color("#ea8c2c") if k < cur else (Color("#ff6b3d") if fail and k == cur else (Color("#facb42") if k == cur else Color("#3e3541")))
 			pb.add_child(cell)
 	var at := 350.0
 	if d.has("stars"):
@@ -5185,20 +5185,20 @@ func result_card(d: Dictionary, btns: Array) -> void:
 				star_at[bit] = at
 				at += 380.0
 		var line := ColorRect.new()
-		line.color = Color("#6e4a2c")
+		line.color = Color("#6c473e")
 		line.custom_minimum_size = Vector2(0, 1)
 		sv.add_child(line)
 		for c in d.conds:
 			var r := HBoxContainer.new()
 			sv.add_child(r)
 			var on: bool = d.stars & c[1] != 0
-			var l := res_label("☆ " + c[0], Color("#9c8b74"))
+			var l := res_label("☆ " + c[0], Color("#a3827c"))
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			r.add_child(l)
 			if on:
 				res_timed.append([l, star_at[c[1]], "on", "★ " + c[0]])
 				if d.get("new_bits", 0) & c[1]:
-					var nw := res_label("NEW!", Color("#ff8a2a"))
+					var nw := res_label("NEW!", Color("#ea8c2c"))
 					nw.modulate.a = 0.0
 					r.add_child(nw)
 					res_timed.append([nw, star_at[c[1]] + 150.0, "show", ""])
@@ -5213,7 +5213,7 @@ func result_card(d: Dictionary, btns: Array) -> void:
 			var r := HBoxContainer.new()
 			r.modulate.a = 0.0
 			rv.add_child(r)
-			var a := res_label(rw[0], Color("#e4cfa3"))
+			var a := res_label(rw[0], Color("#e5cfa1"))
 			a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			r.add_child(a)
@@ -5232,13 +5232,13 @@ func result_card(d: Dictionary, btns: Array) -> void:
 		ic.texture = icon_tex("coin2")
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		cr.add_child(ic)
-		var cl := res_label("0", Color("#fff1a8"))
+		var cl := res_label("0", Color("#fff0a0"))
 		cr.add_child(cl)
 		res_coin = {l = cl, total = int(d.coin), at = at, base = int(d.get("coin_from", 0))}
 		cl.text = str(res_coin.base)
 		at += 700.0
 	if d.get("note", "") != "":
-		var nl := res_label(d.note, Color("#9c8b74"))
+		var nl := res_label(d.note, Color("#a3827c"))
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(nl)
 	var gap := Control.new()
@@ -5345,10 +5345,10 @@ func piece_tex(p: Dictionary) -> ImageTexture:
 	if _tex.has(k):
 		return _tex[k]
 	var img := Image.create(12, 22, false, Image.FORMAT_RGBA8)
-	img.fill(Color("#000000aa"))
+	img.fill(Color("#070409aa"))
 	img.fill_rect(Rect2i(1, 1, 10, 20), Rules.EL[p.el].c)
 	img.fill_rect(Rect2i(1, 17, 10, 4), Rules.EL[p.el].c * 0.8)
-	var dk := Color("#1b1d26")
+	var dk := Color("#201b23")
 	if p.k == "big":
 		img.fill_rect(Rect2i(4, 4, 4, 4), dk)
 		img.fill_rect(Rect2i(4, 11, 4, 4), dk)

@@ -15,10 +15,10 @@ const D8 := [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Ve
 
 # 속성 이름과 색
 const EL := {
-	"": {n = "무속성", c = Color("#efe6d2")},
+	"": {n = "무속성", c = Color("#faf0ce")},
 	"fire": {n = "불", c = Color("#ff6b3d")},
 	"water": {n = "물", c = Color("#3aa0ff")},
-	"elec": {n = "전기", c = Color("#ffd23f")},
+	"elec": {n = "전기", c = Color("#facb42")},
 }
 # 도미노 종류: n=1칸, big=2칸, split=갈래. h = 도미노 높이(칸 단위)
 # 높이가 칸 간격보다 커야 넘어질 때 다음 칸의 도미노에 진짜로 닿아요
@@ -30,14 +30,14 @@ const KIND := {
 # 적: hp 체력, imm 면역 속성, weak 약점 속성, lv 등장 스테이지
 const FOES := {
 	# pc = 쓰러지는 모양: pawn 폰(맞은 방향 1칸), bishop 비숍(대각 두 칸), knight 나이트(L자 두 칸), rook 룩(직선 끝까지)
-	"slime": {n = "말랑이", hp = 1, imm = "", weak = "", c = Color("#ff8fb1"), lv = 1, pc = "pawn"},
-	"flame": {n = "불씨", hp = 1, imm = "fire", weak = "water", c = Color("#ff7a2f"), lv = 2, pc = "pawn"},
-	"drop": {n = "물방울", hp = 1, imm = "water", weak = "elec", c = Color("#4fb6ff"), lv = 2, pc = "bishop"},
-	"spark": {n = "찌릿", hp = 1, imm = "elec", weak = "fire", c = Color("#ffe14d"), lv = 3, pc = "pawn"},
-	"shell": {n = "껍질돌이", hp = 2, imm = "", weak = "elec", c = Color("#9aa3b5"), lv = 4, pc = "bishop"},
-	"iron": {n = "쇠갑옷", hp = 2, imm = "fire", weak = "elec", c = Color("#8b93a7"), lv = 6, pc = "knight"},
-	"ice": {n = "얼음돌이", hp = 2, imm = "water", weak = "fire", c = Color("#a5f3fc"), lv = 8, pc = "rook"},
-	"boss": {n = "왕 큐브", hp = 0, imm = "", weak = "", c = Color("#c86bff"), lv = 99},
+	"slime": {n = "말랑이", hp = 1, imm = "", weak = "", c = Color("#e2a940"), lv = 1, pc = "pawn"},
+	"flame": {n = "불씨", hp = 1, imm = "fire", weak = "water", c = Color("#ff6b3d"), lv = 2, pc = "pawn"},
+	"drop": {n = "물방울", hp = 1, imm = "water", weak = "elec", c = Color("#3aa0ff"), lv = 2, pc = "bishop"},
+	"spark": {n = "찌릿", hp = 1, imm = "elec", weak = "fire", c = Color("#facb42"), lv = 3, pc = "pawn"},
+	"shell": {n = "껍질돌이", hp = 2, imm = "", weak = "elec", c = Color("#a49b98"), lv = 4, pc = "bishop"},
+	"iron": {n = "쇠갑옷", hp = 2, imm = "fire", weak = "elec", c = Color("#a49b98"), lv = 6, pc = "knight"},
+	"ice": {n = "얼음돌이", hp = 2, imm = "water", weak = "fire", c = Color("#9fe0ff"), lv = 8, pc = "rook"},
+	"boss": {n = "왕 큐브", hp = 0, imm = "", weak = "", c = Color("#a3827c"), lv = 99},
 }
 # 스테이지 설정 (가로 화면, 시제품과 같은 크기)
 # ch=밀기 칸(연쇄 줄) 수, len=정답 길이, pre=회색 도미노 비율, ball=구슬 확률, th=테마, sp=테마 지형 확률

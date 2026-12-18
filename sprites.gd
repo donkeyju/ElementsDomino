@@ -112,11 +112,11 @@ static func old_tex(type: String, flash: bool) -> ImageTexture:
 			if ch == ".":
 				continue
 			var c := col
-			if ch == "o": c = Color("#14161f")
+			if ch == "o": c = Color("#18101d")
 			elif flash: c = Color.WHITE
-			elif ch == "b": c = Color("#1b1d26")
+			elif ch == "b": c = Color("#201b23")
 			elif ch == "c": c = col * 0.6
-			elif ch == "d": c = Color("#ffd23f")
+			elif ch == "d": c = Color("#facb42")
 			c.a = 1.0
 			img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
@@ -129,7 +129,7 @@ static func stripes() -> ImageTexture:
 	for y in 16:
 		for x in 16:
 			var on := ((x + y) % 8) < 3
-			img.set_pixel(x, y, Color("#ffd23f") if on else Color("#3b3a2a"))
+			img.set_pixel(x, y, Color("#facb42") if on else Color("#3e3541"))
 	var t := ImageTexture.create_from_image(img)
 	_cache["stripes"] = t
 	return t
@@ -377,7 +377,7 @@ const FACE := [   # 머리 위 V자 표시 (아래를 가리킴 = "이게 잡을
 	"...oeo...",
 	"....o....",
 ]
-const EYE_COLS := [Color("#ffcc33"), Color("#7af0ff")]   # 손 도트 그림의 눈 색
+const EYE_COLS := [Color("#facb42"), Color("#9fe0ff")]   # 손 도트 그림의 눈 색
 
 # 적의 속성: 그 속성에는 끄떡없는(면역) 성질이 곧 그 적의 속성. 보스는 지금 약점 색
 static func elem(e: Dictionary) -> String:
@@ -386,7 +386,7 @@ static func elem(e: Dictionary) -> String:
 	return Rules.FOES[e.type].imm
 
 static func elem_color(el: String) -> Color:
-	return Color("#f2ead8") if el == "" else Rules.EL[el].c
+	return Color("#faf0ce") if el == "" else Rules.EL[el].c
 
 static func face_tex(el: String) -> ImageTexture:
 	var k := "face" + el
@@ -398,9 +398,9 @@ static func face_tex(el: String) -> ImageTexture:
 		for x in FACE[y].length():
 			var ch: String = FACE[y][x]
 			if ch == "o":
-				img.set_pixel(x, y, Color("#140e12"))
+				img.set_pixel(x, y, Color("#170d0e"))
 			elif ch == "w":
-				img.set_pixel(x, y, Color("#fff6e0"))   # 눈 속 반짝임
+				img.set_pixel(x, y, Color("#faf0ce"))   # 눈 속 반짝임
 			elif ch == "e":
 				img.set_pixel(x, y, elem_color(el))   # 무속성은 흰색, 속성 적은 그 속성 색
 	var t := ImageTexture.create_from_image(img)
