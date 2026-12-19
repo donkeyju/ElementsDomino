@@ -23,7 +23,8 @@ func _init() -> void:
 	var N := int(OS.get_environment("N")) if OS.get_environment("N") != "" else 8
 	var TO := int(OS.get_environment("TO")) if OS.get_environment("TO") != "" else 27
 	var bad := 0
-	for stage in range(1, TO + 1):
+	var FROM := int(OS.get_environment("FROM")) if OS.get_environment("FROM") != "" else 1
+	for stage in range(FROM, TO + 1):
 		var slot := (stage - 1) % 9 + 1
 		var lap := (stage - 1) / 9
 		var th: String = Rules.STAGES[slot - 1].th

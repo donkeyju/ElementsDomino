@@ -1681,10 +1681,11 @@ static func gen_best(st: int, cfg: Dictionary, hand: Array, relics: Dictionary, 
 # ===== 도전 모드 필요 도미노 수 (사용자 결정 12-19) =====
 #  가방이 크든 작든 판마다 "정답에 쓰는 내 도미노 수"는 스테이지 번호로 정해져요.
 #  가방에 남는 도미노는 여유분(실수해도 되는 몫), 모자라면 코인으로 캡슐을 사서 채워야 해요.
-#  NEED_TABLE[i] = (i+1)번째 판. 표가 끝나면 3판마다 +1, NEED_MAX에서 멈춤
+#  NEED_TABLE[i] = (i+1)번째 판. 표가 끝나면 2판마다 +1, NEED_MAX에서 멈춤
 const NEED_TABLE := [3, 3, 4, 4, 5, 5, 6, 6, 7]   # 1바퀴 (9번째 = 보스)
-const NEED_STEP := 3     # 2바퀴부터는 3판마다 +1
-const NEED_MAX := 14     # 이보다 많으면 판이 너무 빽빽해서 맵이 잘 안 만들어져요
+const NEED_STEP := 2     # 2바퀴부터는 2판마다 +1 (12-19 사용자: 더 가파르게)
+const NEED_MAX := 16     # 이보다 많으면 판이 너무 빽빽해서 맵이 잘 안 만들어져요
+const NEED_MAX_BOSS := 14   # 보스판은 보스 체력 조건까지 맞춰야 해서 조금 낮게
 const SHOP_PIECES := 3   # 상점 캡슐 하나로 "확실히" 얻는 도미노 수 (꾸러미는 3~5개, 적게 잡음)
 
 static func need_curve(stage: int) -> int:
@@ -1692,7 +1693,8 @@ static func need_curve(stage: int) -> int:
 		return NEED_TABLE[stage - 1]
 	@warning_ignore("integer_division")
 	var up := (stage - NEED_TABLE.size() - 1) / NEED_STEP + 1
-	return mini(NEED_TABLE[-1] + up, NEED_MAX)
+	var cap := NEED_MAX_BOSS if stage % 9 == 0 else NEED_MAX
+	return mini(NEED_TABLE[-1] + up, cap)
 
 # 이 판에 쓸 수 있는 도미노 수 = 가방(노말 테마는 기본 블럭만) + 가진 코인으로 살 수 있는 만큼
 static func usable_pieces(th: String, hand: Array) -> Array:
@@ -1761,6 +1763,8 @@ static func need_cfg(cfg0: Dictionary, n: int) -> Dictionary:
 		c.ch = clampi(maxi(c.ch, 4), 1, n)   # 보스 체력을 채우려면 보스로 가는 줄이 3개는 있어야 함
 	if c.get("boss", false) and c.ch >= 2:
 		c.boss_lines = mini(c.get("boss_lines", c.ch), c.ch - 1)
+		# 보스 최소 체력은 보스로 가는 줄 수 + 1까지만 (기본 도미노는 한 번에 1씩 깎으니, 바퀴가 돌수록 체력만 높으면 맵이 안 만들어짐)
+		c.bhp_min = mini(c.get("bhp_min", 3), c.boss_lines + 1)
 	@warning_ignore("integer_division")
 	var grow := maxi(0, n - 6) / 2
 	c.W = mini(13, c.W + grow)
