@@ -420,7 +420,7 @@ func build_terrain(map: Dictionary) -> void:
 			elif t == "sw":
 				make_switch(p)
 			elif t == "rock":
-				make_rock(p, x, y)
+				theme_rock(p, m.get("decor", m.get("theme", "normal")))
 			elif t == "wood":
 				make_woodpile(terrain, p, Vector2i(x, y))
 	# 바닥 위로 솟은 것(바위, 나무, 벽, 문)에 외곽선
@@ -2099,3 +2099,72 @@ func cell_at(screen: Vector2):
 
 func to_screen(p: Vector3) -> Vector2:
 	return cam.unproject_position(p) * shrink
+
+
+# 맵의 rock 판정은 그대로 두고 렌더링만 바꾼다.
+func theme_rock(p: Vector3, th: String) -> void:
+	if th not in Rules.THEME_ORDER:
+		th = "normal"
+	var root := Node3D.new()
+	root.position = p
+	terrain.add_child(root)
+	var part := func(x,y,z,w,h,d,c):
+		return sbox(root,Vector3(w,h,d),Vector3(x,y,z),Color(c))
+	part.call(0,.065,0,.84,.13,.84,"#393342")
+	part.call(0,.156,0,.76,.075,.76,"#958a88")
+	match th:
+		"tutorial":
+			part.call(0,.32,0,.66,.27,.63,"#817783")
+			part.call(-.07,.51,-.06,.44,.16,.41,"#a49b98").rotation.y=.34
+		"normal":
+			for j in 2:
+				for x in [-.17,.17]:
+					var brick = part.call(x,.3+j*.2,0,.325,.19,.64,"#978778" if x>0 else "#b6a18e")
+					if j:
+						brick.position = Vector3(0,.50,x)
+						brick.rotation.y = PI/2
+			part.call(0,.635,0,.72,.09,.72,"#d3bc96")
+			part.call(-.19,.69,.31,.12,.014,.08,"#ac9276")
+			part.call(-.14,.69,.25,.055,.014,.09,"#ac9276")
+		"pond":
+			var seed_pos := absi(roundi(p.x*2)*37 + roundi(p.z*2)*11)
+			root.rotation.y = [-.25,.05,.29][seed_pos%3]
+			if seed_pos%5 < 2: root.scale.x = -1.0
+			var stone = part.call(-.06,.40,-.035,.49,.43,.47,"#8392a0")
+			stone.rotation = Vector3(.15,.36,-.24)
+			part.call(-.035,.32,.05,.62,.26,.52,"#586479").rotation.y=-.16
+			part.call(.20,.355,.16,.28,.26,.28,"#707e90").rotation=Vector3(-.1,-.32,.24)
+			part.call(-.215,.29,.265,.22,.18,.18,"#8c939a").rotation.y=.31
+			part.call(-.19,.661,-.04,.21,.052,.22,"#77974e").rotation=stone.rotation
+			part.call(-.11,.65,-.1,.125,.05,.13,"#9fb65e").rotation=stone.rotation
+			for j in 3:
+				part.call(.235+.053*j,.37,-.19,.052,[.33,.44,.28][j],.06,["#658842","#a9bf60","#82a448"][j]).rotation.z=.31-j*.36
+		"elec":
+			part.call(0,.40,0,.64,.43,.64,"#384052")
+			for y in [.25,.56]: part.call(0,y,0,.69,.065,.69,"#b77840")
+			part.call(0,.64,0,.71,.09,.71,"#8c9ba3")
+			for sx in [-.28,.28]:
+				for sz in [-.28,.28]:
+					part.call(sx,.698,sz,.062,.035,.062,"#cbd1c8")
+			for x in [-.19,0,.19]:
+				part.call(x,.692,0,.095,.02,.43,"#222639")
+				part.call(x,.4,.322,.095,.16,.02,"#181426")
+		"lava":
+			for i in 4:
+				var x := (i%2-.5)*.35
+				var z := (i/2-.5)*.35
+				var h:float = [.44,.32,.23,.39][i]
+				part.call(x,.19+h/2,z,.30,h,.30,"#4e3542")
+				part.call(x,.19+h,z,.30,.035,.30,"#87514d")
+			glow_box(root,Vector3(.055,.24,.655),Vector3(0,.38,0),Color("#ff7632"))
+			glow_box(root,Vector3(.65,.08,.055),Vector3(0,.46,0),Color("#ffaf40"))
+		"mix":
+			part.call(0,.38,0,.61,.4,.61,"#693552")
+			part.call(0,.57,0,.69,.07,.69,"#c18436")
+			part.call(0,.65,0,.76,.1,.76,"#7e6884")
+			part.call(0,.71,0,.55,.04,.55,"#413047")
+			for i in 4:
+				var side := Node3D.new()
+				root.add_child(side)
+				side.rotation.y=i*PI/2
+				sbox(side,Vector3(.15,.15,.025),Vector3(0,.38,.31),Color("#f6bc4b")).rotation.z=PI/4

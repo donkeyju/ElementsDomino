@@ -76,8 +76,10 @@ var intro_box: Control
 var intro_player: VideoStreamPlayer
 var modes_box: Control
 var themes_box: Control  # 테마 고르기 화면
-var themes_row: HBoxContainer
-var themes_hint: Label
+var themes_grid: GridContainer
+var theme_art: Array[Control] = []
+var theme_frame := 0
+var theme_total: Label
 var cur_theme := "normal"  # 스테이지 고르기에서 보고 있는 테마
 var title_head: Label
 var flash_rect: ColorRect
@@ -445,6 +447,7 @@ func start_level(i: int) -> void:
 				x.p = hand[x.pi]
 	var L: Dictionary = Rules.LEVELS[i]
 	cur_theme = Rules.group_of(i)
+	map.decor = cur_theme  # 튜토리얼도 바닥 테마와 별개로 구분한다.
 	# 판 이름은 시작할 때 잠깐만 (튜토리얼은 이름 뒤에 한 줄 안내)
 	var nm := "%d. %s" % [i + 1, L.n]
 	begin_map(nm + ", " + L.tip if L.get("tm", "") == "tutorial" else nm)
@@ -1313,7 +1316,7 @@ func show_screen(n: String) -> void:
 	side_open = false
 	screen = n
 	title.visible = true
-	title_bg.visible = n != "menu" and n != "modes"
+	title_bg.visible = n not in ["menu", "modes", "themes"]
 	menu_box.visible = n == "menu"
 	intro_box.visible = n == "intro"
 	modes_box.visible = n == "modes"
@@ -1620,75 +1623,59 @@ func lv_input(ev: InputEvent) -> void:
 # 테마 고르기: 테마마다 카드 한 장 (모은 별, 잠김 표시)
 const THEME_COL := {tutorial = Color("#a8dbc6"), normal = Color("#faf0ce"), pond = Color("#3aa0ff"), elec = Color("#facb42"), lava = Color("#ff6b3d"), mix = Color("#a3827c")}
 
+func select_theme(th: String) -> void:
+	if theme_open(th):
+		cur_theme = th
+		go(func(): show_screen("levels"))
+		return
+	var prev_theme: String = Rules.THEME_ORDER[Rules.THEME_ORDER.find(th) - 1]
+	var count := Rules.theme_levels(prev_theme).size()
+	show_modal(Rules.TNAME[th] + " 잠김", "%s %d단계를 클리어하면 열려요." % [Rules.TNAME[prev_theme], count], [["확인",close_modal]])
+
 func refresh_themes() -> void:
-	for c in themes_row.get_children():
+	theme_art.clear()
+	for c in themes_grid.get_children():
+		themes_grid.remove_child(c)
 		c.queue_free()
-	const TCOL := THEME_COL
-	const TDESC := {tutorial = "규칙 익히기", normal = "장치", pond = "물", elec = "전기", lava = "불", mix = "전부"}   # 테마 컨셉 한 단어
-	const TICON := {tutorial = "token", normal = "king", pond = "drop", elec = "r_shock", lava = "r_fire", mix = "star"}   # 테마 칸 맨 위 도트 그림
+	var total := 0
+	var highlighted := false
 	for k in Rules.THEME_ORDER.size():
 		var th: String = Rules.THEME_ORDER[k]
-		var ls: Array = Rules.theme_levels(th)
-		var got := 0
-		for i in ls:
-			got += star_n(stars.get(i, 0))
+		var score := theme_star_count(th)
+		total += score.x
 		var open := theme_open(th)
-		var col: Color = TCOL[th] if open else Color("#5c5560")
-		var pc := PanelContainer.new()
-		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pc.add_theme_stylebox_override("panel", pix_box(WSLAB if open else WSLAB_D))
-		var t := th
-		pc.gui_input.connect(func(ev):
-			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed and theme_open(t):
-				cur_theme = t
-				go(func(): show_screen("levels")))
-		themes_row.add_child(pc)
-		var v := VBoxContainer.new()
-		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		v.add_theme_constant_override("separation", 6)
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pc.add_child(v)
-		# 맨 위 그림: 열린 테마는 테마 그림, 잠긴 테마는 자물쇠 (글씨 "잠김" 대신)
-		var ic := TextureRect.new()
-		ic.texture = icon_x(TICON[th] if open else "lock", 2)
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		ic.custom_minimum_size = Vector2(0, 28)
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(ic)
-		# 튜토리얼은 이름이 길어 큰 글씨(24)에 안 들어감 → 위에 "튜토리얼", 크게 "기초"
-		var big: String = "기초" if th == "tutorial" else Rules.TNAME[th]
-		var lines := [["튜토리얼" if th == "tutorial" else "테마 %d" % k, Color("#a3827c")], [big, col], [TDESC[th], INK if open else Color("#6d6271")]]
-		if open:
-			lines.append(["%d/%d" % [got, ls.size() * 3], HEAD_GOLD])
-		for j in lines.size():
-			if j == 3:   # 별 수 줄: 도트 별 + 숫자
-				var srow := HBoxContainer.new()
-				srow.alignment = BoxContainer.ALIGNMENT_CENTER
-				srow.add_theme_constant_override("separation", 3)
-				srow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				var sic := TextureRect.new()
-				sic.texture = icon_tex("star")
-				sic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-				sic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				srow.add_child(sic)
-				var sl := shadow_label(lines[j][0], lines[j][1])
-				sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				srow.add_child(sl)
-				v.add_child(srow)
-				continue
-			var l := Label.new()
-			l.text = lines[j][0]
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			l.add_theme_color_override("font_color", lines[j][1])
-			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			if j == 1:
-				l.add_theme_font_override("font", font_big)
-				l.add_theme_font_size_override("font_size", 24)   # 글씨는 12·24(1점·2점)만
-				l.add_theme_color_override("font_shadow_color", Color("#170d0e"))
-				l.add_theme_constant_override("shadow_offset_x", 2)
-				l.add_theme_constant_override("shadow_offset_y", 2)
-			v.add_child(l)
-	themes_hint.text = ""
+		var current := open and not highlighted and not cleared(Rules.theme_levels(th)[-1])
+		highlighted = highlighted or current
+		var card := mk_btn("",select_theme.bind(th),themes_grid)
+		card.custom_minimum_size = Vector2(144,98)
+		card.accessibility_name = Rules.TNAME[th] + (" 별 %d/%d" % [score.x,score.y] if open else " 잠김")
+		var rim := GOLD if current else (WOOD if open else STONE_D)
+		card.add_theme_stylebox_override("normal",pix_box(rim))
+		card.add_theme_stylebox_override("hover",pix_box(GOLD_H if open else STONE_H))
+		card.add_theme_stylebox_override("pressed",pix_box(GOLD_P if open else STONE_P))
+		var art := Control.new()
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		art.set_anchors_preset(Control.PRESET_FULL_RECT)
+		art.draw.connect(draw_theme.bind(art,k,open,current,score))
+		card.add_child(art)
+		theme_art.append(art)
+	theme_total.text = "%d / %d" % [total,Rules.LEVELS.size()*3]
+
+func draw_theme(art: Control, k: int, open: bool, current: bool, score: Vector2i) -> void:
+	var th: String = Rules.THEME_ORDER[k]
+	var tint: Color = THEME_COL[th]
+	var sky := Color("#201b29").lerp(tint,0.16 if open else 0.08)
+	art.draw_rect(Rect2(3,3,138,65),sky)
+	art.draw_texture_rect_region(preload("res://art/title/themes.png"),Rect2(4,3,136,64),Rect2(136 * theme_frame,k*64,136,64),Color.WHITE if open else Color(0.82,0.82,0.86))
+	var ink := Color("#301a0b") if current else Color("#fff1cc")
+	var name_: String = Rules.TNAME[th]
+	art.draw_string(font_bold,Vector2(12,86),name_,HORIZONTAL_ALIGNMENT_LEFT,-1,12,ink)
+	if open:
+		art.draw_texture(icon_tex("star"),Vector2(74,75))
+		art.draw_string(font_bold,Vector2(90,86),"%d/%d"%[score.x,score.y],HORIZONTAL_ALIGNMENT_RIGHT,44,12,ink)
+	else:
+		art.draw_texture(icon_x("lock",2),Vector2(112,72))
 
 # =====================================================================
 # 화면 전환 (저주받은 보드게임 컨셉), 세 가지:
@@ -2724,6 +2711,29 @@ func guide_foe(parent: Node, k: String) -> void:
 		l2.add_theme_color_override("font_color", Color("#facb42"))
 		v.add_child(l2)
 
+func selection_backdrop(parent: Control) -> void:
+	var court := TextureRect.new()
+	court.texture = preload("res://art/title/court.png")
+	court.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	court.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	court.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	court.set_anchors_preset(Control.PRESET_FULL_RECT)
+	court.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(court)
+
+func selection_header(parent: Control, caption: String, back_text: String, target: String) -> void:
+	var back := menu_btn(back_text, true, func(): show_screen(target), parent)
+	back.icon = icon_tex("arrow_l")
+	back.position = Vector2(10, 8)
+	back.size = Vector2(90, 34)
+	var heading := shadow_label(caption, Color("#fff1cc"))
+	heading.add_theme_font_size_override("font_size", 24)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.anchor_right = 1.0
+	heading.offset_top = 12
+	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(heading)
+
 func build_title() -> void:
 	title = Control.new()
 	title.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2794,14 +2804,7 @@ func build_title() -> void:
 	modes_box = Control.new()
 	modes_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	title.add_child(modes_box)
-	var court := TextureRect.new()
-	court.texture = preload("res://art/title/court.png")
-	court.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	court.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	court.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	court.set_anchors_preset(Control.PRESET_FULL_RECT)
-	court.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	modes_box.add_child(court)
+	selection_backdrop(modes_box)
 	var mcc := CenterContainer.new()   # 두 칸을 가운데에 모아, 둘레로 배경 그림이 보이게
 	mcc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	mcc.offset_top = 32
@@ -2833,37 +2836,35 @@ func build_title() -> void:
 					go(new_run, "piece")]])
 		else:
 			go(new_run, "piece"), "challenge")
-	var back := menu_btn("처음 화면", true, func(): show_screen("menu"), modes_box)
-	back.icon = icon_tex("arrow_l")
-	back.position = Vector2(10, 8)
-	back.size = Vector2(90, 34)
-	var heading := shadow_label("모드 선택", Color("#fff1cc"))
-	heading.add_theme_font_size_override("font_size", 24)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.anchor_right = 1.0
-	heading.offset_top = 12
-	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	modes_box.add_child(heading)
-	# --- 테마 고르기: 테마 카드가 가로로 한 줄 ---
+	selection_header(modes_box,"모드 선택","처음 화면","menu")
 	themes_box = Control.new()
 	themes_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	title.add_child(themes_box)
-	themes_row = HBoxContainer.new()
-	themes_row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	themes_row.offset_left = 8
-	themes_row.offset_right = -8
-	themes_row.offset_top = 38
-	themes_row.offset_bottom = -12
-	themes_row.add_theme_constant_override("separation", 6)
-	themes_box.add_child(themes_row)
-	themes_hint = Label.new()
-	themes_hint.add_theme_color_override("font_color", Color("#a3827c"))
-	themes_hint.anchor_top = 1.0
-	themes_hint.anchor_bottom = 1.0
-	themes_hint.offset_left = 10
-	themes_hint.offset_top = -20
-	themes_box.add_child(themes_hint)
-	screen_head(themes_box, "테마 선택", "← 모드 고르기", func(): show_screen("modes"))
+	selection_backdrop(themes_box)
+	selection_header(themes_box,"테마 선택","모드 선택","modes")
+	var totals := HBoxContainer.new()
+	totals.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	totals.offset_left = -94
+	totals.offset_top = 11
+	totals.offset_right = -14
+	totals.offset_bottom = 37
+	totals.alignment = BoxContainer.ALIGNMENT_END
+	themes_box.add_child(totals)
+	var star_icon := TextureRect.new()
+	star_icon.texture = icon_tex("star")
+	star_icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	totals.add_child(star_icon)
+	theme_total = shadow_label("",Color("#fff1cc"))
+	totals.add_child(theme_total)
+	var grid_center := CenterContainer.new()
+	grid_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	grid_center.offset_top = 42
+	themes_box.add_child(grid_center)
+	themes_grid = GridContainer.new()
+	themes_grid.columns = 3
+	themes_grid.add_theme_constant_override("h_separation",8)
+	themes_grid.add_theme_constant_override("v_separation",8)
+	grid_center.add_child(themes_grid)
 	# --- 스테이지 고르기 ---
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2884,6 +2885,8 @@ func build_title() -> void:
 	lv_board.draw.connect(lv_draw)
 	title_sel.add_child(slab(lv_board, Vector2(4, 4)))
 	title_grid = HBoxContainer.new()   # (안 씀: 예전 이름 유지용)
+	title_grid.hide()
+	lv_board.add_child(title_grid)
 	lv_token = TextureRect.new()
 	lv_token.texture = icon_tex("token")
 	lv_token.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -3421,6 +3424,12 @@ func _process(delta: float) -> void:
 	update_logo()
 	update_guide_clips()
 	update_title_fx(delta)
+	if themes_grid.is_visible_in_tree():
+		var frame := int(clock / 100.0) % 24
+		if theme_frame != frame:
+			theme_frame = frame
+			for art in theme_art:
+				art.queue_redraw()
 	if lv_board and title_sel.visible:
 		lv_board.queue_redraw()
 	# 배경음악: 로고 화면엔 없음, 메뉴 화면은 메뉴 곡, 판 위에선 게임 곡
