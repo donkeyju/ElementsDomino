@@ -3037,6 +3037,21 @@ func selection_header(parent: Control, caption: String, back_text: String, targe
 	parent.add_child(heading)
 	return heading
 
+# 3x5 점 글씨 (숫자·점·v만): 버전 번호처럼 아주 작게 보일 글에 씀
+const TINY := {
+	"0": "111101101101111", "1": "010110010010111", "2": "111001111100111", "3": "111001111001111",
+	"4": "101101111001001", "5": "111100111001111", "6": "111100111101111", "7": "111001001001001",
+	"8": "111101111101111", "9": "111101111001111", ".": "000000000000100", "v": "000000101101010",
+}
+func tiny_text(c: CanvasItem, t: String, col: Color) -> void:
+	var x := 0.0
+	for ch in t:
+		var g: String = TINY.get(ch, "")
+		for k in g.length():
+			if g[k] == "1":
+				c.draw_rect(Rect2(x + k % 3, k / 3, 1, 1), col)
+		x += 2.0 if ch == "." else 4.0
+
 func build_title() -> void:
 	title = Control.new()
 	title.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -3071,13 +3086,12 @@ func build_title() -> void:
 	dev_btn.offset_top = -76
 	dev_btn.offset_bottom = -56
 	dev_btn.visible = dev_on
-	# 버전 표시 (왼쪽 위 작게): 새 버전이 반영됐는지 바로 알 수 있게
-	var bid: String = preload("res://build_info.gd").ID
-	var ver := Label.new()
-	ver.text = "v%s  %s" % [ProjectSettings.get_setting("application/config/version", "0.1.0"), bid if bid != "" else "개발 중"]
-	ver.add_theme_color_override("font_color", Color(0.98, 0.94, 0.81, 0.55))
-	ver.position = Vector2(5, 2)
+	# 버전 표시 (왼쪽 위, 3x5 점 글씨로 아주 작게): 메인에 올릴 때마다 웹 배포가 번호를 올림
+	var bid: String = preload("res://build_info.gd").VERSION
+	var ver := Control.new()
+	ver.position = Vector2(4, 3)
 	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ver.draw.connect(func(): tiny_text(ver, "v" + bid, Color(0.98, 0.94, 0.81, 0.5)))
 	menu_box.add_child(ver)
 	# --- 시작 영상 (누르면 건너뛰기) ---
 	intro_box = Control.new()

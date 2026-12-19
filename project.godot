@@ -4,7 +4,6 @@ config_version=5
 
 [application]
 
-config/version="0.1.0"
 config/name="도미노 연쇄 퍼즐"
 run/main_scene="res://main.tscn"
 config/icon="res://art/icon/icon.png"

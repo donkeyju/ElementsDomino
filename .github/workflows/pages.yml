@@ -34,9 +34,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # 시작 화면 왼쪽 위 버전 표시: 커밋 번호 + 한국 시각
-          stamp="${GITHUB_SHA:0:7} $(TZ=Asia/Seoul date +'%m-%d %H:%M')"
-          printf 'extends RefCounted\n\nconst ID := "%s"\n' "$stamp" > build_info.gd
+          # 시작 화면 왼쪽 위 버전 번호: 메인에 올릴 때마다(배포 한 번마다) 0.1.N 으로 하나씩 오름
+          printf 'extends RefCounted\n\nconst VERSION := "0.1.%s"\n' "$GITHUB_RUN_NUMBER" > build_info.gd
           godot --headless --import
           godot --headless --script tests/pawn_chain_test.gd
           godot --headless --export-pack Web "$RUNNER_TEMP/index.pck"
