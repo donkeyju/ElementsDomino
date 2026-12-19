@@ -34,6 +34,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # 시작 화면 왼쪽 위 버전 표시: 커밋 번호 + 한국 시각
+          stamp="${GITHUB_SHA:0:7} $(TZ=Asia/Seoul date +'%m-%d %H:%M')"
+          printf 'extends RefCounted\n\nconst ID := "%s"\n' "$stamp" > build_info.gd
           godot --headless --import
           godot --headless --script tests/pawn_chain_test.gd
           godot --headless --export-pack Web "$RUNNER_TEMP/index.pck"

@@ -3071,6 +3071,14 @@ func build_title() -> void:
 	dev_btn.offset_top = -76
 	dev_btn.offset_bottom = -56
 	dev_btn.visible = dev_on
+	# 버전 표시 (왼쪽 위 작게): 새 버전이 반영됐는지 바로 알 수 있게
+	var bid: String = preload("res://build_info.gd").ID
+	var ver := Label.new()
+	ver.text = "v%s  %s" % [ProjectSettings.get_setting("application/config/version", "0.1.0"), bid if bid != "" else "개발 중"]
+	ver.add_theme_color_override("font_color", Color(0.98, 0.94, 0.81, 0.55))
+	ver.position = Vector2(5, 2)
+	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_box.add_child(ver)
 	# --- 시작 영상 (누르면 건너뛰기) ---
 	intro_box = Control.new()
 	intro_box.set_anchors_preset(Control.PRESET_FULL_RECT)
