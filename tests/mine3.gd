@@ -50,15 +50,43 @@ func pick_theme() -> String:
 		return ["pond", "elec", "lava"][randi() % 3]
 	return theme
 
-# 적 놓기. ty = 그림 종류, th = 속성 말이면 true
-func add_enemy(c: Vector2i, pc: String, ty: String = "") -> void:
+# 적 놓기. pc = 모양, el = 속성 말이면 그 속성 (자기 속성 면역, 상극 약점: 불←물, 물←전기, 전기←불)
+#  ty 를 주면 FOES 의 특별한 말 (쇠갑옷·얼음돌이: 체력 2)
+const WEAK := {"": "", "fire": "water", "water": "elec", "elec": "fire"}
+func add_enemy(c: Vector2i, pc: String, ty: String = "", el: String = "") -> void:
 	if ty == "":
-		ty = {pawn = "slime", bishop = "drop", knight = "iron", rook = "ice"}[pc]
-		ens.append({x = c.x, y = c.y, type = ty, pc = pc, hp = 1, max = 1, imm = "", weak = "", th = false})
+		var t0: String = {pawn = "slime", bishop = "drop", knight = "iron", rook = "ice"}[pc]
+		ens.append({x = c.x, y = c.y, type = t0, pc = pc, hp = 1, max = 1, imm = el, weak = WEAK[el], th = false})
 	else:
 		var fo: Dictionary = Rules.FOES[ty]
 		ens.append({x = c.x, y = c.y, type = ty, pc = fo.pc, hp = fo.hp, max = fo.hp, imm = fo.imm, weak = fo.weak, th = true})
 	take(c)
+
+# 이 연쇄(속성 el)로 쓰러뜨릴 수 있는 말 속성 하나 고르기
+func piece_el(el: String) -> String:
+	var opts := []
+	for e2 in ["", "fire", "water", "elec"]:
+		if e2 != "" and e2 == el:
+			continue
+		var w := 1.0
+		if theme == "mix":
+			w = 1.0 if e2 == "" else 1.5
+		elif e2 == tel(theme):
+			w = 3.0
+		elif e2 == "":
+			w = 1.5
+		else:
+			w = 0.7
+		opts.append([e2, w])
+	var tot := 0.0
+	for o in opts:
+		tot += o[1]
+	var r := randf() * tot
+	for o in opts:
+		r -= o[1]
+		if r <= 0:
+			return o[0]
+	return ""
 
 # 도미노 하나 놓기 (속성 el), 넘어진 뒤 연쇄 속성을 돌려줌
 func put_dom(c: Vector2i, f: int, k: String, own: String, el: String) -> String:
@@ -187,11 +215,10 @@ func build() -> bool:
 						# 전선 가운데 칸에 적을 올려 두면 같이 감전
 						if randf() < 0.5 and path.size() >= 3:
 							var mid: Vector2i = path[1 + randi() % (path.size() - 2)] if path.size() > 3 else path[1]
-							var ty: String = ["iron", "drop", ""][randi() % 3]
-							if ty == "":
-								add_enemy(mid, "pawn")
+							if randf() < 0.3:
+								add_enemy(mid, "knight", "iron")
 							else:
-								add_enemy(mid, Rules.FOES[ty].pc, ty)
+								add_enemy(mid, ["pawn", "bishop", "knight", "rook"][randi() % 4], "", piece_el("elec"))
 						special += 1
 						q.append([we + D8[g], g, "elec"])
 						continue
@@ -252,7 +279,7 @@ func build() -> bool:
 			q.append([c + D8[f], f, e3])
 			continue
 		if not want_more:
-			add_enemy(c, "pawn")
+			add_enemy(c, "pawn", "", piece_el(el))
 			if isfree(c + vv):
 				take(c + vv)
 				leaves.append([c + vv, v])
@@ -261,33 +288,25 @@ func build() -> bool:
 		var pcs := ["pawn", "bishop", "knight", "rook"]
 		var pc: String = pcs[randi() % 4]
 		var ty := ""
-		# 속성 말: 이 연쇄로 쓰러뜨릴 수 있는 것만
-		if randf() < 0.45:
-			var opts := []
-			for t2 in ["flame", "drop", "spark", "iron", "ice"]:
-				var fo: Dictionary = Rules.FOES[t2]
-				if fo.imm == el:
-					continue
-				if fo.hp >= 2 and fo.weak != el:
-					continue
-				var tt: String = {flame = "lava", drop = "pond", spark = "elec", iron = "elec", ice = "lava"}[t2]
-				if theme != "mix" and tt != theme and not (t2 == "flame" and theme == "pond"):
-					continue
-				opts.append(t2)
-			if opts.size() > 0:
-				ty = opts[randi() % opts.size()]
-				pc = Rules.FOES[ty].pc
+		var pel := piece_el(el)
+		# 가끔 체력 2 갑옷 말 (그 약점 속성 연쇄일 때만): 쇠갑옷(전기 약점) / 얼음돌이(불 약점)
+		if randf() < 0.12 and el == "elec":
+			ty = "iron"
+			pc = "knight"
+		elif randf() < 0.12 and el == "fire":
+			ty = "ice"
+			pc = "rook"
 		match pc:
 			"pawn":
-				add_enemy(c, "pawn", ty)
+				add_enemy(c, "pawn", ty, pel)
 				q.append([c + vv, v, el])
 			"bishop":
-				add_enemy(c, "bishop", ty)
+				add_enemy(c, "bishop", ty, pel)
 				for dd in [1, 7]:
 					var nv: int = (v + dd) % 8
 					q.append([c + D8[nv], nv, el])
 			"knight":
-				add_enemy(c, "knight", ty)
+				add_enemy(c, "knight", ty, pel)
 				for o in Rules.knight_cells(vv):
 					var step := Vector2i(signi(o.x), 0) if absi(o.x) == 2 else Vector2i(0, signi(o.y))
 					for j in [1, 2]:
@@ -302,10 +321,10 @@ func build() -> bool:
 					if not isfree(c + vv * j):
 						ok = false
 				if not ok:
-					add_enemy(c, "pawn", "flame" if ty == "flame" else "")
+					add_enemy(c, "pawn", "", pel)
 					q.append([c + vv, v, el])
 					continue
-				add_enemy(c, "rook", ty)
+				add_enemy(c, "rook", ty, pel)
 				for j in range(1, L + 1):
 					take(c + vv * j)
 				q.append([c + vv * (L + 1), v, el])
@@ -358,6 +377,14 @@ func rows() -> Array:
 	for y in H:
 		out.append("".join(g.slice(y * W, (y + 1) * W)))
 	return out
+
+# 속성 말 목록 "x,y,속성 ..."
+func elems() -> String:
+	var u := []
+	for e in ens:
+		if not e.th and e.type != "boss" and e.imm != "":
+			u.append("%d,%d,%s" % [e.x, e.y, e.imm])
+	return " ".join(u)
 
 # 말이 서 있는 칸의 지형 (바닥이 아니면)
 func under() -> String:
@@ -419,5 +446,6 @@ func _init() -> void:
 		print("FOUND seed=%d W=%d H=%d th=%s en=%d min=%d count=%d nodes=%d hand=%s sol=%s" % [sd, W, H, theme, ens.size(), mn, c, sv.nodes, ",".join(hand), sv.key_of(best)])
 		print("MAP " + "|".join(rows()))
 		print("UNDER " + under())
+		print("ELEM " + elems())
 	printerr("STAT built=%d fewen=%d fewspecial=%d probefail=%d" % stat)
 	quit()

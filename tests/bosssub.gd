@@ -25,7 +25,12 @@ func _init() -> void:
 	var sol: String = a[3]
 	var hand := hand_of(sol)
 	var und: String = a[4] if a.size() > 4 else ""
-	var L := {map = rows, sol = sol, th = "normal", under = und}
+	var elm := {}
+	if a.size() > 5:
+		for part in a[5].split(" ", false):
+			var q := part.split(",")
+			elm["%s,%s" % [q[0], q[1]]] = q[2]
+	var L := {map = rows, sol = sol, th = "normal", under = und, elements = elm}
 	var m := Rules.parse_level(L, hand)
 	var mm: Dictionary = m.duplicate(true)
 	for s in m.sol[0]:
@@ -48,7 +53,9 @@ func _init() -> void:
 		var en: Dictionary = m.enemies[e]
 		var r2: Array = rows.duplicate()
 		r2[en.y] = r2[en.y].substr(0, en.x) + "B" + r2[en.y].substr(en.x + 1)
-		var L2 := {map = r2, sol = sol, th = "normal", bhp = hp, bweak = te, kind = "boss", under = und}
+		var elm2: Dictionary = elm.duplicate()
+		elm2.erase("%d,%d" % [en.x, en.y])
+		var L2 := {map = r2, sol = sol, th = "normal", bhp = hp, bweak = te, kind = "boss", under = und, elements = elm2}
 		var m2 := Rules.parse_level(L2, hand)
 		var sv = Solver.new(m2, hand)
 		var g := []
@@ -72,5 +79,9 @@ func _init() -> void:
 		print("BOSS hp=%d min=%d count=%d nodes=%d sol=%s" % [hp, best.size(), c, sv.nodes, sv.key_of(best)])
 		print("BMAP " + "|".join(r2))
 		print("BUNDER " + und)
+		var es := []
+		for k2 in elm2:
+			es.append("%s,%s" % [k2, elm2[k2]])
+		print("BELEM " + " ".join(es))
 		break
 	quit()
