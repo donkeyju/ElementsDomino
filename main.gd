@@ -414,7 +414,9 @@ func start_stage() -> void:
 		add_piece("n", te)
 		note += " %s 테마: %s 도미노 1개 받음" % [Rules.TNAME[th], Rules.EL[te].n]
 	sort_hand()
-	map = Rules.gen(slot(), hand, relics, lap())
+	# 필요 도미노 수는 스테이지 번호로 정함 (가방 + 지금 코인으로 살 수 있는 수를 넘지 않게)
+	var need := Rules.need_for(stage, th, hand, coins, COST)
+	map = Rules.gen(slot(), hand, relics, lap(), need)
 	var bs = null
 	for e in map.enemies:
 		if e.type == "boss":

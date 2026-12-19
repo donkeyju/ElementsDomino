@@ -1083,20 +1083,8 @@ class Gen:
 				if hand[avail[j]].el == te:
 					avail.append(avail.pop_at(j))
 					break
-		# 도전 2바퀴부터: 가방에 모자란 종류(must)를 정답이 꼭 다 쓰도록, 그 종류를 맨 먼저 꺼내 씀
-		var must: Array = cfg.get("must", [])
-		var n_must := 0
-		if not must.is_empty():
-			var a1 := []
-			var a2 := []
-			for j in avail:
-				if (hand[j].k + "|" + hand[j].el) in must:
-					a2.append(j)
-				else:
-					a1.append(j)
-			n_must = a2.size()
-			avail = a1 + a2
 		var pre: float = cfg.get("pre", 0.0)
+		var exact: bool = cfg.get("exact", false)
 		boss = Vector2i(W >> 1, H >> 1) if cfg.get("boss", false) else null
 		if boss != null:
 			rs(boss)
@@ -1108,6 +1096,12 @@ class Gen:
 			var max_s: int = avail.size() - left
 			var steps: int = cfg.len[0] + Rules.R(cfg.len[1] - cfg.len[0] + 1)
 			steps = mini(steps, int(floor(max_s / (1.0 - pre))))
+			# 정확히 맞추기(도전 모드 필요 개수): 마지막 줄은 남은 도미노를 다 쓸 때까지 이어 감
+			var last_line: bool = exact and ti == cfg.ch - 1
+			if last_line:
+				steps = 99
+			if exact and avail.size() <= left:
+				return null   # 남은 줄마다 내 도미노가 하나씩은 있어야 함
 			if steps < 1:
 				return null
 			var sp := Vector2i.ZERO
@@ -1131,7 +1125,11 @@ class Gen:
 			var i := 0
 			var hf := -1   # 이 칸의 도미노가 맞게 될 방향 (-1 = 아무 방향이나: 밀기 칸)
 			while i < steps and not hit_boss:
+				if last_line and avail.is_empty():
+					break   # 마지막 도미노까지 다 놓음
 				var fx: bool = i > 0 and prev_k != "split" and pre > 0 and randf() < pre
+				if last_line and avail.size() <= 1:
+					fx = false   # 마지막 한 개는 내 도미노로 끝냄
 				if fx:
 					if hf >= 0:
 						d = hf
@@ -1159,9 +1157,19 @@ class Gen:
 				prev_k = p.k
 				if p.el != "":
 					cel = "" if (cel == "fire" and p.el == "water") or (cel == "water" and p.el == "fire") else p.el
+				# 정확히 맞추기 모드: 가려는 칸이 막혔으면 넘어질 수 있는 다른 방향(맞는 방향에서 45도까지)으로 틀어 봄
+				#  (줄이 길어지면 벽·맵 끝에 부딪혀 실패하는 일이 많아서)
+				if exact and aim == null and not fits(p.k, c, d):
+					var alts := [0, 1, 2, 3, 4, 5, 6, 7].filter(func(a): return a != d and (hf < 0 or Rules.dir_diff(a, hf) <= 1))
+					alts.shuffle()
+					for a in alts:
+						if fits(p.k, c, a):
+							d = a
+							turn[-1].dir = d
+							break
 				var f: Vector2i = D8[d]
 				var s := Vector2i(-f.y, f.x)
-				var last := i == steps - 1
+				var last := i == steps - 1 or (last_line and avail.is_empty())
 				if p.k == "n":
 					var t := c + f
 					if isb(t):
@@ -1332,13 +1340,14 @@ class Gen:
 			for c in cells:
 				if c.t == "sw":
 					c.t = "f"
-		if n_must > 0:
-			var um := 0
+		# 도전 모드: 정답이 가방 도미노(필요 개수만큼 골라 둔 것)를 하나도 남김없이 써야 함
+		if exact:
+			var used_e := 0
 			for t in sol:
 				for x in t:
-					if not x.fixed and (hand[x.pi].k + "|" + hand[x.pi].el) in must:
-						um += 1
-			if um < n_must:
+					if not x.fixed:
+						used_e += 1
+			if used_e != hand.size():
 				return null
 		if n_mir < cfg.get("need_mir", 0) or n_door < cfg.get("need_door", 0) or n_ball < cfg.get("need_ball", 0):
 			return null
@@ -1474,6 +1483,15 @@ class Gen:
 					tl.append({x = s.x, y = s.y, dir = s.dir, pi = -1 if vp else s.pi, turn = ti, p = hand[s.pi]})
 			sol_out.append(tl)
 		return {W = W, H = H, cells = cells, enemies = real, balls = balls, theme = cfg.th, doms = fixed, sol = sol_out}
+
+	# 이 종류 도미노가 c에서 a 방향으로 넘어질 때 닿는 칸이 비어 있는지
+	func fits(k: String, c: Vector2i, a: int) -> bool:
+		var f: Vector2i = D8[a]
+		if k == "big":
+			return is_free(c + f) and is_free(c + f * 2)
+		if k == "split":
+			return is_free(c + D8[(a + 1) % 8]) and is_free(c + D8[(a + 7) % 8])
+		return is_free(c + f)
 
 	# 정답 배치를 도미노 목록으로. [도미노들, 각 줄 첫 도미노 번호들]
 	func build_doms(sol: Array) -> Array:
@@ -1641,16 +1659,6 @@ static func gen_level(i: int) -> Dictionary:
 	randomize()
 	return r
 
-# 가방에 없는 가상 도미노 하나 (캡슐에서 잘 나오는 비율대로: 1칸이 많고 2칸·갈래는 적게)
-static func virtual_piece(th: String, j: int) -> Dictionary:
-	var r := randf()
-	var k := "n" if r < 0.55 else ("big" if r < 0.8 else "split")
-	var te: String = THE.get(th, "")
-	var el := ""
-	if th != "normal" and randf() < 0.3:   # 캡슐처럼 일반이 많고 속성은 가끔
-		el = te if te != "" and randf() < 0.45 else pick(["fire", "water", "elec"])
-	return {k = k, el = el, id = -100 - j, virtual = true}
-
 # 여러 장 만들어 보고 가장 어려운 맵 (못 만들면 null)
 static func gen_best(st: int, cfg: Dictionary, hand: Array, relics: Dictionary, lap: int):
 	var want := mini(4 + lap * 4, 24)
@@ -1670,6 +1678,107 @@ static func gen_best(st: int, cfg: Dictionary, hand: Array, relics: Dictionary, 
 			break
 	return best
 
+# ===== 도전 모드 필요 도미노 수 (사용자 결정 12-19) =====
+#  가방이 크든 작든 판마다 "정답에 쓰는 내 도미노 수"는 스테이지 번호로 정해져요.
+#  가방에 남는 도미노는 여유분(실수해도 되는 몫), 모자라면 코인으로 캡슐을 사서 채워야 해요.
+#  NEED_TABLE[i] = (i+1)번째 판. 표가 끝나면 3판마다 +1, NEED_MAX에서 멈춤
+const NEED_TABLE := [3, 3, 4, 4, 5, 5, 6, 6, 7]   # 1바퀴 (9번째 = 보스)
+const NEED_STEP := 3     # 2바퀴부터는 3판마다 +1
+const NEED_MAX := 14     # 이보다 많으면 판이 너무 빽빽해서 맵이 잘 안 만들어져요
+const SHOP_PIECES := 3   # 상점 캡슐 하나로 "확실히" 얻는 도미노 수 (꾸러미는 3~5개, 적게 잡음)
+
+static func need_curve(stage: int) -> int:
+	if stage <= NEED_TABLE.size():
+		return NEED_TABLE[stage - 1]
+	@warning_ignore("integer_division")
+	var up := (stage - NEED_TABLE.size() - 1) / NEED_STEP + 1
+	return mini(NEED_TABLE[-1] + up, NEED_MAX)
+
+# 이 판에 쓸 수 있는 도미노 수 = 가방(노말 테마는 기본 블럭만) + 가진 코인으로 살 수 있는 만큼
+static func usable_pieces(th: String, hand: Array) -> Array:
+	if th == "normal":
+		return hand.filter(func(p): return p.k == "n" and p.el == "")
+	return hand.duplicate()
+
+static func buyable(coins: int, cost: int) -> int:
+	@warning_ignore("integer_division")
+	return coins / cost * SHOP_PIECES
+
+# 실제로 이 판에 필요한 개수: 곡선 값, 단 가방 + 살 수 있는 수를 넘지 않게
+static func need_for(stage: int, th: String, hand: Array, coins: int, cost: int) -> int:
+	var have := usable_pieces(th, hand).size() + buyable(coins, cost)
+	return clampi(need_curve(stage), 1, maxi(1, have))
+
+# 필요 개수(need)만큼 도미노를 골라 맵 만들기. 가방이 모자라면 모자란 수만큼 "가방에 없는 기본 도미노"를 넣어 만들어요
+#  (그 몫은 판 중에 캡슐을 사서 채워야 깰 수 있음). 잘 안 만들어지면 1개씩 줄여 봄
+static func gen_need(st: int, cfg0: Dictionary, hand: Array, relics: Dictionary, lap: int, need: int):
+	var te: String = THE.get(cfg0.th, "")
+	var pool := usable_pieces(cfg0.th, hand)
+	for n in range(need, maxi(0, need - 3), -1):
+		var sub := []
+		var rest := pool.duplicate()
+		rest.shuffle()
+		# 테마 속성 도미노는 하나 꼭 넣음 (속성 지형을 쓰는 판이 되게)
+		if te != "":
+			for j in rest.size():
+				if rest[j].el == te:
+					sub.append(rest.pop_at(j))
+					break
+		while sub.size() < n and not rest.is_empty():
+			sub.append(rest.pop_back())
+		var j2 := 0
+		while sub.size() < n:   # 모자란 몫: 캡슐에 가장 흔한 기본 1칸
+			sub.append({k = "n", el = "", id = -100 - j2, virtual = true})
+			j2 += 1
+		var c := need_cfg(cfg0, n)
+		var r = gen_best(st, c, sub, relics, lap) if lap > 0 else _gen_first(st, c, sub, relics)
+		if r != null:
+			# 정답의 도미노 번호를 골라 둔 목록 번호 → 실제 가방 번호로 바꿈
+			for t in r.sol:
+				for x in t:
+					if x.pi >= 0:
+						var id = sub[x.pi].id
+						x.pi = -1
+						for h in hand.size():
+							if hand[h].id == id:
+								x.pi = h
+								break
+			r.need = n
+			r.extra = j2
+			return r
+	return null
+
+# 필요 개수 n에 맞게 맵 설정을 고침: 줄 하나가 너무 길면 맵이 잘 안 만들어져서
+#  내 도미노가 한 줄에 NEED_PER_LINE개쯤 되게 밀기 칸(줄)을 늘리고, 많으면 판도 조금 넓힘
+const NEED_PER_LINE := 4
+static func need_cfg(cfg0: Dictionary, n: int) -> Dictionary:
+	var c := cfg0.duplicate(true)
+	c.exact = true
+	var lines := ceili(n / float(NEED_PER_LINE))
+	c.ch = clampi(maxi(c.ch, lines), 1, mini(n, 4))
+	# 보스판: 마지막 줄은 보스 대신 졸개를 치며 남은 도미노를 다 씀 (보스에 닿으면 줄이 끝나서 개수를 못 맞추니까)
+	if c.get("boss", false):
+		c.ch = clampi(maxi(c.ch, 4), 1, n)   # 보스 체력을 채우려면 보스로 가는 줄이 3개는 있어야 함
+	if c.get("boss", false) and c.ch >= 2:
+		c.boss_lines = mini(c.get("boss_lines", c.ch), c.ch - 1)
+	@warning_ignore("integer_division")
+	var grow := maxi(0, n - 6) / 2
+	c.W = mini(13, c.W + grow)
+	c.H = mini(9, c.H + grow)
+	# 줄 하나에 들어갈 길이 (회색 도미노 몫까지): 마지막 줄은 남은 걸 다 씀
+	var per: float = float(n) / c.ch / (1.0 - float(c.get("pre", 0.0)))
+	c.len = [maxi(1, int(per) - 1), maxi(2, int(ceil(per)) + 1)]
+	if c.get("boss", false):
+		c.len = cfg0.len.duplicate()   # 보스로 가는 줄은 보스에 닿을 때까지 가야 하니 원래 길이
+	return c
+
+static func _gen_first(st: int, cfg: Dictionary, hand: Array, relics: Dictionary):
+	for a in 30000:
+		var r = try_gen(st, cfg, hand, false, relics)
+		if r != null:
+			return r
+	return null
+
 # 맵이 얼마나 어려운지 대충 매긴 점수: 적 수(체력 2 이상은 더 쳐줌) + 정답에 놓아야 하는 도미노 수
 static func hard_score(m: Dictionary) -> int:
 	var sc := 0
@@ -1684,7 +1793,7 @@ static func hard_score(m: Dictionary) -> int:
 #  테마(물·전기·용암 지형)만 바퀴를 따라 돌아요.
 #  그리고 맵을 여러 장 만들어 본 뒤 가장 어려운 맵을 골라요. 바퀴가 돌수록 더 많이 만들어 보고 고름
 #  (맵 만들기는 긴 줄일수록 실패가 많아서, 숫자만 키우면 오히려 짧고 쉬운 맵만 살아남기 때문)
-static func gen(st: int, hand: Array, relics: Dictionary, lap: int = 0) -> Dictionary:
+static func gen(st: int, hand: Array, relics: Dictionary, lap: int = 0, need: int = 0) -> Dictionary:
 	var cfg: Dictionary = STAGES[st - 1].duplicate(true)
 	if lap > 0:
 		if not cfg.get("boss", false):
@@ -1700,29 +1809,11 @@ static func gen(st: int, hand: Array, relics: Dictionary, lap: int = 0) -> Dicti
 		if cfg.get("boss", false):
 			cfg.bhp_min = 3 + lap
 	cfg.ch = maxi(1, mini(cfg.ch, hand.size()))
-	# 2바퀴부터: 정답에 가방보다 도미노가 더 필요 (사용자 결정 12-17)
-	#  1바퀴 뒤 0~2개, 그다음 바퀴마다 1개씩 더. 모자란 건 판 중 캡슐로 뽑아야 함 (못 구하면 못 깸)
-	if lap > 0 and not cfg.get("boss", false):
-		var extra := randi_range(0, 2) + (lap - 1)
-		for tries in 3:
-			if extra <= 0:
-				break
-			var vh := hand.duplicate()
-			var must := []
-			for j in extra:
-				var v := virtual_piece(cfg.th, j)
-				vh.append(v)
-				var key: String = v.k + "|" + v.el
-				if not key in must:
-					must.append(key)
-			var c3 := cfg.duplicate(true)
-			c3.must = must
-			c3.ch = maxi(1, mini(cfg.ch, vh.size()))
-			var r3 = gen_best(st, c3, vh, relics, lap)
-			if r3 != null:
-				r3.extra = extra
-				return r3
-			extra -= 1
+	# 필요 개수가 정해져 있으면 (도전 모드, 사용자 결정 12-19): 정답이 딱 그 개수만큼 내 도미노를 씀
+	if need > 0:
+		var r_need = gen_need(st, cfg, hand, relics, lap, need)
+		if r_need != null:
+			return r_need
 	if lap > 0:
 		var want := mini(4 + lap * 4, 24)   # 몇 장 만들어 보고 고를지
 		var best = null
