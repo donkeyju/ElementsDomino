@@ -399,10 +399,10 @@ func build_terrain(map: Dictionary) -> void:
 			floor_plane(terrain, Vector2(1, 1), p + Vector3(0, 0.001, 0), stone_mat(stone_base(fl, dark_cell), hsh % 3, (hsh >> 3) % 4 == 0, (hsh >> 6) % 3))
 			if c.push:
 				start_plate(p)
-			if deco_v2 and t in ["puddle", "wire", "door", "sw", "rock", "wood"]:
+			if deco_v2 and t in ["wire", "door", "sw", "rock", "wood"]:
 				prop_v2(t, p, x, y)
 			elif t == "puddle":
-				overlay(p + Vector3(0, 0.003, 0), puddle_tex(absi(x * 31 + y * 17)), false)
+				overlay(p + Vector3(0, 0.003, 0), puddle_tex(absi(x * 31 + y * 17)), true)
 			elif t == "wire":
 				make_wire(p, x, y)
 			elif t == "mir":
@@ -506,15 +506,6 @@ func prop_v2(t: String, p: Vector3, x: int, y: int) -> void:
 			sbox(terrain, Vector3(0.22, 0.02, 0.22), p + Vector3(0, 0.17, 0), Color("#e2a940"))
 			box(terrain, Vector3(0.05, 0.012, 0.14), p + Vector3(0.01, 0.185, 0), Color("#301a0b"))
 			box(terrain, Vector3(0.12, 0.012, 0.04), p + Vector3(0, 0.185, 0.0), Color("#301a0b"))
-		"puddle":
-			# 물웅덩이: 칸 모양에 맞춘 울퉁불퉁 물 + 밝은 반짝 점
-			var wc := Color(0.2, 0.5, 0.78, 0.85)
-			var o1 := Vector3(float(hsh % 3 - 1) * 0.06, 0, float((hsh >> 2) % 3 - 1) * 0.06)
-			disc(terrain, 0.32, 0.012, p + Vector3(-0.08, 0.006, -0.06) + o1, wc).mesh.radial_segments = 7
-			disc(terrain, 0.26, 0.012, p + Vector3(0.14, 0.007, 0.1) - o1, wc).mesh.radial_segments = 6
-			disc(terrain, 0.36, 0.006, p + Vector3(0.02, 0.003, 0.02), Color(0.12, 0.3, 0.48, 0.6)).mesh.radial_segments = 8
-			box(terrain, Vector3(0.14, 0.014, 0.04), p + Vector3(-0.14, 0.014, -0.16) + o1, Color("#9fe0ff"), true)
-			box(terrain, Vector3(0.06, 0.014, 0.04), p + Vector3(0.18, 0.014, 0.08) - o1, Color("#9fe0ff"), true)
 		"wood":
 			# 장작더미: 원래 통나무 3개 + 양끝 말뚝 두 개
 			make_woodpile(terrain, p, Vector2i(x, y))
@@ -942,36 +933,31 @@ func lily_tex(rot: int) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 # 물웅덩이: 바닥 돌 위에 고인 얕은 물 (젖은 테두리 + 비친 하늘 반짝임)
+var puddles := {}
+
 func puddle_tex(v: int) -> ImageTexture:
-	var n := 24
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77 + v % 5
-	var blobs := []
-	for i in 3:
-		blobs.append([Vector2(rng.randf_range(8, 16), rng.randf_range(8, 16)), rng.randf_range(5.5, 7.5)])
-	var inside := func(x: int, y: int, grow: float) -> bool:
-		for b in blobs:
-			if Vector2(x + 0.5, y + 0.5).distance_to(b[0]) < b[1] + grow:
-				return true
-		return false
-	for y in n:
-		for x in n:
-			if inside.call(x, y, 0.0):
-				var c := Color("#5c5560")
-				if not inside.call(x, y - 1, 0.0) or not inside.call(x - 1, y, 0.0):
-					c = Color("#2b252f")   # 위·왼쪽 가장자리 그늘
-				img.set_pixel(x, y, c)
-			elif inside.call(x, y, 1.3):
-				img.set_pixel(x, y, Color("#2b252f"))   # 젖어서 어두운 돌 테두리
-	# 반짝임: 짧은 가로줄 두 개
-	var b0: Vector2 = blobs[0][0]
-	for k in 4:
-		img.set_pixel(int(b0.x) - 2 + k, int(b0.y) - 2, Color("#9fe0ff") if k > 0 else Color("#faf0ce"))
-	for k in 2:
-		img.set_pixel(int(b0.x) + 2 + k, int(b0.y) + 2, Color("#3c8cd9"))
-	return ImageTexture.create_from_image(img)
+	# 말 받침(반지름 0.36칸) 바깥의 네 귀퉁이에도 물결이 남도록 한다.
+	var variant := v % 3
+	if puddles.has(variant):
+		return puddles[variant]
+	var img := Image.create(24, 24, false, Image.FORMAT_RGBA8)
+	img.fill(Color.TRANSPARENT)
+	var inset := [12, 6, 4, 3, 2, 2, 1, 1, 1, 1, 1, 1]
+	for y in range(1, 23):
+		var pad: int = inset[mini(y, 23 - y)]
+		for x in range(pad, 24 - pad):
+			var edge := mini(mini(x, 23 - x) - pad, mini(y, 23 - y) - int(inset[mini(x, 23 - x)]))
+			var color := Color("#308bd0")
+			if edge == 0:
+				color = Color("#173c69")
+			elif edge <= 2:
+				color = Color("#6dd7f9") if y > 9 else Color("#4db4ed")
+			img.set_pixel(x, y, color)
+	for pt in [Vector2i(4, 5), Vector2i(16, 18), Vector2i(3, 16), Vector2i(17, 6)]:
+		img.fill_rect(Rect2i(pt.x, pt.y, 3 + variant, 1), Color("#d4fcff"))
+	img.fill_rect(Rect2i(9 + variant, 20, 5, 1), Color("#d4fcff"))
+	puddles[variant] = ImageTexture.create_from_image(img)
+	return puddles[variant]
 
 # ----- 도미노 하나 만들기 -----
 #  pivot(칸 가운데, 방향으로 돌림) → tilt(앞쪽 아래 모서리, 넘어질 때 이 축으로 기울어짐) → 몸통
@@ -1010,8 +996,8 @@ func make_domino(parent: Node3D, p: Dictionary, fixed: bool, ghost_alpha := 1.0)
 		parent.add_child(pivot)
 		return pivot
 	var skn: int = int(p.get("skin", skin_eq.get("none" if p.el == "" else p.el, 0))) if not fixed else 0
-	if p.k == "n" and not fixed and ghost_alpha >= 1.0:
-		DominoSkin.build(tilt, p.el, skn)
+	if p.k == "n" and ghost_alpha >= 1.0:
+		DominoSkin.build(tilt, p.el, skn, col, T, Wd)
 	else:
 		var body := box(tilt, Vector3(T, h, Wd), Vector3(-T / 2, h / 2, 0), col)
 		if ghost_alpha >= 1.0:
@@ -1752,7 +1738,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		if d.get("fell", false):
 			th = fall_angle(maxf(0, at - d.fallT) if animating else 9.0, Rules.KIND[d.p.k].h, reach_of(d.p.k, d.dir), d.get("lean", false))
 		var node: Node3D = dom_nodes[i]
-		if animating and d.has("dir0") and at < d.fallT + 0.15:
+		if animating and d.has("dir0") and Rules.dir_diff(d.dir0, d.dir) != 4 and at < d.fallT + 0.15:
 			# 맞기 전에는 원래 방향 → 맞는 순간 0.15박자 동안 맞은 방향으로 휙 돌아감
 			place_domino(node, d.x, d.y, d.dir0, th)
 			if at > d.fallT:

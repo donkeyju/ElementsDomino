@@ -180,7 +180,6 @@ func _ready() -> void:
 		new_run()
 		add_child(load("res://tests/demo.gd").new())
 	elif "--reel" in OS.get_cmdline_user_args():   # 인트로 영상 장면 찍기 (tests/intro_reel.gd)
-		new_run()
 		add_child(load("res://tests/intro_reel.gd").new())
 	elif "--shot" in OS.get_cmdline_user_args():
 		# 시험용 화면 찍기: 처음 화면을 건너뛰고 도전 모드로 바로 시작 (--side 를 붙이면 메뉴를 연 채로)
@@ -233,7 +232,7 @@ func _ready() -> void:
 # =====================================================================
 # 판 진행
 # =====================================================================
-func pk(p: Dictionary) -> String:
+static func pk(p: Dictionary) -> String:
 	return p.k + "|" + p.el
 
 func add_piece(k: String, el: String) -> void:
@@ -619,10 +618,13 @@ func auto_dir(x: int, y: int):
 	return null
 
 func push_starts() -> Array:
+	return find_push_starts(map)
+
+static func find_push_starts(m: Dictionary) -> Array:
 	var a := []
-	for i in map.doms.size():
-		var d: Dictionary = map.doms[i]
-		if not d.get("fell", false) and map.cells[d.y * map.W + d.x].push:
+	for i in m.doms.size():
+		var d: Dictionary = m.doms[i]
+		if not d.get("fell", false) and m.cells[d.y * m.W + d.x].push:
 			a.append(i)
 	return a
 
@@ -1311,7 +1313,7 @@ func show_screen(n: String) -> void:
 	side_open = false
 	screen = n
 	title.visible = true
-	title_bg.visible = n != "menu"
+	title_bg.visible = n != "menu" and n != "modes"
 	menu_box.visible = n == "menu"
 	intro_box.visible = n == "intro"
 	modes_box.visible = n == "modes"
@@ -1323,6 +1325,8 @@ func show_screen(n: String) -> void:
 		title_time = 0.0
 		load_showcase()
 	if n == "intro":
+		curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE  # 전환이 열리는 중에도 건너뛰기
+		intro_player.volume_db = -80.0 if sfx.mute else 0.0
 		intro_player.play()
 	else:
 		intro_player.stop()
@@ -1344,8 +1348,11 @@ func refresh_modes() -> void:
 	if mode_rec.has("challenge"):
 		mode_rec.challenge[0].texture = icon_tex("flag")
 		var has_rec: bool = best.stage > 0
-		mode_rec.challenge[1].text = "최고 STAGE %d" % best.stage if has_rec else "기록 없음"
-		mode_rec.challenge[1].add_theme_color_override("font_color", Color("#facb42") if has_rec else Color("#a3827c"))
+		mode_rec.challenge[1].text = "최고 %d단계" % best.stage if has_rec else "첫 도전"
+		if has_run_save():
+			mode_rec.challenge[1].text = "이어하기 가능"
+			has_rec = true
+		mode_rec.challenge[1].add_theme_color_override("font_color", Color("#facb42") if has_rec else Color("#e5cfa1"))
 
 # 메인 화면 뒤에 보이는 판: 마지막 스테이지 맵에 정답 도미노를 세워 둔 모습
 func load_showcase() -> void:
@@ -2051,7 +2058,7 @@ func layout_title() -> void:
 	var k := minf(area.x / 480.0, area.y / 270.0)
 	title_stage.scale = Vector2.ONE * k
 	title_stage.position = ((area - title_stage.size * k) / 2).round()
-	title_settings.position.x = floorf(480 + title_stage.position.x / k - 60)
+	title_settings.position.x = floorf(480 + title_stage.position.x / k - title_settings.size.x - 16)
 
 func update_title_fx(delta: float) -> void:
 	if not menu_box.is_visible_in_tree() or logo_layer != null:
@@ -2082,8 +2089,10 @@ func build_home() -> void:
 	title_chain.texture = preload("res://art/title/cascade.png")
 	title_chain.hframes = 10
 	title_chain.vframes = 10
-	title_chain.position = Vector2(240, 125)
-	title_chain.scale = Vector2(2, 2)
+	# 크기를 바꿔도 발밑 그림자는 체스판의 같은 줄에 두기
+	var chain_scale := 1.6
+	title_chain.position = Vector2(240, roundf(195 - 35 * chain_scale))
+	title_chain.scale = Vector2.ONE * chain_scale
 	title_stage.add_child(title_chain)
 	if "--livebg" in OS.get_cmdline_user_args():
 		backing.hide()
@@ -2093,9 +2102,18 @@ func build_home() -> void:
 		# 궁전으로 덮인 동안에는 뒤의 3D 뷰포트를 렌더링하지 않는다.
 		menu_box.visibility_changed.connect(func(): view3d.visible = not menu_box.is_visible_in_tree())
 		view3d.visible = not menu_box.is_visible_in_tree()
-	var wordmark := TextureRect.new()
-	wordmark.texture = preload("res://art/title/mate.png")
+	var wordmark := Label.new()
+	wordmark.text = "도미노 메이트"
+	wordmark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wordmark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	wordmark.add_theme_font_override("font", font_bold)
+	wordmark.add_theme_font_size_override("font_size", 36)
+	wordmark.add_theme_color_override("font_color", Color("#fff1cc"))
+	wordmark.add_theme_color_override("font_shadow_color", Color("#140f1b"))
+	wordmark.add_theme_constant_override("shadow_offset_y", 3)
+	wordmark.mouse_filter = Control.MOUSE_FILTER_STOP
 	wordmark.position = Vector2(89, 13)
+	wordmark.size = Vector2(302, 52)
 	wordmark.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
 			dev_taps += 1
@@ -2107,7 +2125,7 @@ func build_home() -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", font_bold)
 	sub.add_theme_font_size_override("font_size", 12)
-	sub.add_theme_color_override("font_color", Color("#e5cfa1"))
+	sub.add_theme_color_override("font_color", Color("#facb42"))
 	sub.add_theme_color_override("font_outline_color", Color("#18101d"))
 	sub.add_theme_constant_override("outline_size", 3)
 	sub.position = Vector2(0, 65)
@@ -2139,7 +2157,8 @@ func build_home() -> void:
 	title_settings.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_settings.accessibility_name = "설정"
 	title_settings.position.y = 12
-	title_settings.size = Vector2(44, 44)
+	title_settings.add_theme_constant_override("icon_max_width", 15)
+	title_settings.size = Vector2(34, 34)
 	menu_box.resized.connect(layout_title)
 	layout_title()
 
@@ -2747,41 +2766,57 @@ func build_title() -> void:
 	intro_player.stream = load("res://intro/intro.ogv")
 	intro_player.expand = true
 	intro_player.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST   # 영상은 480x270 도트 그대로, 키울 때 뭉개지지 않게
-	intro_player.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var cinema := ColorRect.new()
+	cinema.color = Color("#100d15")
+	cinema.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cinema.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	intro_box.add_child(cinema)
+	var frame := AspectRatioContainer.new()
+	frame.ratio = 16.0 / 9.0
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	intro_box.add_child(frame)
 	intro_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	intro_player.finished.connect(intro_done)
-	intro_box.add_child(intro_player)
+	frame.add_child(intro_player)
 	intro_box.gui_input.connect(func(ev):
 		if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and ev.pressed:
 			intro_done())
-	var skip := small("누르면 건너뛰기")
-	skip.custom_minimum_size = Vector2(0, 0)
-	skip.anchor_left = 1.0
-	skip.anchor_right = 1.0
-	skip.anchor_top = 1.0
-	skip.anchor_bottom = 1.0
-	skip.offset_left = -110
-	skip.offset_top = -20
+	var skip := shadow_label("탭하여 건너뛰기", Color("#fff1cc"))
+	skip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	skip.add_theme_constant_override("outline_size", 3)
+	skip.add_theme_color_override("font_outline_color", Color("#18101d"))
+	skip.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	skip.offset_left = -104
+	skip.offset_top = -26
 	intro_box.add_child(skip)
 	# --- 모드 고르기: 화면을 좌우 두 칸으로 ---
 	modes_box = Control.new()
 	modes_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	title.add_child(modes_box)
+	var court := TextureRect.new()
+	court.texture = preload("res://art/title/court.png")
+	court.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	court.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	court.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	court.set_anchors_preset(Control.PRESET_FULL_RECT)
+	court.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	modes_box.add_child(court)
 	var mcc := CenterContainer.new()   # 두 칸을 가운데에 모아, 둘레로 배경 그림이 보이게
 	mcc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	mcc.offset_top = 22
+	mcc.offset_top = 32
 	mcc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	modes_box.add_child(mcc)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	mcc.add_child(hb)
-	mode_card(hb, "스테이지 모드", Color("#facb42"), ["정해진 퍼즐", "별 3개 모으기"], [
+	mode_card(hb, "스테이지", "테마별 퍼즐과 별 모으기", [
 		"테마별 정해진 퍼즐",
 		"튜토리얼 뒤 테마마다 판 10개",
 		"별 3개: 전멸, 목표 개수 이하, 처음 도전에 바로",
 		"다시 하기는 공짜",
 	], func(): go(func(): show_screen("themes")), "stage")
-	mode_card(hb, "도전 모드", Color("#ea8c2c"), ["무작위 8판 + 보스", "체력 5, 캡슐 뽑기"], [
+	mode_card(hb, "도전", "무작위 8판과 보스전", [
 		"무작위 맵 8판 + 보스",
 		"체력 5, 남은 적만큼 감소",
 		"코인으로 캡슐 뽑아 가방 키우기",
@@ -2798,7 +2833,17 @@ func build_title() -> void:
 					go(new_run, "piece")]])
 		else:
 			go(new_run, "piece"), "challenge")
-	screen_head(modes_box, "모드 선택", "← 처음 화면", func(): show_screen("menu"))
+	var back := menu_btn("처음 화면", true, func(): show_screen("menu"), modes_box)
+	back.icon = icon_tex("arrow_l")
+	back.position = Vector2(10, 8)
+	back.size = Vector2(90, 34)
+	var heading := shadow_label("모드 선택", Color("#fff1cc"))
+	heading.add_theme_font_size_override("font_size", 24)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.anchor_right = 1.0
+	heading.offset_top = 12
+	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	modes_box.add_child(heading)
 	# --- 테마 고르기: 테마 카드가 가로로 한 줄 ---
 	themes_box = Control.new()
 	themes_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2897,53 +2942,66 @@ func screen_head(parent: Node, title_t: String, back_t: String, back_cb: Callabl
 
 # 모드 소개 칸 하나 (칸 어디를 눌러도 들어감)
 var mode_rec := {}   # 모드 칸 아래 내 기록 줄: "stage"/"challenge" → [아이콘, 글]
-func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Array, cb: Callable, rec := "") -> void:
+func mode_card(parent: Node, name_: String, caption: String, lines: Array, cb: Callable, rec: String) -> void:
+	var stage_mode := rec == "stage"
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 6)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pc := slab(v, Vector2(12, 10))
-	pc.custom_minimum_size = Vector2(200, 170)
-	pc.mouse_filter = Control.MOUSE_FILTER_STOP
+	var pc := slab(v, Vector2(9, 6))
+	pc.custom_minimum_size = Vector2(200, 190)
+	parent.add_child(pc)
+	var art := Control.new()
+	art.custom_minimum_size.y = 72
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.draw.connect(func():
+		var mid := floorf(art.size.x / 2)
+		for i in range(-4, 4):
+			var tile := Color("#6d6271") if i % 2 else Color("#514959")
+			art.draw_rect(Rect2(mid + i * 17, 60, 17, 6), tile)
+			art.draw_rect(Rect2(mid + i * 17, 66, 17, 3), tile.darkened(0.45))
+		# 메인 연쇄 애니메이션 첫 프레임에서 같은 도미노와 킹을 사용
+		var atlas := preload("res://art/title/cascade.png")
+		if stage_mode:
+			art.draw_texture_rect_region(atlas, Rect2(mid - 45, 26, 86, 40), Rect2(3, 38, 86, 40))
+			for i in range(-1, 2):
+				art.draw_texture(icon_tex("star"), Vector2(mid + 19 * i - 6, 4 + abs(i) * 6))
+		else:
+			art.draw_texture_rect_region(atlas, Rect2(mid - 23, 6, 48, 60), Rect2(145, 18, 48, 60))
+			for i in [-1, 1]:
+				art.draw_texture(icon_x("r_fire", 2), Vector2(mid + 49 * i - 9, 43)))
+	v.add_child(art)
+	var label := shadow_label(caption, Color("#fff1cc"))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(label)
+	# 내 기록: 어두운 홈 안에 아이콘 + 한 줄 (모드 화면을 열 때마다 새로 채움)
+	var rp := PanelContainer.new()
+	rp.add_theme_stylebox_override("panel", pix_box(WSLAB_D, Vector2(6, 2)))
+	rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(rp)
+	var rh := HBoxContainer.new()
+	rh.add_theme_constant_override("separation", 4)
+	rh.alignment = BoxContainer.ALIGNMENT_CENTER
+	rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rp.add_child(rh)
+	var ic := TextureRect.new()
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rh.add_child(ic)
+	var rl := res_label("", Color("#facb42"))
+	rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rh.add_child(rl)
+	mode_rec[rec] = [ic, rl]
+	var action := menu_btn(name_, not stage_mode, cb, v)
+	action.add_theme_font_size_override("font_size", 24)
+	action.custom_minimum_size.y = 44
+	# 설명 및 버튼 외의 빈 공간을 눌러도 입장
 	pc.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
 			cb.call())
-	pc.mouse_entered.connect(func(): pc.add_theme_stylebox_override("panel", pix_box(WOOD_H, Vector2(3, 3))))
-	pc.mouse_exited.connect(func(): pc.add_theme_stylebox_override("panel", pix_box(DARKWOOD, Vector2(3, 3))))
-	parent.add_child(pc)
-	var t := shadow_label(name_, col)
-	t.add_theme_font_size_override("font_size", 24)
-	t.add_theme_constant_override("shadow_offset_x", 2)
-	t.add_theme_constant_override("shadow_offset_y", 2)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t)
-	for ln in short:   # 핵심 규칙만 짧게
-		var l := Label.new()
-		l.text = ln
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.add_theme_color_override("font_color", Color("#e5cfa1"))
-		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(l)
-	if rec != "":
-		# 내 기록: 어두운 홈 안에 아이콘 + 한 줄 (모드 화면을 열 때마다 새로 채움)
-		var rp := PanelContainer.new()
-		rp.add_theme_stylebox_override("panel", pix_box(WSLAB_D, Vector2(6, 2)))
-		rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		v.add_child(rp)
-		var rh := HBoxContainer.new()
-		rh.add_theme_constant_override("separation", 4)
-		rh.alignment = BoxContainer.ALIGNMENT_CENTER
-		rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rp.add_child(rh)
-		var ic := TextureRect.new()
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rh.add_child(ic)
-		var rl := res_label("", Color("#facb42"))
-		rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rh.add_child(rl)
-		mode_rec[rec] = [ic, rl]
 	# 오른쪽 위 [?]: 누르면 설명 창 (설명 글은 여기에만)
 	var q := Button.new()
 	q.text = "?"
@@ -2956,10 +3014,10 @@ func mode_card(parent: Node, name_: String, col: Color, short: Array, lines: Arr
 	pc.add_child(qa)
 	q.anchor_left = 1.0
 	q.anchor_right = 1.0
-	q.offset_left = -26
-	q.offset_right = -6
-	q.offset_top = 6
-	q.offset_bottom = 26
+	q.offset_left = -32
+	q.offset_right = -5
+	q.offset_top = 5
+	q.offset_bottom = 32
 	qa.add_child(q)
 
 # 나무 테두리 안에 어두운 돌판 (시작화면 그림의 돌바닥·나무 상자 느낌)
@@ -3658,9 +3716,10 @@ func _draw_overlay() -> void:
 			for c in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(0, 0)]:
 				pts.append(board.to_screen(Vector3(hover.x + c.x, 0.01, hover.y + c.y)).round())
 			overlay.draw_polyline(pts, Color.WHITE, 1.0)
+		var full_solution := show_sol and board.sol_only.is_empty()
 		# 세운 도미노가 칠 곳 (흰 화살표)
 		for d in map.doms:
-			if d.get("fell", false) or d.get("fixed", false):
+			if full_solution or d.get("fell", false) or d.get("fixed", false):
 				continue
 			for t in targets_of(d):
 				arrow(cpos(d.x, d.y), cpos(lerpf(d.x, t.x, 0.8), lerpf(d.y, t.y, 0.8)), Color(1, 1, 1, 0.45))
@@ -3673,7 +3732,7 @@ func _draw_overlay() -> void:
 			for t in targets_of(g):
 				arrow(cpos(g.x, g.y), cpos(lerpf(g.x, t.x, 0.8), lerpf(g.y, t.y, 0.8)), Color(1, 1, 1, 0.9), 2.0)
 		# 경로 미리보기 (점선) 와 예상 피해: 튜토리얼 판에서만 (사용자 결정 12-13). 개발자 모드에선 설정대로
-		if preview_on():
+		if not full_solution and preview_on():
 			var sd := push_starts()
 			if sd.size() > 0:
 				var o := Rules.simulate(map, sd, false, relics)
@@ -3690,10 +3749,14 @@ func _draw_overlay() -> void:
 				for h in o.hits:
 					var e: Dictionary = map.enemies[h.e]
 					text_at(cpos(e.x, e.y, 1.15), "면역" if h.dmg == 0 else "-%d" % h.dmg, Color("#a49b98") if h.dmg == 0 else Color("#de442c"))
-		if show_sol and board.sol_only.is_empty():   # 힌트일 땐 줄 번호 안 씀 (정답 전체가 드러나지 않게)
-			for t in map.sol:
-				for s in t:
-					text_at(cpos(s.x, s.y) + Vector2(0, 14), "줄%d" % (s.turn + 1), Color.WHITE)
+		if full_solution:   # 저장된 정답의 배치 방향. 유료 힌트에는 노출하지 않음
+			for line in map.sol:
+				for s in line:
+					var f: Vector2i = Rules.D8[s.dir]
+					var center := cpos(s.x, s.y)
+					var step := (cpos(s.x + f.x, s.y + f.y) - center).normalized()
+					arrow(center - step * 7, center + step * 9, Color("#211428"), 4.0)
+					arrow(center - step * 6, center + step * 7, Color("#ffdc55"), 2.0)
 	# 적 체력 칸
 	for e in map.enemies:
 		var dead: bool = e.get("dead", false)
@@ -4338,6 +4401,8 @@ func build_ui() -> void:
 	side_btn = mk_btn("☰ 메뉴", toggle_side, hud)
 	side_btn.custom_minimum_size = Vector2(64, NAV_BTN.y)   # 16:9에서 첫 줄 왼쪽 폰을 가리지 않게
 	side_btn.add_theme_color_override("font_color", Color("#facb42"))
+	tool_btns.quick_sol = mk_btn("정답", toggle_dev_solution, hud)
+	tool_btns.quick_sol.visible = false
 	chip_top = VBoxContainer.new()   # (예전 판 이름 칩 자리: 이제 안 씀)
 	chip_top.visible = false
 	hud.add_child(chip_top)
@@ -4765,17 +4830,7 @@ func build_side() -> void:
 	wide_btn("밀지 않고 끝내기", func():
 		if phase == "place":
 			end_stage(), c4)
-	tool_btns.sol = wide_btn("", func():
-		if phase != "place":
-			return
-		show_sol = not show_sol
-		board.sol_only = []
-		board.show_solution(show_sol)
-		if not show_sol and not hint_list.is_empty():
-			show_hint()
-		if show_sol:
-			say("반투명 도미노 = 정답 예시")
-		ui(), c4)
+	tool_btns.sol = wide_btn("", toggle_dev_solution, c4)
 	wide_btn("처음 화면으로", func(): show_title(mode == "stage"), c4)
 	var dev := VBoxContainer.new()
 	dev.visible = false
@@ -5269,6 +5324,52 @@ func toggle_side() -> void:
 	relic_tip = ""
 	ui()
 
+# 정답 배치만 복사본에서 밀어 본다. 실제 배치·코인·클리어 기록은 그대로 둔다.
+static func check_solution(source: Dictionary, buffs: Dictionary, bag: Array) -> Dictionary:
+	var trial := source.duplicate(true)
+	trial.doms = trial.doms.filter(func(d): return d.get("fixed", false))
+	var stock := {}
+	for d in source.doms:
+		if not d.get("fixed", false):
+			var key := pk(d.p)
+			stock[key] = stock.get(key, 0) + 1
+	for p in bag:
+		var key := pk(p)
+		stock[key] = stock.get(key, 0) + 1
+	var missing := 0
+	for line in trial.sol:
+		for s in line:
+			trial.doms.append({x = s.x, y = s.y, dir = s.dir, p = s.p})
+			var key := pk(s.p)
+			if stock.get(key, 0) > 0:
+				stock[key] -= 1
+			else:
+				missing += 1
+	var starts := find_push_starts(trial)
+	Rules.simulate(trial, starts, true, buffs.duplicate(true))
+	var alive: int = trial.enemies.filter(func(e): return not e.get("dead", false)).size()
+	return {alive = alive, missing = missing}
+
+func toggle_dev_solution() -> void:
+	if not dev_on or phase != "place":
+		return
+	side_open = false
+	var reveal := not show_sol or not board.sol_only.is_empty()
+	board.sol_only = []
+	show_sol = reveal
+	board.show_solution(reveal)
+	if reveal:
+		var result := check_solution(map, relics, hand)
+		var note := "정답 검증 성공" if result.alive == 0 else "정답 실패 · 적 %d 남음" % result.alive
+		if result.missing:
+			note += " · 가방에 %d개 부족" % result.missing
+		say(note)
+	else:
+		if not hint_list.is_empty():
+			show_hint()
+		say("")
+	ui()
+
 func dev_fill() -> void:
 	for p in [["n", ""], ["n", ""], ["n", ""], ["n", "fire"], ["n", "water"], ["n", "elec"], ["big", ""], ["big", "elec"], ["split", ""], ["split", "water"]]:
 		add_piece(p[0], p[1])
@@ -5482,7 +5583,10 @@ func ui() -> void:
 	set_pill(tool_btns.music, sfx.music_on)
 	tool_btns.vol.set_value_no_signal(round(volume * 10))
 	set_pill(tool_btns.pixel, pixel)
-	tool_btns.sol.text = "정답 숨기기" if show_sol else "정답 보기 (테스트용)"
+	var full_solution := show_sol and board.sol_only.is_empty()
+	tool_btns.quick_sol.visible = dev_on and phase == "place"
+	tool_btns.quick_sol.text = "숨기기" if full_solution else "정답"
+	tool_btns.sol.text = "정답 숨기기" if full_solution else "정답 보기 (테스트용)"
 	# 시험용 항목은 개발자 모드(제목 10번 누르기)에서만 보임
 	tool_btns.sol.visible = dev_on
 	tool_btns.follow.get_parent().visible = dev_on

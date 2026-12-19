@@ -1,0 +1,72 @@
+name: Domino Mate Web
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: domino-mate-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          exe=Godot_v4.7.2-stable_linux.x86_64
+          curl -fL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$exe.zip" -o godot.zip
+          unzip -q godot.zip
+          echo "8d106cbe6144c2dc7e881d61d2429c1a8a76e6b22ef48bd5e48dcf934953f71e  $exe" | sha256sum -c -
+          install -m 755 "$exe" ./godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Build with the matching web runtime in docs
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --import
+          godot --headless --script tests/pawn_chain_test.gd
+          godot --headless --export-pack Web "$RUNNER_TEMP/index.pck"
+          test -s "$RUNNER_TEMP/index.pck"
+          mkdir -p build/site
+          cp -R docs index.html build/site/
+          cp "$RUNNER_TEMP/index.pck" build/site/docs/index.pck
+          cd build/site/docs
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, os, re
+          path = Path('index.html')
+          html = path.read_text()
+          match = re.search(r'const GODOT_CONFIG = (.*);', html)
+          config = json.loads(match[1])
+          config['fileSizes'].pop(config['mainPack'])
+          config['mainPack'] = 'index.pck?v=' + os.environ['GITHUB_SHA'][:12]
+          config['fileSizes'][config['mainPack']] = Path('index.pck').stat().st_size
+          path.write_text(html[:match.start(1)] + json.dumps(config) + html[match.end(1):])
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

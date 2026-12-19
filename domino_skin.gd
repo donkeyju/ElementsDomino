@@ -76,15 +76,15 @@ static func face_material(e,t):
 static func box(r,c,x,y,z,w,h,d):
 	Pieces._box(r,Vector3(w,h,d),c,Vector3(x,y,z))
 
-static func build(tilt: Node3D, element: String, t: int) -> void:
+static func build(tilt: Node3D, element: String, t: int, color: Color, thickness: float, width: float) -> void:
 	var r := Node3D.new()
 	r.rotation.y = PI / 2
-	r.position.x = -0.16
+	r.position.x = -thickness / 2
 	tilt.add_child(r)
 	var e := ELEMENTS.find(element)
-	var c=Rules.EL[ELEMENTS[e]].c
+	r.scale = Vector3(width / 0.9, 1.0, thickness / 0.32)
 	var hull=[[-.37,0],[.37,0],[.45,.08],[.45,1.32],[.37,1.4],[-.37,1.4],[-.45,1.32],[-.45,.08]]
-	Pieces._part(r,Pieces.extrude(hull,.16),c,Vector3.ZERO,Vector3.ZERO)
+	Pieces._part(r,Pieces.extrude(hull,.16),color,Vector3.ZERO,Vector3.ZERO)
 	var m=face_material(e,t)
 	for side in [-1,1]:
 		var q=MeshInstance3D.new()

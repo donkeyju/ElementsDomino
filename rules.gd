@@ -410,7 +410,7 @@ class Sim:
 		if live:
 			# 밀려가 부딪히는 데 0.4박자, 그 순간 앞 칸들을 침
 			for a in cells:
-				touch(p.x, p.y, p.x + a.x, p.y + a.y, el, t, 0.4, false)
+				touch(p.x, p.y, p.x + a.x, p.y + a.y, el, t, 0.4, false, pc_of(e) == "pawn")
 			out.efalls[idx].merge({mode = "slide", to = Vector2(v) * 0.42, tc = t + 0.4, brk = t + 0.6}, true)
 		elif contact:
 			# 앞이 벽뿐이면 벽으로 파고들지 않고 그 자리에서 넘어지며 부서짐
@@ -646,7 +646,7 @@ class Sim:
 	# (x0,y0)에서 (x,y) 칸을 침. t=치기 시작한 때, dt=닿기까지 걸리는 박자
 	# soft=번지는 불처럼 빈 칸엔 선을 안 그림. 막히면 "block"을 돌려줌
 	var zap_dir := {}   # 감전 중 "도미노가 직접 친 적 → 맞은 방향"
-	func touch(x0: int, y0: int, x: int, y: int, el: String, t: float, dt: float, soft: bool) -> String:
+	func touch(x0: int, y0: int, x: int, y: int, el: String, t: float, dt: float, soft: bool, pawn_hit := false) -> String:
 		if not inb(x, y):
 			if not soft:
 				line(x0, y0, x, y, el, "out", t)
@@ -724,7 +724,7 @@ class Sim:
 				hit(e, el, t + dt, Vector2i(vx, vy))
 			return ""
 		if dd >= 0 and not fallen.has(dd):
-			q.append({d = dd, t = t + dt, el = el, from = Vector2i(vx, vy)})
+			q.append({d = dd, t = t + dt, el = el, from = Vector2i(vx, vy), pawn_hit = pawn_hit})
 		return ""
 
 	func run(starts: Array, apply: bool) -> Dictionary:
@@ -746,15 +746,19 @@ class Sim:
 			# (전기로 넘어지는 경우는 예외)
 			var hit_from = it.from
 			var twist := 0
-			# 회색 도미노도 내 도미노와 같은 규칙: 보는 방향으로 넘어지고, 등(45도 안)을 맞아야 넘어짐 (사용자 지적 12-16)
+			var fall_dir: int = d.dir
 			if hit_from != null and hit_from != Vector2i.ZERO:
 				var hi := D8.find(Vector2i(signi(hit_from.x), signi(hit_from.y)))
-				if Rules.dir_diff(hi, d.dir) > 1:
+				# 폰이 고정 일자 패의 반대편 넓은 면을 정면으로 밀면 같은 축을 따라 쓰러진다.
+				# 실제 방향은 apply 때만 저장한다. Y자, 옆면, 도미노끼리의 충돌은 기존 규칙 유지.
+				if it.get("pawn_hit", false) and d.get("fixed", false) and d.p.k == "n" and hi == (d.dir + 4) % 8:
+					fall_dir = hi
+				if Rules.dir_diff(hi, fall_dir) > 1:
 					out.wobbles.append({d = di, t = t})
 					out.fx.append({x = d.x, y = d.y, t = t, txt = "툭"})
 					out.maxT = maxf(out.maxT, t + 1)
 					continue
-				twist = ((hi - d.dir + 12) % 8) - 4  # -1, 0, 1 → 비스듬히 맞은 쪽
+				twist = ((hi - fall_dir + 12) % 8) - 4  # -1, 0, 1 → 비스듬히 맞은 쪽
 			fallen[di] = true
 			var in_el: String = it.el
 			var el := in_el
@@ -769,7 +773,7 @@ class Sim:
 						shock = true
 						out.fx.append({x = d.x, y = d.y, t = t, txt = "감전!"})
 					el = own
-			var fall := {d = di, t = t, el = el, dir = d.dir, twist = twist}
+			var fall := {d = di, t = t, el = el, dir = fall_dir, twist = twist}
 			out.falls.append(fall)
 			out.maxT = maxf(out.maxT, t + 1)
 			var f: Vector2i = D8[fall.dir]
