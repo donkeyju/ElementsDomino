@@ -177,3 +177,21 @@ static func set_flash(root: Node3D, on: bool) -> void:
 	for ch in root.get_children():
 		if ch is MeshInstance3D and ch.has_meta("base_material"):
 			ch.material_override = glow_mat(Color.WHITE) if on else ch.get_meta("base_material")
+
+static func queen(el:String) -> Node3D:
+	var r := Node3D.new()
+	var c:Color = Rules.EL[el].c
+	var pearl := Color("#fff1d4")
+	var silver := Color("#d4e0ee")
+	var gold := Color("#efae43")
+	_part(r,lathe(BASE+[[.25,.32],[.17,.52],[.117,.78],[.24,.84],[.24,.91],[.156,.97],[.22,1.11],[0,1.11]]),c)
+	_part(r,lathe([[.318,.16],[.318,.217],[.294,.235]]),silver)
+	_part(r,lathe([[.16,.965],[.295,1.12],[.318,1.19],[0,1.19]]),silver)
+	_part(r,lathe([[.235,1.024],[.288,1.083],[.285,1.115]]),gold)
+	for i in 8:
+		var a:=TAU*i/8
+		var v:=Vector3(sin(a),0,cos(a))
+		_part(r,lathe([[.09,0],[.048,.162],[.062,.183],[.04,.226],[0,.23]],6),pearl,v*.272+Vector3.UP*1.15,Vector3(.38,a,0))
+	_part(r,lathe([[.082,1.18],[.07,1.33],[.126,1.41],[.121,1.5],[.066,1.56],[0,1.57]]),gold)
+	box(r,c,0,1.095,.297,.118,.118,.05,PI/4)
+	return r

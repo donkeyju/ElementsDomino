@@ -428,6 +428,19 @@ func start_stage() -> void:
 		begin_map((stage_name() + " " + note).strip_edges())   # 판 번호만 잠깐 (테마 설명 글은 뺌)
 
 # 스테이지 모드: 정해진 맵과 정해진 가방으로 시작
+var boss_entry: CanvasLayer
+
+func enter_stage(i: int, icon: Control = null) -> void:
+	if boss_entry != null: return
+	if Rules.LEVELS[i].get("kind","") in ["mid","boss"]:
+		boss_entry = preload("res://boss_entry.gd").new()
+		add_child(boss_entry)
+		boss_entry.begin(self,i,icon)
+	elif icon:
+		go(func(): start_level(i), "piece")
+	else:
+		start_level(i)
+
 func start_level(i: int) -> void:
 	mode = "stage"
 	level = i
@@ -897,7 +910,7 @@ func end_level() -> void:
 	say("전멸! 별 %d개" % star_n(got))
 	var has_next: bool = level + 1 < Rules.LEVELS.size() and Rules.group_of(level + 1) == Rules.group_of(level)
 	if has_next:
-		btn_list.append(["다음 스테이지", func(): start_level(level + 1)])
+		btn_list.append(["다음 스테이지", func(): enter_stage(level + 1)])
 	else:
 		btn_list.append(["스테이지 목록", func(): show_title(true)])
 	btn_list.append(["다시 하기", retry])
@@ -1007,6 +1020,9 @@ func _notification(what: int) -> void:
 var quit_open := false
 
 func back_pressed() -> void:
+	if boss_entry != null:
+		boss_entry.finish()
+		return
 	if logo_layer and logo_layer.visible:
 		return
 	if quit_open:
@@ -1451,20 +1467,20 @@ func open_dev() -> void:
 
 func refresh_levels() -> void:
 	for c in lv_board.get_children():
-		if c != lv_token:
+		if c != lv_token and c != title_grid:
 			c.queue_free()
 	var total := 0
 	var ls: Array = Rules.theme_levels(cur_theme)
 	title_head.text = Rules.TNAME[cur_theme]
 	# 뱀 모양 길: 윗줄 왼→오, 아랫줄 오→왼 (끝 칸이 보스)
 	var n := ls.size()
-	var per := ceili(n / 2.0)
-	var gap := (440.0 - 24.0) / per
-	lv_pos.clear()
-	for k in n:
-		var row := 0 if k < per else 1
-		var col := k if row == 0 else per - 1 - (k - per)
-		lv_pos.append(Vector2(12 + gap * (col + 0.5), 58 if row == 0 else 150))
+	lv_pos = [Vector2(50,32),Vector2(131,59),Vector2(211,38),Vector2(295,65),Vector2(382,42),Vector2(390,137),Vector2(304,147),Vector2(218,134),Vector2(137,148),Vector2(55,144)]
+	match cur_theme:
+		"tutorial": lv_pos=[Vector2(55,44),Vector2(162,55),Vector2(266,39),Vector2(375,59),Vector2(373,144),Vector2(265,134),Vector2(159,148),Vector2(54,142)]
+		"normal": lv_pos=[Vector2(50,33),Vector2(132,43),Vector2(214,43),Vector2(296,43),Vector2(380,43),Vector2(380,140),Vector2(296,140),Vector2(214,140),Vector2(137,147),Vector2(55,147)]
+		"elec": lv_pos=[Vector2(54,33),Vector2(138,48),Vector2(218,48),Vector2(296,48),Vector2(381,33),Vector2(381,144),Vector2(297,144),Vector2(214,144),Vector2(135,144),Vector2(55,147)]
+		"lava": lv_pos=[Vector2(54,33),Vector2(134,57),Vector2(211,34),Vector2(301,52),Vector2(388,39),Vector2(382,142),Vector2(298,132),Vector2(215,150),Vector2(136,140),Vector2(55,147)]
+		"mix": lv_pos=[Vector2(55,33),Vector2(136,48),Vector2(215,56),Vector2(293,48),Vector2(378,34),Vector2(378,147),Vector2(295,139),Vector2(215,132),Vector2(135,147),Vector2(55,147)]
 	lv_cur = -1
 	for k in n:
 		var i: int = ls[k]
@@ -1481,52 +1497,51 @@ func refresh_levels() -> void:
 		b.size = Vector2(sz, sz)
 		b.position = lv_pos[k] - b.size / 2.0
 		b.disabled = not ok
-		var rim := GOLD if (ok and m != 0) else (WSLAB if ok else WSLAB_D)
-		b.add_theme_stylebox_override("normal", pix_box(rim))
-		b.add_theme_stylebox_override("hover", pix_box(GOLD_H if ok and m != 0 else WSLAB_H))
-		b.add_theme_stylebox_override("pressed", pix_box(PAPER))
-		b.add_theme_stylebox_override("disabled", pix_box(WSLAB_D))
+		for state in ["disabled","hover","pressed","normal"]:
+			b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		b.accessibility_name = "%d. %s" % [k+1,L.n]
 		lv_board.add_child(b)
 		if kind != "":   # 보스 칸: 체스 말 그림
 			var ic := TextureRect.new()
-			ic.texture = icon_tex("king" if kind == "boss" else "rook")
+			var sheet := AtlasTexture.new()
+			sheet.atlas = preload("res://art/title/boss_map.png")
+			var row := maxi(0, ["","water","elec","fire"].find(L.get("bweak","")))
+			var column := (2 if kind=="boss" else 0) + int(ok)
+			sheet.region = Rect2(column*64,row*64,64,64)
+			ic.texture = sheet
 			ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			# 9x9 그림을 정수배(4배)로 키워 칸 정가운데에 (배율이 소수면 점 크기가 들쭉날쭉해 보임)
-			ic.size = Vector2(36, 36)
-			ic.position = ((Vector2(sz, sz) - ic.size) / 2.0).floor()
-			ic.modulate = Color.WHITE if ok else Color(0.4, 0.38, 0.42)
+			ic.size = ic.texture.get_size()
+			ic.position = Vector2(floor((sz-ic.size.x)/2), sz/2+14-52)
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(ic)
 		else:
-			var num := shadow_label(str(k + 1), (Color("#301a0b") if m != 0 else Color("#faf0ce")) if ok else Color("#5c5560"))
+			var num := shadow_label(str(k + 1), (Color("#fff1cc") if m != 0 else Color("#301a0b")) if ok else Color("#918698"))
 			num.add_theme_font_size_override("font_size", 24)
-			if m != 0:
+			if m == 0 and ok:
 				num.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 			num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			num.size = b.size
 			num.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(num)
-		if ok:   # 칸 아래 별 세 개: 얻은 별은 금색, 아직 못 얻은 별은 빈 별
+		if ok and m!=0:   # 칸 아래 별 세 개: 얻은 별은 금색, 아직 못 얻은 별은 빈 별
 			var bits := [1, 4, 2]
 			for j in 3:
 				var st := TextureRect.new()
 				st.texture = icon_tex("star" if m & bits[j] else "star_e")
-				st.position = lv_pos[k] + Vector2(-23 + j * 16, sz / 2.0 + 3)
+				st.position = lv_pos[k] + Vector2(-23 + j * 16, 24)
 				st.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				lv_board.add_child(st)
 		var idx := i
 		var kk := k
 		b.pressed.connect(func():
 			lv_last[cur_theme] = kk
-			go(func(): start_level(idx), "piece"))
-	if lv_cur < 0:   # 다 깼으면 마지막 칸, 하나도 안 열렸으면 첫 칸
-		lv_cur = n - 1 if unlocked(ls[n - 1]) else 0
+			enter_stage(idx, b.get_child(0)))
+	title_head.text = Rules.TNAME[cur_theme]+"  ·  "+Rules.LEVELS[ls[lv_cur]].n if lv_cur>=0 else Rules.TNAME[cur_theme]
+	title_head.add_theme_font_size_override("font_size",16 if title_head.text.length()>13 else (20 if title_head.text.length()>10 else 24))
 	lv_token.visible = false   # 사용자 요청: 판 위 내 말 표시 뺌 (다음 판은 열린 칸으로 보임)
 	lv_board.queue_redraw()
-	title_info.text = "%d/%d" % [total, n * 3]
+	title_info.text = "%d / %d" % [total, n * 3]
 	lv_dots.text = ""
 
 # 내 말: 지난번 칸에서 지금 칸까지 한 칸씩 폴짝폴짝 이동한 뒤, 제자리에서 살짝 들썩임
@@ -1555,32 +1570,324 @@ func lv_place_token() -> void:
 		bt.tween_property(lv_token, "position", p, 0.45).set_trans(Tween.TRANS_SINE))
 
 # 판 그림: 바탕 체스판 무늬 + 칸 사이를 잇는 점선 길
-func lv_draw() -> void:
-	var c := 22.0
-	var sz := lv_board.size
-	var tc: Color = THEME_COL.get(cur_theme, Color("#faf0ce"))
-	for y in ceili(sz.y / c):
-		for x in ceili(sz.x / c):
-			var col := Color("#2b252f") if (x + y) % 2 == 0 else Color("#2b252f")
-			col = col.lerp(tc, 0.16 if (x + y) % 2 == 0 else 0.10)
-			lv_board.draw_rect(Rect2(Vector2(x, y) * c, Vector2(c, c)).intersection(Rect2(Vector2.ZERO, sz)), col)
-	for k in range(1, lv_pos.size()):
-		var a: Vector2 = lv_pos[k - 1]
-		var b: Vector2 = lv_pos[k]
-		var d := a.distance_to(b)
-		var steps := int(d / 7.0)
-		for j in range(1, steps):
-			var p := a.lerp(b, j / float(steps))
-			if p.distance_to(a) < LV_T / 2.0 + 3 or p.distance_to(b) < LV_T / 2.0 + 3:
+
+func px(x,y,w,h,c):
+	var r := Rect2(round(x),round(y),w,h).intersection(Rect2(0,0,440,196))
+	if r.has_area(): lv_board.draw_rect(r,Color(c))
+
+func slab_px(x,y,w,h,c):
+	if w<11 or h<11:
+		px(x-w/2+2,y-h/2,w-4,h,c)
+		px(x-w/2,y-h/2+2,w,h-4,c)
+		return
+	px(x-w/2+5,y-h/2,w-10,h,c)
+	px(x-w/2+2,y-h/2+2,w-4,h-4,c)
+	px(x-w/2,y-h/2+5,w,h-10,c)
+
+func reeds(x,y):
+	for j in 3:
+		var h = [13,21,16][j]
+		px(x+4*j,y-h,2,h,"588644")
+		px(x+4*j,y-h,1,h,"bbca60")
+		px(x+4*j-1,y-h-5,4,8,"854524")
+		px(x+4*j-1,y-h-5,3,6,"eda749")
+	for j in 4:
+		px(x-4+j,y-10+2*j,2,6,"8cad4e")
+		px(x+13-j,y-10+2*j,2,6,"658c3a")
+
+func lotus(x,y,flower):
+	slab_px(x,y+2,22,11,"0e4451")
+	slab_px(x,y,22,11,"40915d")
+	px(x-7,y-5,12,2,"93bf57")
+	px(x+5,y,6,2,"17576b")
+	if flower:
+		px(x-5,y-6,10,5,"d45b8c")
+		px(x-2,y-10,4,8,"ffb5bf")
+		px(x-6,y-8,3,4,"fff2d3")
+		px(x+3,y-8,3,4,"fff2d3")
+		px(x-2,y-5,4,3,"ffd773")
+
+func pillar(x,y,h):
+	slab_px(x,y+3,24,10,"0f4457")
+	px(x-10,y-4,20,8,"37394d")
+	px(x-8,y-h,16,h,"4b5263")
+	px(x-8,y-h,10,h,"838493")
+	px(x-5,y-h,2,h-2,"b0ab9f")
+	px(x-10,y-h-2,20,6,"434259")
+	px(x-10,y-h-4,20,5,"bbb29b")
+	px(x-9,y-h-5,9,4,"8da855")
+	px(x-9,y-h-2,4,6,"607b44")
+
+const REGIONS={
+	"tutorial":["435f41","517447","978353","e9c48a","587b40","d5d690"],
+	"normal":["343040","403949","827473","c7b59a","805541","e2b77f"],
+	"elec":["1e2638","293449","6c7589","9aaec0","35626b","78cacf"],
+	"lava":["542338","762f35","443546","a87a69","864233","e77943"],
+	"mix":["281e39","352747","932a48","ffbd56","8b304f","ffd675"],
+	"pond":["18466a","1b5074","ae683c","ffc36d","537b71","bfd8ac"]}
+func evergreen(x,y):
+	slab_px(x,y,24,9,"304637")
+	px(x-2,y-12,5,13,"643c2e")
+	for j in 3:
+		for i in 5:
+			var w=10-j*2-i
+			px(x-w,y-9-j*7-i*2,w*2,3,"203e39")
+			px(x-w,y-10-j*7-i*2,w+3,2,"72a548" if j<2 else "94b949")
+
+func cog(x,y,r):
+	for j in 8:
+		var a=clock*.0006+j*PI/4
+		px(x+cos(a)*r-3,y+sin(a)*r-3,6,6,"918075")
+	for i in [1.0,.84,.55,.24]:
+		var c= "323345" if i==1.0 or i==.55 else "ba894e"
+		lv_board.draw_circle(Vector2(x,y),r*i,Color(c))
+	px(x-2,y-2,4,4,"f6ca6b")
+
+func torch_at(x,y):
+	px(x-2,y-11,5,12,"402331")
+	px(x-5,y-14,10,5,"c28649")
+	var dy=round(2*sin(clock*.008+x))
+	px(x-4,y-22+dy,8,9,"ef542b")
+	px(x-1,y-26+dy,4,13,"ff962d")
+	px(x-2,y-19,4,6,"ffe887")
+
+func arch():
+	var palace=cur_theme=="mix"
+	var forge=cur_theme=="lava"
+	var metal=cur_theme=="elec"
+	var stone="463141" if forge else ("645686" if palace else "66617a")
+	var trim="efbc62" if palace else ("c66232" if forge else "b7a797")
+	for x in [19,91]:
+		px(x-10,88,20,65,"282134")
+		px(x-8,88,16,61,stone)
+		px(x-6,93,4,49,trim)
+		for y in [90,135,145]:
+			px(x-11,y,22,5,"372434")
+			px(x-11,y,22,3,trim)
+		if metal:
+			px(x-6,80,12,9,"ffc031")
+			px(x-4,77,8,6,"a4fcff")
+		elif palace:
+			for j in 5: px(x-10+j*2,85-j*3,20-j*4,3,trim)
+		elif forge: torch_at(x,90)
+		else:
+			for j in [-1,0,1]: px(x+j*8-3,79,6,10,stone)
+	px(9,87,92,12,"241729")
+	px(9,85,92,10,stone)
+	px(9,85,92,3,trim)
+	for x in [30,72]:
+		px(x,95,8,21,"b63243" if not metal else "d59732")
+		px(x,111,8,2,"ffd26b")
+	slab_px(55,89,22,16,"392038")
+	px(49,89,12,4,"ffc248")
+	for x in [49,54,59]: px(x,86,2,5,"ffe480")
+
+func landscape():
+	var pal=REGIONS[cur_theme]
+	px(0,0,440,196,pal[0])
+	match cur_theme:
+		"tutorial":
+			for i in 220:
+				var x=(i*71)%440
+				var y=(i*i*13+i*29)%193
+				px(x,y,11,3,pal[1])
+				px(x+3,y-2,2,3,"86a650")
+				if i%8==0: px(x+5,y-3,3,3,"f7d47a")
+			for p in [[13,43],[33,27],[112,30],[218,103],[314,35],[420,57],[405,29],[19,180],[110,189],[321,192],[421,184],[182,98]]:
+				evergreen(p[0],p[1])
+			for x in [5,85,188,270,393]:
+				px(x,10,42,4,"8b5634")
+				for j in 3: px(x+j*20,5,4,11,"c89961")
+			for x in [16,91]:
+				px(x,85,4,65,"543728")
+				px(x,81,4,4,"ffdf64")
+				for j in range(13): px(x+4,86+j,19-abs(6-j),1,"ffcd42" if j==6 else "bd413b")
+		"normal":
+			for j in 13:
+				for i in 16: px(i*32-16*(j%2),16*j,30,14,pal[1] if (i+j)%4 else "49414e")
+			for y in [0,184]:
+				px(0,y,440,12,"231e30")
+				for i in 22:
+					px(i*20,y,18,9,"776674")
+					px(i*20,y,18,2,"b49a82")
+			for x in [14,172,257,423]:
+				pillar(x,106,20)
+				torch_at(x,84)
+		"elec":
+			for x in range(0,440,44):
+				for y in range(0,196,40):
+					px(x,y,42,38,pal[1])
+					px(x+3,y+3,2,2,"59637a")
+			for y in [9,99,189]:
+				px(0,y-4,440,9,"101827")
+				px(0,y-2,440,2,"a76537")
+				px(0,y+2,440,1,"ba8758")
+				for i in 5: px(fmod(i*93+clock*.075,440),y,11,2,"77e4f0")
+			for p in [[18,48,10],[161,107,10],[190,104,15],[333,92,12],[422,49,12],[266,178,8]]:
+				cog(p[0],p[1],p[2])
+		"lava":
+			for i in 85:
+				var x=(i*53)%440
+				var y=(i*37)%196
+				slab_px(x,y,50,21,pal[1])
+				px(x,y,15,2,"be4731")
+			for i in 110:
+				var x=i*4
+				if x<105: continue
+				var y=round(93+7*sin(x*.046)+3*cos(x*.18))
+				px(x,y,4,13,"ee5623")
+				px(x,y+3,4,5,"ffae32")
+				if i%4==0: px(x,y+3,4,2,"ffef7d")
+			for i in 36:
+				var x=(i*71)%440
+				var h=7+(i*37)%22
+				var y=0 if i%2 else 196-h
+				px(x,y,25,h,"281c2e")
+				px(x+3,y,18,h-4,"453041")
+			for i in 40: px(i*83%440,192-fmod(clock*.025+i*49,192),2,3,"ffb344")
+		"mix":
+			for i in 23:
+				for j in 11:
+					if (i+j)%2: px(i*20,j*20,20,20,pal[1])
+			for y in [5,184]:
+				px(0,y,440,6,"6e4b54")
+				px(0,y,440,2,"cc964e")
+			for x in [12,173,260,427]:
+				for j in 4:
+					px(x-11+j*2,107-j*4,22-j*4,4,"966152" if j%2 else "eec672")
+				px(x-4,76,8,23,"e1c9b3")
+				px(x,76,4,23,"9c8385")
+				px(x-7,74,14,5,"e4b158")
+				torch_at(x,75)
+			for x in [107,214,325]:
+				px(x,7,16,22,"a42950")
+				px(x,25,16,2,"ffd172")
+				px(x+6,13,4,7,"ffd172")
+	if cur_theme!="tutorial": arch()
+
+func pond_scene():
+	px(0,0,440,196,"18466a")
+	for y in 14:
+		for x in 15:
+			var dx = (x*31+y*13)%440
+			var dy = y*14 + (x*37+y*13)%10
+			px(dx,dy,16+(x*13+y)%19,5,"1b5074")
+			if (x+y)%3==0:
+				px(dx+round(2*sin(clock*.002+x)),dy,5+(x*y)%9,1,"418ba2")
+				px(dx+10,dy-2,3,1,"639bac")
+	for x in 44:
+		var depth = roundi(6+4*sin(x*.6)+5*cos(x*.29))
+		for side in 2:
+			var d=maxi(1,depth+int(abs(x-22)*.4)-4)
+			for j in 4:
+				var h=maxi(0,d-[0,3,6,9][j])
+				px(x*10,0 if side==0 else 196-h,10,h,["112f47","345758","547741","91a552"][j])
+	for p in [[8,35],[414,27],[11,182],[417,176],[255,22]]:
+		reeds(p[0],p[1])
+	for p in [[16,65],[93,23],[185,100],[333,97],[317,181],[423,106],[184,172]]:
+		lotus(p[0],p[1],p[0]%2==0)
+	pillar(162,111,16)
+	pillar(240,108,14)
+	pillar(325,42,24)
+	# 왕의 수문
+	for x in [19,91]: pillar(x,150,54)
+	px(11,90,89,10,"39364c")
+	px(9,87,93,6,"998e86")
+	px(14,85,83,3,"d1b890")
+	px(18,85,22,4,"809745")
+	px(22,88,6,8,"51703d")
+	px(43,82,24,16,"524459")
+	px(45,83,20,12,"8f6851")
+	px(49,87,12,5,"ffc94c")
+	for x in [49,54,59]: px(x,84,2,5,"ffe480")
+	for x in [28,76]:
+		px(x,100,7,16,"762545")
+		px(x+1,100,5,13,"c54d45")
+		px(x,111,7,2,"ffc056")
+func roads():
+	var colors=REGIONS[cur_theme]
+	for k in range(1,lv_pos.size()):
+		var a:Vector2=lv_pos[k-1]
+		var b:Vector2=lv_pos[k]
+		var cleared_path = k<=lv_cur or lv_cur<0
+		if cur_theme=="mix":
+			for j in 3:
+				lv_board.draw_line(a,b,[Color("#26172e"),Color("#d49c54"),Color("#9c294a") if cleared_path else Color("#562440")][j],[23,20,16][j])
+			for j in range(1,6):
+				var center=a.lerp(b,j/6.0)
+				for dy in range(-3,4):
+					var width=7-abs(dy)*2
+					px(center.x-width*.5,center.y+dy,width,1,"de864b" if cleared_path else "80415a")
+			continue
+		var steps=roundi(a.distance_to(b)/8)
+		for j in range(1,steps):
+			var p=a.lerp(b,float(j)/steps)
+			var w=17 if k==lv_pos.size()/2 else 7
+			var h=7 if k==lv_pos.size()/2 else 15
+			if cur_theme=="lava":
+				slab_px(p.x,p.y,13,13,"231826")
+				slab_px(p.x,p.y,11,10,"f2a434" if cleared_path else "93666a")
+				slab_px(p.x,p.y,7,6,"442638")
 				continue
-			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color("#a2642f").lerp(tc, 0.35))
-			lv_board.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 1)), Color("#a49b98").lerp(tc, 0.35))
-	# 다음에 할 판: 칸 둘레에 금빛 테두리가 천천히 깜빡 (예전 내 말 표시 대신)
-	if lv_cur >= 0 and lv_cur < lv_pos.size():
-		var a2 := 0.35 + 0.35 * sin(clock / 300.0)
-		var half := LV_T / 2.0 + 3
-		var r := Rect2(lv_pos[lv_cur] - Vector2(half, half), Vector2(half, half) * 2)
-		lv_board.draw_rect(r, Color(1.0, 0.82, 0.25, a2), false, 2.0)
+			if cur_theme=="tutorial":
+				slab_px(p.x,p.y,10,10,"815938" if cleared_path else "48503d")
+				slab_px(p.x,p.y-2,9,8,"ffdf8c" if cleared_path else "af9c78")
+				continue
+			px(p.x-w/2,p.y-h/2+3,w,h,"182b40")
+			px(p.x-w/2,p.y-h/2,w,h,colors[2] if cleared_path else "585568")
+			px(p.x-w/2,p.y-h/2,w,2,colors[3] if cleared_path else "93818a")
+			if cur_theme=="elec":
+				px(p.x-2,p.y-2,4,4,"ffda61" if cleared_path else "192931")
+			elif cur_theme=="pond": px(p.x-1,p.y-h/2+3,2,2,"543848")
+	for k in lv_pos.size():
+		var p:Vector2=lv_pos[k]
+		var done=k<lv_cur or lv_cur<0
+		var focus=k==lv_cur
+		var w=56 if k>7 else 48
+		if k>=8:
+			var king := k==9
+			var w2 := 56 if king else 48
+			if focus:
+				for j in range(3,0,-1):
+					var glow := Color("#ffc74d",.10)
+					lv_board.draw_circle(p+Vector2(0,-9),16+4*j,glow)
+			if not king:
+				for side in [-1,1]:
+					px(p.x+side*18-1,p.y-18,2,25,"383349")
+					px(p.x+side*18-2,p.y-21,4,4,"ffc758" if focus else "898b92")
+					px(p.x+side*18-4,p.y-16,8,11,"c4782c" if focus else "596878")
+					px(p.x+side*18-4,p.y-15,8,7,"ffe09d" if focus else "bec6b9")
+			slab_px(p.x,p.y+12,w2+4,24,"102c42")
+			slab_px(p.x,p.y+9,w2,24,"241d32")
+			slab_px(p.x,p.y+7,w2-2,22,"bd6928" if focus else "58516a")
+			slab_px(p.x,p.y+4,w2-2,22,"ffe068" if focus else ("e4ae55" if king else "a6b8c0"))
+			slab_px(p.x,p.y+4,w2-8,17,"923846" if king else "354f65")
+			if done: slab_px(p.x,p.y+31,48,16,"172237")
+			continue
+		slab_px(p.x,p.y+6,w+8,48,"102e45")
+		slab_px(p.x,p.y+3,w+4,46,"252536")
+		slab_px(p.x,p.y+3,w,43,"92552e" if focus else "414456")
+		slab_px(p.x,p.y-2,w,42,"ffdf72" if focus else (colors[5] if done else "7f8993"))
+		slab_px(p.x,p.y-1,w-4,38,"ffb837" if focus else (colors[4] if done else "39445b"))
+		if not focus and cur_theme in ["tutorial","pond"]:
+			px(p.x-w/2+4,p.y-22,9,3,"88ad52")
+			px(p.x-w/2+3,p.y-20,4,6,"648544")
+		if not done: continue
+		slab_px(p.x,p.y+31,48,16,"172237")
+
+func lv_draw() -> void:
+	if cur_theme=="pond": pond_scene()
+	else: landscape()
+	roads()
+	if lv_cur >= 8:
+		var p:Vector2 = lv_pos[lv_cur]
+		var py:float = p.y- (44 if lv_cur==9 else 39) + roundf(sin(clock/270.0))
+		for j in 4:
+			px(p.x-7+j*2,py+j*2,14-j*4,2,"ffda62")
+	elif lv_cur >= 0:
+		var point: Vector2 = lv_pos[lv_cur].round() - Vector2(0,(38 if lv_cur >= lv_pos.size()-2 and cur_theme != "tutorial" else (29 if lv_cur==0 else 34))+round(1.5*sin(clock/290.0)))
+		for j in 4:
+			lv_board.draw_rect(Rect2(point+Vector2(-7+j*2,j*2),Vector2(14-j*4,2)),Color("#ffda62"))
 
 # 스테이지 칸 줄 넘기기
 func lv_pages() -> int:
@@ -2721,7 +3028,7 @@ func selection_backdrop(parent: Control) -> void:
 	court.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(court)
 
-func selection_header(parent: Control, caption: String, back_text: String, target: String) -> void:
+func selection_header(parent: Control, caption: String, back_text: String, target: String) -> Label:
 	var back := menu_btn(back_text, true, func(): show_screen(target), parent)
 	back.icon = icon_tex("arrow_l")
 	back.position = Vector2(10, 8)
@@ -2733,6 +3040,7 @@ func selection_header(parent: Control, caption: String, back_text: String, targe
 	heading.offset_top = 12
 	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(heading)
+	return heading
 
 func build_title() -> void:
 	title = Control.new()
@@ -2873,12 +3181,14 @@ func build_title() -> void:
 	title_sel = VBoxContainer.new()
 	title_sel.add_theme_constant_override("separation", 6)
 	cc.add_child(title_sel)
-	cc.offset_top = 30
+	cc.offset_top = 44
 	levels_head = Control.new()
 	levels_head.set_anchors_preset(Control.PRESET_FULL_RECT)
 	levels_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title.add_child(levels_head)
-	title_head = screen_head(levels_head, "스테이지 고르기", "← 테마 고르기", func(): show_screen("themes"))
+	title.move_child(levels_head,cc.get_index())
+	selection_backdrop(levels_head)
+	title_head = selection_header(levels_head, "", "테마 선택", "themes")
 	# 보드게임 판: 칸들이 뱀 모양 길로 이어지고, 내 말이 지금 칸 위에 서 있음
 	lv_board = Control.new()
 	lv_board.custom_minimum_size = Vector2(440, 196)
@@ -2895,14 +3205,20 @@ func build_title() -> void:
 	lv_token.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lv_board.add_child(lv_token)
 	var foot := HBoxContainer.new()
-	title_sel.add_child(foot)
+	levels_head.add_child(foot)
+	foot.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	foot.offset_left = -94
+	foot.offset_top = 11
+	foot.offset_right = -14
+	foot.offset_bottom = 37
+	foot.alignment = BoxContainer.ALIGNMENT_END
 	var fst := TextureRect.new()
 	fst.texture = icon_tex("star")
 	fst.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	foot.add_child(fst)
 	foot.add_theme_constant_override("separation", 4)
 	title_info = shadow_label("", Color("#e5cfa1"))
-	title_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_info.add_theme_color_override("font_color",Color("#fff1cc"))
 	foot.add_child(title_info)
 	lv_dots = shadow_label("", Color("#facb42"))
 	foot.add_child(lv_dots)
@@ -3567,7 +3883,7 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	cam_box.position = vp - cam_box.get_combined_minimum_size() - Vector2(6, dh + 4)
 	# 카메라 목표: 기본은 판 전체가 화면에 꽉 차게
 	var area := Rect2(2, 4, vp.x - 4 - SIDE_W * res_k, vp.y - dh - 6)   # 결과 패널이 나오면 왼쪽 남은 자리에 판을 맞춤
-	var pit := 52.0 if view == 1 else 89.9
+	var pit := stage_pitch()
 	var tgt = board.fit_params(area, vp, pit)
 	var yaw := 0.0
 	if animating and follow and cam_man == null:
@@ -3597,13 +3913,21 @@ func update_layout(delta: float, at: float, animating: bool) -> void:
 	board.yaw = lerp_angle(board.yaw, yaw, kk)
 	board.apply_camera(vp)
 
+func stage_pitch() -> float:
+	if view != 1: return 89.9
+	for boss in map.get("enemies",[]):
+		if boss.type=="boss":
+			for unit in map.enemies:
+				if boss.x==unit.x and boss.y-unit.y in [1,2]: return 62.0
+	return 52.0
+
 func snap_camera() -> void:
 	var vp := get_viewport().get_visible_rect().size
-	var tgt = board.fit_params(Rect2(2, 4, vp.x - 4, vp.y - DOCK_H - 6), vp, 52.0 if view == 1 else 89.9)
+	var tgt = board.fit_params(Rect2(2, 4, vp.x - 4, vp.y - DOCK_H - 6), vp, stage_pitch())
 	board.size = tgt.size
 	board.focus = tgt.focus
 	board.off = tgt.off
-	board.pitch = 52.0 if view == 1 else 89.9
+	board.pitch = stage_pitch()
 	board.yaw = 0.0
 
 # 카메라를 손으로 움직이기 시작: 지금 보이는 그대로에서 출발
@@ -3778,7 +4102,11 @@ func _draw_overlay() -> void:
 					hp_show += h.dmg
 		var ep = board.enemy_pos(e, at, animating)
 		var big: bool = e.type == "boss"
-		var top = board.to_screen(Vector3(ep.x + 0.5, board.enemy_h(e.type) + 0.08, ep.y + 0.55)).round()
+		var top = board.to_screen(Vector3(ep.x + 0.5, board.actor_height(e) + 0.08, ep.y + 0.55)).round()
+		if big and not animating:
+			for unit in map.enemies:
+				if e.x==unit.x and e.y-unit.y in [1,2]:
+					top.x-=19
 		var n: int = e.max
 		var pw := 6.0 if n <= 4 else 4.0
 		for i in n:
@@ -4046,6 +4374,11 @@ func scroll_drag(ev: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func _input(ev: InputEvent) -> void:
+	if boss_entry != null:
+		get_viewport().set_input_as_handled()
+		if (ev is InputEventScreenTouch and ev.pressed) or (ev is InputEventMouseButton and ev.pressed and ev.button_index==MOUSE_BUTTON_LEFT) or ev.is_action_pressed("ui_accept") or ev.is_action_pressed("ui_cancel"):
+			boss_entry.finish()
+		return
 	scroll_drag(ev)
 	if ev is InputEventScreenTouch:
 		if ev.pressed:

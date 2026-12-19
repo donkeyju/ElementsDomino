@@ -1395,7 +1395,8 @@ func build_dynamic() -> void:
 	for e in m.enemies:
 		# 적: 체스 말 모양 3D (Pieces.build). 원점은 말 바닥 가운데
 		var element: String = e.get("imm", Rules.FOES[e.type].get("imm", ""))
-		var s := Pieces.build(e.type, element)
+		var mid:bool = e.type=="boss" and e.get("kind","")=="mid"
+		var s := Pieces.queen(Sprites.elem(e)) if mid else Pieces.build(e.type, Sprites.elem(e) if e.type=="boss" else element)
 		var big: bool = e.type == "boss"
 		s.set_meta("sz", 0.0)
 		dyn.add_child(s)
@@ -1456,6 +1457,23 @@ func build_dynamic() -> void:
 			var dirv := Vector3(out.x + cos(ang) * 0.6, 0, sin(ang) * 0.8).normalized()
 			bits.append({n = b, p = ch.p, v = dirv * rng.randf_range(1.2, 2.8) + Vector3(0, rng.randf_range(1.5, 3.5), 0),
 				r = Vector3(rng.randf_range(-12, 12), rng.randf_range(-12, 12), rng.randf_range(-12, 12)), sz = csz})
+		if big:
+			for j in bits.size():
+				var shard = bits[j]
+				var palette = ["#fefaff","#91b9e0","#dafaff","#b1adc8"] if mid else ["#ffdf70","#ffab30","#fff2a3","#ce7629"]
+				shard.n.material_override.albedo_color = Color(palette[j%4])
+				shard.n.mesh.size = Vector3(.08,.20,.075) if mid else Vector3(.12,.12,.12)
+				shard.p = Vector3(0,.52+(j%4)*.12,.26)
+				shard.v = Vector3(cos(j*2.4),0,sin(j*2.4))*(1.6+.32*(j%4))+Vector3.UP*(1.6+.6*(j%5))
+			if not mid:
+				var crown := Node3D.new()
+				dyn.add_child(crown)
+				s.set_meta("crown",crown)
+				crown.visible=false
+				sbox(crown,Vector3(.74,.16,.47),Vector3.ZERO,Color("#e89223"))
+				for j in [-1,0,1]:
+					sbox(crown,Vector3(.15,.31 if j==0 else .23,.4),Vector3(j*.31,.15,0),Color("#ffda54")).rotation.z=-j*.25
+				sbox(crown,Vector3(.14,.14,.05),Vector3(0,.02,.25),Color("#bd2859")).rotation.z=PI/4
 		s.set_meta("bits", bits)
 		# 두 갈래 말(비숍·나이트): 쪼개질 반쪽 두 개를 미리 만들어 숨겨 둠
 		var halves := []
@@ -1803,6 +1821,16 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 		# 조각: 부서진 순간부터 튀어 올랐다 떨어져 바닥에서 통통, 1.4박자 뒤 사라짐
 		var ep_base := enemy_pos(e, e.deadT if e.get("dead", false) else at, animating)
 		var ep0 := ep_base + slide_off(e, e.get("brk", 0.0))
+		if s.has_meta("crown"):
+			var crown:Node3D=s.get_meta("crown")
+			crown.visible=shatter>=0 and shatter<2.08
+			if crown.visible:
+				var t:=shatter
+				var height:=maxf(0,1.32+2.75*t-4*t*t)
+				if t>1.014: height=maxf(0,(t-1.014)*(1.85-4.6*(t-1.014)))
+				crown.position=Vector3(ep0.x+.5+minf(t,1.4)*.48,.18+height,ep0.y+.65+minf(t,1.4)*.34)
+				crown.rotation=Vector3(.15,t*.35,-.26+sin(minf(t,1.4)*4.48)*.6)
+				crown.scale=Vector3.ONE*minf(1,(2.08-t)*3.5)
 		var bi := 0
 		for bt in bits:
 			if split:
@@ -1812,7 +1840,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 			bn.visible = shatter >= 0 and shatter < 1.6
 			if not bn.visible:
 				continue
-			var q := shatter * 1.6
+			var q := shatter * (0.79 if e.type=="boss" else 1.6)
 			var pos: Vector3 = Vector3(ep0.x + 0.5, 0, ep0.y + 0.55) + bt.p + bt.v * q + Vector3(0, -9.0 * q * q / 2, 0)
 			var floor_y: float = bt.sz / 2
 			if pos.y < floor_y:
@@ -1849,7 +1877,7 @@ func update_frame(at: float, animating: bool, now: float) -> void:
 					var killing: bool = e.get("dead", false) and e.deadT == h.t
 					var amp := 0.15 if killing else (0.4 if h.dmg else 0.15)   # 쓰러지는 한 방은 납작해지지 않게
 					sq = maxf(sq, amp * (1.0 - dt2 / 0.45) * cos(dt2 * 22.0 if not killing else 0.0))
-		s.scale = Vector3(1 + sq * 0.6, maxf(0.3, 1 - sq), 1 + sq * 0.6)
+		s.scale = boss_size(e) * Vector3(1 + sq * 0.6, maxf(0.3, 1 - sq), 1 + sq * 0.6)
 		# 쓰러지는 말: 맞은 방향(fdir)으로 바닥에 눕기. 방향 없이 쓰러지면 화면 앞쪽으로
 		if lean != 0.0:
 			var fv2: Vector2i = Rules.D8[maxi(0, e.get("fdir", 2))]
@@ -2059,9 +2087,13 @@ func fit_params(area: Rect2, vp: Vector2, pit: float) -> Dictionary:
 	var ph := deg_to_rad(pit)
 	var need_w := W + 0.2
 	var need_h := H * sin(ph) + 1.0 * cos(ph) + 0.2
+	var padding := 0.0
+	for actor in m.enemies:
+		if actor.type=="boss" and actor.y==0: padding=1.24*cos(ph)
+	need_h += padding
 	var u := maxf(need_w / area.size.x, need_h / area.size.y)   # 화면 1점 = 몇 칸
 	var c := area.get_center()
-	return {size = u * vp.y, focus = Vector3(W / 2.0, 0.35, H / 2.0), off = Vector2(vp.x / 2 - c.x, c.y - vp.y / 2) * u}
+	return {size = u * vp.y, focus = Vector3(W / 2.0, 0.35, H / 2.0 - padding / (2*sin(ph))), off = Vector2(vp.x / 2 - c.x, c.y - vp.y / 2) * u}
 
 func apply_camera(vp: Vector2) -> void:
 	var ph := deg_to_rad(pitch)
@@ -2168,3 +2200,17 @@ func theme_rock(p: Vector3, th: String) -> void:
 				root.add_child(side)
 				side.rotation.y=i*PI/2
 				sbox(side,Vector3(.15,.15,.025),Vector3(0,.38,.31),Color("#f6bc4b")).rotation.z=PI/4
+
+func boss_size(e:Dictionary) -> Vector3:
+	if e.type!="boss": return Vector3.ONE
+	var mid:bool=e.get("kind","")=="mid"
+	var w:=1.24 if mid else 1.36
+	var h:=1.20 if mid else 1.32
+	if e.y==0: h=minf(h,1.91/(1.57 if mid else 1.843))
+	for other in m.enemies:
+		if other.x==e.x and other.y==e.y-1:
+			h=minf(h,1.87/(1.57 if mid else 1.843))
+	return Vector3(w,h,w)
+
+func actor_height(e:Dictionary) -> float:
+	return (1.57 if e.get("kind","")=="mid" else Pieces.height(e.type))*boss_size(e).y
