@@ -2775,7 +2775,7 @@ func build_guide() -> void:
 		["fire", "불 = 번짐", Rules.EL.fire.c, "장작 타고 번짐, 옆 말도 태움"],
 		["water", "물 = 밀기", Rules.EL.water.c, "맞은 말 1칸 밀림, 지나간 칸 젖음"],
 		["elec", "전기 = 한 번에", Rules.EL.elec.c, "전선·젖은 길 전체에 번개"],
-		["plain", "무속성 = 전달", Color("#faf0ce"), "앞 도미노 속성 그대로 전달, 장면: 불 → 무속성 → 물 룩(불 약점) 처치"],
+		["plain", "무속성 = 전달", Color("#faf0ce"), "앞 도미노 속성 그대로 전달, 장면: 불 → 무속성 → 전기 룩(불 약점) 처치"],
 	])
 	p2.add_child(guide_text("[color=#f5c542]속성 섞임[/color]"))
 	clip_view(p2, [
@@ -2784,7 +2784,7 @@ func build_guide() -> void:
 	])
 	p2.add_child(guide_text("[color=#f5c542]약점과 면역[/color]"))
 	clip_view(p2, [
-		["weak", "약점 2, 면역 0", Color("#ff6b3d"), "약점 속성에 맞으면 피해 2, 면역 속성은 피해 0\n장면 위: 물 룩(불 약점) 한 번에 처치\n장면 아래: 불 폰(불 면역) 버팀\n말마다 약점·면역은 '적' 탭"],
+		["weak", "약점 2, 면역 0", Color("#ff6b3d"), "약점 속성에 맞으면 피해 2, 면역 속성은 피해 0\n장면 위: 전기 룩(불 약점) 한 번에 처치\n장면 아래: 불 폰(불 면역) 버팀\n말마다 약점·면역은 '적' 탭"],
 	])
 	# 적: 쓰러지는 모양 장면 + 적 카드
 	var p3 := guide_scroll(v)
@@ -2799,8 +2799,24 @@ func build_guide() -> void:
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	p3.add_child(grid)
-	for k in Rules.FOES:
-		guide_foe(grid, k)
+	# 말 모양: 모든 속성에 같은 모양이 있고, 모양마다 쓰러지는 방향이 같음
+	var gold := Color("#facb42")
+	var tan := Color("#e5cfa1")
+	for k in ["pawn", "bishop", "knight", "rook"]:
+		var nm_pc: String = PC_NAME[k]
+		guide_piece(grid, k + "_none", nm_pc.split(":")[0], [[nm_pc.split(": ")[1], gold], ["모든 속성 공통", tan]], k)
+	guide_piece(grid, "queen_none", "퀸  (중간보스)", [["체력 여러 칸", gold], ["색 = 약점 속성", tan]])
+	guide_piece(grid, "king_none", "킹  (보스)", [["체력 여러 칸", gold], ["색 = 약점 속성", tan]])
+	p3.add_child(guide_text("[color=#f5c542]말 색 = 속성[/color]\n- 약점에 맞으면 피해 2, 면역은 피해 0\n- 머리 위 하트 = 체력"))
+	var grid2 := GridContainer.new()
+	grid2.columns = 2
+	grid2.add_theme_constant_override("h_separation", 6)
+	grid2.add_theme_constant_override("v_separation", 6)
+	p3.add_child(grid2)
+	guide_piece(grid2, "pawn_none", "무속성 (흰색)", [["약점·면역 없음", tan]])
+	for el in ["fire", "water", "elec"]:
+		var w: String = Rules.EL[{fire = "water", water = "elec", elec = "fire"}[el]].n
+		guide_piece(grid2, "pawn_" + el, "%s 말" % Rules.EL[el].n, [["약점 " + w, gold], ["면역 " + Rules.EL[el].n, tan]])
 	# 부적: 도전 모드 캡슐에서 나오는 지속 효과
 	var pr := guide_scroll(v)
 	pr.add_child(guide_text("[color=#f5c542]부적[/color]\n- 도전 모드 캡슐에서 획득, 그 도전 끝까지 효과 유지\n- 최대 6개, 아래 줄 메뉴의 부적 칸에서 확인"))
@@ -2961,8 +2977,9 @@ func guide_el(parent: Node, el: String, name_: String, desc: String) -> void:
 const PC_NAME := {pawn = "폰: 앞 1칸", bishop = "비숍: 앞 대각 2칸", knight = "나이트: L자 2칸", rook = "룩: 미끄러져 첫 대상"}
 
 # 적 카드: 그림 + 이름·체력 + 약점/면역 + 쓰러지는 모양
-func guide_foe(parent: Node, k: String) -> void:
-	var f: Dictionary = Rules.FOES[k]
+# 적 카드: 말 그림 + 이름 + 설명 줄 (pcn 을 주면 쓰러지는 모양 그림도)
+#  말은 모양(폰·비숍·나이트·룩·퀸·킹)이 같으면 하는 일이 같고, 속성(색)은 약점·면역만 정함
+func guide_piece(parent: Node, icon: String, title: String, lines: Array, pcn := "") -> void:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", pix_box(WSLAB, Vector2(5, 4)))
 	pc.custom_minimum_size = Vector2(214, 0)
@@ -2971,40 +2988,17 @@ func guide_foe(parent: Node, k: String) -> void:
 	r.add_theme_constant_override("separation", 6)
 	pc.add_child(r)
 	var ic := TextureRect.new()
-	if ResourceLoader.exists("res://art/enemies/%s.png" % k):
-		ic.texture = load("res://art/enemies/%s.png" % k)
+	if ResourceLoader.exists("res://art/pieces/%s.png" % icon):
+		ic.texture = load("res://art/pieces/%s.png" % icon)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	ic.custom_minimum_size = Vector2(32, 32)
+	ic.custom_minimum_size = Vector2(24, 48)
 	r.add_child(ic)
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 0)
-	r.add_child(v)
-	var n := Label.new()
-	n.text = "%s  ♥%s" % [f.n, str(f.hp) if f.hp > 0 else "?"]
-	n.add_theme_color_override("font_color", Color("#faf0ce"))
-	v.add_child(n)
-	var info := []
-	if k == "boss":
-		info.append("맞을 때마다 약점 바뀜")
-	else:
-		if f.weak != "":
-			info.append("약점 " + Rules.EL[f.weak].n)
-		if f.imm != "":
-			info.append("면역 " + Rules.EL[f.imm].n)
-		if info.is_empty():
-			info.append("약점·면역 없음")
-	var l := Label.new()
-	l.text = ", ".join(info)
-	l.add_theme_color_override("font_color", Color("#e5cfa1"))
-	v.add_child(l)
-	if k != "boss":
+	if pcn != "":
 		# 쓰러지는 모양 그림 (회색 = 말, 노랑 = 칠 칸, 아래에서 맞았을 때)
 		var gl := Control.new()
 		gl.custom_minimum_size = Vector2(22, 22)
-		var pcn: String = f.pc
 		gl.draw.connect(func():
 			var c := 5.0
 			var o := Vector2(c + 1, 2 * (c + 1)) + Vector2(1, 1)
@@ -3013,12 +3007,19 @@ func guide_foe(parent: Node, k: String) -> void:
 			for q in GLYPH[pcn]:
 				gl.draw_rect(Rect2(o + Vector2(q) * (c + 1), Vector2(c, c)), Color("#facb42")))
 		r.add_child(gl)
-		r.move_child(gl, 1)
-		var l2 := Label.new()
-		l2.text = PC_NAME[f.pc]
-		l2.custom_minimum_size = Vector2(150, 0)
-		l2.add_theme_color_override("font_color", Color("#facb42"))
-		v.add_child(l2)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 0)
+	r.add_child(v)
+	var n := Label.new()
+	n.text = title
+	n.add_theme_color_override("font_color", Color("#faf0ce"))
+	v.add_child(n)
+	for ln in lines:
+		var l := Label.new()
+		l.text = ln[0]
+		l.add_theme_color_override("font_color", ln[1])
+		v.add_child(l)
 
 func selection_backdrop(parent: Control) -> void:
 	var court := TextureRect.new()
