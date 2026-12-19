@@ -2784,8 +2784,9 @@ func build_guide() -> void:
 	])
 	p2.add_child(guide_text("[color=#f5c542]약점과 면역[/color]"))
 	clip_view(p2, [
-		["weak", "약점 2, 면역 0", Color("#ff6b3d"), "약점 속성에 맞으면 피해 2, 면역 속성은 피해 0\n장면 위: 전기 룩(불 약점) 한 번에 처치\n장면 아래: 불 폰(불 면역) 버팀\n말마다 약점·면역은 '적' 탭"],
+		["weak", "약점 2, 면역 0", Color("#ff6b3d"), "약점 속성에 맞으면 피해 2, 면역 속성은 피해 0\n장면 위: 전기 룩(불 약점) 한 번에 처치\n장면 아래: 불 폰(불 면역) 버팀"],
 	])
+	p2.add_child(guide_text("[color=#f5c542]말 색 = 속성[/color]\n- 흰색: 약점·면역 없음\n- 빨강(불): 불 면역, 물 약점\n- 파랑(물): 물 면역, 전기 약점\n- 노랑(전기): 전기 면역, 불 약점"))
 	# 적: 쓰러지는 모양 장면 + 적 카드
 	var p3 := guide_scroll(v)
 	clip_view(p3, [
@@ -2804,19 +2805,10 @@ func build_guide() -> void:
 	var tan := Color("#e5cfa1")
 	for k in ["pawn", "bishop", "knight", "rook"]:
 		var nm_pc: String = PC_NAME[k]
-		guide_piece(grid, k + "_none", nm_pc.split(":")[0], [[nm_pc.split(": ")[1], gold], ["모든 속성 공통", tan]], k)
+		guide_piece(grid, k + "_none", nm_pc.split(":")[0], [[nm_pc.split(": ")[1], gold]], k)
 	guide_piece(grid, "queen_none", "퀸  (중간보스)", [["체력 여러 칸", gold], ["색 = 약점 속성", tan]])
 	guide_piece(grid, "king_none", "킹  (보스)", [["체력 여러 칸", gold], ["색 = 약점 속성", tan]])
-	p3.add_child(guide_text("[color=#f5c542]말 색 = 속성[/color]\n- 약점에 맞으면 피해 2, 면역은 피해 0\n- 머리 위 하트 = 체력"))
-	var grid2 := GridContainer.new()
-	grid2.columns = 2
-	grid2.add_theme_constant_override("h_separation", 6)
-	grid2.add_theme_constant_override("v_separation", 6)
-	p3.add_child(grid2)
-	guide_piece(grid2, "pawn_none", "무속성 (흰색)", [["약점·면역 없음", tan]])
-	for el in ["fire", "water", "elec"]:
-		var w: String = Rules.EL[{fire = "water", water = "elec", elec = "fire"}[el]].n
-		guide_piece(grid2, "pawn_" + el, "%s 말" % Rules.EL[el].n, [["약점 " + w, gold], ["면역 " + Rules.EL[el].n, tan]])
+	p3.add_child(guide_text("- 말 색 = 속성 (속성 탭)\n- 머리 위 하트 = 체력"))
 	# 부적: 도전 모드 캡슐에서 나오는 지속 효과
 	var pr := guide_scroll(v)
 	pr.add_child(guide_text("[color=#f5c542]부적[/color]\n- 도전 모드 캡슐에서 획득, 그 도전 끝까지 효과 유지\n- 최대 6개, 아래 줄 메뉴의 부적 칸에서 확인"))
@@ -2873,7 +2865,7 @@ func guide_relic(parent: Node, k: String) -> void:
 # 가이드 장면: art/guide/<이름>.png (240x120 칸 8열, 초당 15장, tests/clip.gd 로 찍음)
 const CLIP_W := 240
 const CLIP_H := 120
-const CLIP_N := {fire = 70, water = 73, elec = 61, plain = 64, steam = 64, shock = 55, weak = 60, pawn = 58, bishop = 63, knight = 63, rook = 67}
+const CLIP_N := {fire = 70, water = 54, elec = 61, plain = 64, steam = 64, shock = 55, weak = 60, pawn = 58, bishop = 63, knight = 63, rook = 67}
 var guide_clips := []   # [TextureRect, 이름, 시작 시각]
 
 func clip_view(parent: Node, items: Array) -> void:
